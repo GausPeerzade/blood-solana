@@ -1,0 +1,16 @@
+namespace blood_solana
+
+test "reads the addresses it writes, and nothing else" {
+    assert address_from("11111111111111111111111111111111")? == SYSTEM_PROGRAM
+    assert address_from("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA")? == TOKEN_PROGRAM
+    for bad in ["", "1", "111111111111111111111111111111111", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5D0", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"] {
+        assert (try address_from(bad)).is_err()
+    }
+}
+
+test "refuses seeds that the runtime refuses" {
+    let long: Vec<u8> = Vec.filled(33, 1)
+    assert (try derived([long], [7; 32], false)).is_err()
+    let many: Vec<Vec<u8>> = Vec.filled(16, [])
+    assert (try derived(many, [7; 32], false)).is_err()
+}

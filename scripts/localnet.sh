@@ -15,14 +15,15 @@ port=18899
 url=http://127.0.0.1:$port
 export NO_PROXY=127.0.0.1 no_proxy=127.0.0.1
 
-cargo build --quiet --bin blood-solana --example localnet
+scripts/install.sh build/bin
+(cd tools && BLOOD_TOOLCHAIN=local "$home/blood/bin/blood" build localnet.main -o ../build/bin/localnet) >build/bin/localnet.log 2>&1 || { cat build/bin/localnet.log >&2; exit 1; }
 work=$(mktemp -d)
 validator=
 trap '[ -z "$validator" ] || { kill "$validator" 2>/dev/null; wait "$validator" 2>/dev/null; } || true; rm -rf "$work"' EXIT
 
 features=
 if [ "${1:-}" != --all-features ]; then
-  for f in $(target/debug/examples/localnet --inactive-features); do features="$features --deactivate-feature $f"; done
+  for f in $(build/bin/blood-solana-vm --inactive-features); do features="$features --deactivate-feature $f"; done
 fi
 
 # A home of its own, so that the user's Solana configuration and keys are neither read nor changed.
@@ -48,12 +49,12 @@ done
 addresses=
 for name in noop counter arithmetic accounts pda cpi token vault escrow amm lending escrow_app amm_app lending_app; do
   "$bin/solana-keygen" new --no-bip39-passphrase --silent --outfile "$work/$name.json" >/dev/null
-  run target/debug/blood-solana deploy $name --url $url --program-id "$work/$name.json" | grep deployed
+  run build/bin/blood-solana deploy $name --url $url --program-id "$work/$name.json" | grep deployed
   addresses="$addresses $name=$("$bin/solana-keygen" pubkey "$work/$name.json")"
 done
 # Deploying to the same address again is an upgrade.
-run target/debug/blood-solana deploy counter --url $url --program-id "$work/counter.json" | grep deployed
+run build/bin/blood-solana deploy counter --url $url --program-id "$work/counter.json" | grep deployed
 
 sleep 1 # an upgraded program runs from the next slot
 # shellcheck disable=SC2086 # NAME=ADDRESS words
-target/debug/examples/localnet 127.0.0.1:$port bench/results/results.json "$key" $addresses
+build/bin/localnet $port bench/results/results.json "$key" $addresses

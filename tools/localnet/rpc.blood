@@ -1,0 +1,75 @@
+namespace localnet
+
+/// The RPC interface of a validator on this machine. There is no way to name another host.
+pub struct Rpc { port: u16 }
+
+/// What became of a transaction. `error` is JSON, `null` when there is none.
+pub struct Done { units: u64, error: str, return_data: Vec<u8> }
+
+/// An account, empty when it does not exist.
+pub struct Held { lamports: u64, data: Vec<u8> }
+
+/// Calls `method` and gives the `result`. `params` is JSON.
+pub fn Rpc.call(rpc: Rpc, method: str, params: str) -> std.json.Value needs { std.sys.Net } fails { sbpf.Error } {
+    let body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$method\",\"params\":$params}"
+    let answer = std.bytes.Bytes.new()
+    try {
+        let socket = std.sys.Net.connect(std.sys.SocketAddr.localhost(rpc.port), .None)?
+        defer std.sys.Net.close_quiet(move socket)
+        std.sys.Net.send(socket, "POST / HTTP/1.0\r\nHost: 127.0.0.1:${rpc.port}\r\nContent-Type: application/json\r\nContent-Length: ${body.len()}\r\n\r\n$body")?
+        while std.sys.Net.recv(socket, mut answer)? > 0 {}
+    } catch { std.sys.IoError { kind, .. } => fail sbpf.Error { message: "$method: ${sbpf.reason(kind)}" } }
+    let end = std.bytes.find(answer, 0, answer.len(), "\r\n\r\n")
+    if end == answer.len() { fail sbpf.Error { message: "$method: no HTTP body" } }
+    let text = answer.view_range(end + 4, answer.len())
+    let value = std.json.Value.parse_bytes(text) catch { _ => fail sbpf.Error { message: "$method: no JSON: ${sbpf.text(text)}" } }
+    if value.get_view("error") is .Some(e) && !e.is_null() { fail sbpf.Error { message: "$method: ${e.encode()}" } }
+    value.get("result") catch { _ => fail sbpf.Error { message: "$method: no result" } }
+}
+
+/// The part of a value that `path` leads to, or `Null`.
+priv fn inside(v: std.json.Value, path: [str]) -> std.json.Value {
+    let at = v.clone()
+    for key in path { at = at.get(key) ?? .Null }
+    at
+}
+
+/// The bytes in `["BASE64", "base64"]`.
+priv fn base64_of(v: std.json.Value) -> Vec<u8> fails { sbpf.Error } {
+    let first = v.at(0) ?? .Null
+    let text = first.as_str() ?? ""
+    std.enc.base64_decode_vec(text, .Standard) catch { _ => fail sbpf.Error { message: "the validator gave bytes that are no base64" } }
+}
+
+/// Sends one transaction and waits until the cluster has confirmed it, whether or not it failed.
+pub fn Rpc.send(rpc: Rpc, instructions: Vec<Instruction>, signers: Vec<Key>) -> Done needs { std.sys.Clock, std.sys.Net } fails { sbpf.Error } {
+    let latest = rpc.call("getLatestBlockhash", "[{\"commitment\":\"confirmed\"}]")?
+    let hash = blood_solana.address_from(inside(latest, ["value", "blockhash"]).as_str() ?? "")?
+    let bytes = signed(instructions, signers, hash)
+    let text = std.enc.base64_str(bytes, .Standard)
+    let sent = rpc.call("sendTransaction", "[\"$text\",{\"encoding\":\"base64\",\"skipPreflight\":true}]")?
+    let signature = sent.as_str() ?? ""
+    for _ in 0..120 {
+        let found = rpc.call("getTransaction", "[\"$signature\",{\"commitment\":\"confirmed\",\"encoding\":\"json\"}]")?
+        if !found.is_null() {
+            let meta = inside(found, ["meta"])
+            return Done {
+                units: inside(meta, ["computeUnitsConsumed"]).as_u64() ?? fail sbpf.Error { message: "no compute units" }
+                error: inside(meta, ["err"]).encode()
+                return_data: base64_of(inside(meta, ["returnData", "data"]))?
+            }
+        }
+        std.sys.Clock.sleep(std.time.millis(250))
+    }
+    fail sbpf.Error { message: "$signature was not confirmed" }
+}
+
+pub fn Rpc.account(rpc: Rpc, address: [u8; 32]) -> Held needs { std.sys.Net } fails { sbpf.Error } {
+    let got = rpc.call("getAccountInfo", "[\"${blood_solana.base58(address)}\",{\"commitment\":\"confirmed\",\"encoding\":\"base64\"}]")?
+    Held { lamports: inside(got, ["value", "lamports"]).as_u64() ?? 0, data: base64_of(inside(got, ["value", "data"]))? }
+}
+
+/// The least an account of `size` bytes must hold.
+pub fn Rpc.rent(rpc: Rpc, size: u64) -> u64 needs { std.sys.Net } fails { sbpf.Error } {
+    rpc.call("getMinimumBalanceForRentExemption", "[$size]")?.as_u64() ?? fail sbpf.Error { message: "no rent" }
+}

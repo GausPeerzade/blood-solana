@@ -2,9 +2,9 @@
 # usage: scripts/setup.sh [--with-solana]
 #
 # Installs the two pinned compilers into $BLOOD_SOLANA_HOME (default ~/.cache/blood-solana) and checks
-# their SHA-256 before unpacking. Nothing outside that folder changes. Rust for the host tools comes
-# from rustup, by rust-toolchain.toml. --with-solana also installs Solana's command-line tools and test
-# validator, which only `blood-solana deploy` and `scripts/localnet.sh` need.
+# their SHA-256 before unpacking. Nothing outside that folder changes. scripts/install.sh then builds the
+# command and its helper. --with-solana also installs Solana's command-line tools and test validator, which
+# only `blood-solana deploy`, `scripts/localnet.sh` and `scripts/clients.sh` need.
 set -eu
 
 BLOOD=0.0.19
@@ -85,4 +85,4 @@ fi
 
 BLOOD_TOOLCHAIN=local "$home/blood/bin/blood" --version
 "$home/platform-tools/llvm/bin/clang" --version | head -n 1
-echo "setup: ready in $home"
+echo "setup: ready in $home. Next: scripts/install.sh"

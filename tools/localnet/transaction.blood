@@ -1,0 +1,107 @@
+namespace localnet
+
+/// A key that lives as long as this run.
+@derive(Copy)
+pub struct Key { secret: [u8; 32], address: [u8; 32] }
+
+pub fn Key.new() -> Key needs { std.sys.Random } fails { sbpf.Error } {
+    let secret = std.crypto.ed25519_keygen() catch { _ => fail sbpf.Error { message: "no random numbers" } }
+    Key { secret, address: std.crypto.ed25519_public(secret) }
+}
+
+/// Reads what `solana-keygen` wrote: the secret and the public half as a list of numbers.
+pub fn Key.read(path: str) -> Key needs { std.sys.Fs } fails { sbpf.Error } {
+    let text = blood_solana.read_utf8(path)?
+    let bytes = std.json.decode<Vec<u64>>(text) catch { std.json.Bad { .. } => fail sbpf.Error { message: "$path is no key" } }
+    if bytes.len() != 64 { fail sbpf.Error { message: "$path is no key" } }
+    let secret: [u8; 32] = [0; 32]
+    for i in 0..32 { secret[i] = bytes[i].to_u8() }
+    Key { secret, address: std.crypto.ed25519_public(secret) }
+}
+
+pub struct Instruction { pub program: [u8; 32], pub accounts: Vec<blood_solana.Meta>, pub data: Vec<u8> }
+
+/// A signed transaction as the network carries it. The first signer pays.
+priv fn signed(instructions: Vec<Instruction>, signers: Vec<Key>, blockhash: [u8; 32]) -> std.bytes.Bytes {
+    let message = message_of(instructions, signers[0].address, blockhash)
+    let out = std.bytes.Bytes.new()
+    let needed = message.byte(0).to_u64()
+    push_count(mut out, needed)
+    // Signatures go in the order of the message's accounts, whose signers come first.
+    for i in 0..needed {
+        let address = message.view_range(4 + i * 32, 4 + i * 32 + 32)
+        for s in signers {
+            if std.bytes.eq(s.address, address) { out.push_bytes(std.crypto.ed25519_sign_bytes(s.secret, message)) }
+        }
+    }
+    out.push_bytes(message)
+    out
+}
+
+/// A legacy message: how many sign and may be written, every address once, and instructions that name them
+/// by position.
+priv fn message_of(instructions: Vec<Instruction>, payer: [u8; 32], blockhash: [u8; 32]) -> std.bytes.Bytes {
+    let all: Vec<blood_solana.Meta> = [blood_solana.Meta { address: payer, signer: true, writable: true }]
+    for i in instructions {
+        for m in i.accounts { merge(mut all, m) }
+        merge(mut all, readonly(i.program))
+    }
+    let sorted: Vec<blood_solana.Meta> = []
+    for (signer, writable) in [(true, true), (true, false), (false, true), (false, false)] {
+        for m in all {
+            if m.signer == signer && m.writable == writable { sorted.push(m) }
+        }
+    }
+    let signers: u8 = 0
+    let readonly_signers: u8 = 0
+    let readonly_others: u8 = 0
+    for m in sorted {
+        if m.signer { signers += 1 }
+        if m.signer && !m.writable { readonly_signers += 1 }
+        if !m.signer && !m.writable { readonly_others += 1 }
+    }
+    let out = std.bytes.Bytes.new()
+    out.push_byte(signers)
+    out.push_byte(readonly_signers)
+    out.push_byte(readonly_others)
+    push_count(mut out, sorted.len())
+    for m in sorted { out.push_bytes(m.address) }
+    out.push_bytes(blockhash)
+    push_count(mut out, instructions.len())
+    for i in instructions {
+        out.push_byte(position(sorted, i.program))
+        push_count(mut out, i.accounts.len())
+        for m in i.accounts { out.push_byte(position(sorted, m.address)) }
+        push_count(mut out, i.data.len())
+        out.push_bytes(i.data)
+    }
+    out
+}
+
+priv fn merge(mut all: Vec<blood_solana.Meta>, m: blood_solana.Meta) {
+    for i in 0..all.len() {
+        if all[i].address == m.address {
+            all[i].signer = all[i].signer || m.signer
+            all[i].writable = all[i].writable || m.writable
+            return
+        }
+    }
+    all.push(m)
+}
+
+priv fn position(all: Vec<blood_solana.Meta>, address: [u8; 32]) -> u8 {
+    for i in 0..all.len() {
+        if all[i].address == address { return i.to_u8() }
+    }
+    0
+}
+
+/// Seven bits a byte, lowest first.
+priv fn push_count(mut out: std.bytes.Bytes, count: u64) {
+    let n = count
+    while n >= 0x80 {
+        out.push_byte((n & 0x7f).to_u8() | 0x80)
+        n = n >> 7
+    }
+    out.push_byte(n.to_u8())
+}

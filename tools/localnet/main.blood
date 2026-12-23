@@ -1,0 +1,185 @@
+/// Calls programs that were deployed to a local validator, through its RPC interface, and compares
+/// what they did and cost with what LiteSVM measured. `scripts/localnet.sh` runs it.
+///
+/// It covers the programs whose accounts a client can create. `accounts`, `escrow`, `amm` and `lending`
+/// are only deployed: the last three have no instruction that sets up their state. `escrow_app`, `amm_app`
+/// and `lending_app` have, and `scripts/clients.sh` uses them from start to finish.
+///
+/// It signs with `std.crypto`, which is not audited. That is good enough here, and only here: every key
+/// is made for this run and holds what a validator on this machine invented.
+namespace localnet
+
+const USAGE: str = "usage: localnet PORT RESULTS.json PAYER.json NAME=ADDRESS..."
+
+/// What it uses of this machine.
+pub bundle Machine = { std.sys.Clock.Live, std.sys.Net.Live, std.sys.Random.Live, std.sys.SystemFs, std.sys.SystemStdio }
+
+pub fn main() -> u8 {
+    provide { Machine, std.sys.SystemEnv } {
+        let args = std.os.args()
+        if args.len() < 4 {
+            std.sys.Stdio.eprintln(USAGE)
+            return 2
+        }
+        try {
+            let failed = run(args)?
+            if failed > 0 { std.sys.Stdio.eprintln("$failed failed") }
+            if failed == 0 { 0 } else { 1 }
+        } catch { e => {
+            std.sys.Stdio.eprintln("error: ${e.message}")
+            1
+        } }
+    }
+}
+
+/// What the cases cost in LiteSVM, and what went wrong here.
+priv struct Report { rows: Vec<blood_solana.Row>, failed: u64 = 0 }
+
+/// Prints what an instruction did, and whether its error, its cost and `holds` are as they should be.
+priv fn Report.check(mut r: Report, program: str, case: str, done: Done, error: str, holds: bool) needs { std.sys.Stdio } fails { sbpf.Error } {
+    let expected: Option<u64> = .None
+    for row in r.rows {
+        if row.label != "Blood" || row.group != program { continue }
+        for m in row.measured {
+            if m.case == case { expected = .Some(m.units) }
+        }
+    }
+    let ok = done.error == error && holds && (expected.is_none() || expected == .Some(done.units))
+    let note = if expected is .Some(n) { ", LiteSVM $n" } else { "" }
+    blood_solana.say("${if ok { "ok  " } else { "FAIL" }}  $program: $case (${done.units} CU$note)\n")?
+    if ok { return }
+    r.failed += 1
+    blood_solana.say("      error ${done.error} (expected $error), state as expected: $holds\n")?
+}
+
+const NONE: str = "null"
+priv fn custom(code: u32) -> str { "{\"InstructionError\":[0,{\"Custom\":$code}]}" }
+
+priv fn run(args: Vec<str>) -> u64 needs { Machine } fails { sbpf.Error } {
+    let port = std.text.parse_u64(args[0]) catch { _ => fail sbpf.Error { message: USAGE } }
+    let rpc = Rpc { port: port.to_u16() }
+    let results = blood_solana.read_utf8(args[1])?
+    let rows = std.json.decode<Vec<blood_solana.Row>>(results) catch { std.json.Bad { .. } => fail sbpf.Error { message: "${args[1]} does not hold results" } }
+    let report = Report { rows }
+    let payer = Key.read(args[2])?
+    let me = payer.address
+
+    let id = program(args, "noop")?
+    let done = rpc.send([Instruction { program: id, accounts: [], data: [] }], [payer])?
+    report.check("noop", "does nothing", done, NONE, true)?
+
+    let id = program(args, "counter")?
+    let counter = Key.new()?
+    let made = rpc.send([create(payer, counter, rpc.rent(8)?, 8, id)], [payer, counter])?
+    if made.error != NONE { fail sbpf.Error { message: "cannot create the counter: ${made.error}" } }
+    for want in 1..=3 {
+        let done = rpc.send([Instruction { program: id, accounts: [writable(counter.address)], data: [] }], [payer])?
+        report.check("counter", "adds one", done, NONE, number_at(rpc.account(counter.address)?.data, 0) == .Some(want))?
+    }
+    let foreign = Key.new()?
+    let _ = rpc.send([create(payer, foreign, rpc.rent(8)?, 8, program(args, "noop")?)], [payer, foreign])?
+    let done = rpc.send([Instruction { program: id, accounts: [writable(foreign.address)], data: [] }], [payer])?
+    let untouched = number_at(rpc.account(foreign.address)?.data, 0) == .Some(0)
+    report.check("counter", "refuses an account of another program", done, "{\"InstructionError\":[0,\"InvalidAccountOwner\"]}", untouched)?
+
+    let x: u64 = 12345
+    for round in 0..10 { x = x % 1_000_003 * 678 + round }
+    let done = rpc.send([Instruction { program: program(args, "arithmetic")?, accounts: [], data: numbers([12345, 678, 10]) }], [payer])?
+    // Zeroes at the end of return data are not sent.
+    let answer = done.return_data.clone()
+    while answer.len() < 8 { answer.push(0) }
+    report.check("arithmetic", "ten rounds", done, NONE, number_at(answer, 0) == .Some(x))?
+
+    let id = program(args, "pda")?
+    let (derived, bump) = blood_solana.derived([b"vault", me.to_vec()], id, false)?
+    let accounts: Vec<blood_solana.Meta> = [readonly(me), readonly(derived)]
+    let done = rpc.send([Instruction { program: id, accounts: accounts.clone(), data: [1, bump] }], [payer])?
+    report.check("pda", "checks a known bump", done, NONE, true)?
+    let done = rpc.send([Instruction { program: id, accounts, data: [0] }], [payer])?
+    // Its cost depends on how many bumps the address needs.
+    report.check("pda", "finds the bump of a new address", done, NONE, true)?
+
+    let system = blood_solana.SYSTEM_PROGRAM
+    let to = Key.new()?.address
+    let amount: u64 = 2_000_000_000
+    let accounts: Vec<blood_solana.Meta> = [signing(writable(me)), writable(to), readonly(system)]
+    let done = rpc.send([Instruction { program: program(args, "cpi")?, accounts, data: numbers([amount]) }], [payer])?
+    report.check("cpi", "transfers", done, NONE, rpc.account(to)?.lamports == amount)?
+
+    let id = program(args, "vault")?
+    let (vault, bump) = blood_solana.derived([b"vault", me.to_vec()], id, false)?
+    // What the vault must hold after moving an amount in (0) or out (1), and the error.
+    let steps: [(str, u8, u64, u64, str); 3] = [
+        ("deposits", 0, amount, amount, NONE),
+        ("withdraws", 1, amount / 2, amount / 2, NONE),
+        ("refuses more than it holds", 1, amount, amount / 2, custom(1)),
+    ]
+    for (case, action, moved, left, error) in steps {
+        let data: Vec<u8> = [action, bump]
+        data.append_copy(numbers([moved]))
+        let done = rpc.send([Instruction { program: id, accounts: [signing(writable(me)), writable(vault), readonly(system)], data }], [payer])?
+        report.check("vault", case, done, error, rpc.account(vault)?.lamports == left)?
+    }
+
+    let token = blood_solana.TOKEN_PROGRAM
+    let mint = Key.new()?
+    let from_key = Key.new()?
+    let into_key = Key.new()?
+    let made = rpc.send([
+        create(payer, mint, rpc.rent(82)?, 82, token),
+        Instruction { program: token, accounts: [writable(mint.address)], data: with_address([20, 6], me, [0]) }, // InitializeMint2, 6 decimals
+        create(payer, from_key, rpc.rent(165)?, 165, token),
+        Instruction { program: token, accounts: [writable(from_key.address), readonly(mint.address)], data: with_address([18], me, []) }, // InitializeAccount3
+        create(payer, into_key, rpc.rent(165)?, 165, token),
+        Instruction { program: token, accounts: [writable(into_key.address), readonly(mint.address)], data: with_address([18], me, []) },
+    ], [payer, mint, from_key, into_key])?
+    let data: Vec<u8> = [7] // MintTo
+    data.append_copy(numbers([1000]))
+    let minted = rpc.send([Instruction { program: token, accounts: [writable(mint.address), writable(from_key.address), signing(readonly(me))], data }], [payer])?
+    if made.error != NONE || minted.error != NONE { fail sbpf.Error { message: "cannot set up the tokens: ${made.error} ${minted.error}" } }
+    let accounts: Vec<blood_solana.Meta> = [writable(from_key.address), writable(into_key.address), signing(readonly(me)), readonly(token)]
+    let done = rpc.send([Instruction { program: program(args, "token")?, accounts, data: numbers([400]) }], [payer])?
+    let moved = number_at(rpc.account(from_key.address)?.data, 64) == .Some(600) && number_at(rpc.account(into_key.address)?.data, 64) == .Some(400)
+    report.check("token", "transfers", done, NONE, moved)?
+    report.failed
+}
+
+/// The address in `NAME=ADDRESS`.
+priv fn program(args: Vec<str>, name: str) -> [u8; 32] fails { sbpf.Error } {
+    for a in args {
+        if a.starts_with("$name=") { return blood_solana.address_from(a[name.len() + 1..])? }
+    }
+    fail sbpf.Error { message: "no address for $name" }
+}
+
+priv fn readonly(address: [u8; 32]) -> blood_solana.Meta { blood_solana.Meta { address, signer: false, writable: false } }
+priv fn writable(address: [u8; 32]) -> blood_solana.Meta { blood_solana.Meta { address, signer: false, writable: true } }
+priv fn signing(m: blood_solana.Meta) -> blood_solana.Meta { blood_solana.Meta { address: m.address, signer: true, writable: m.writable } }
+
+priv fn numbers(xs: [u64]) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    for x in xs { b.push_u64_le(x) }
+    b.into_vec()
+}
+
+priv fn with_address(before: [u8], address: [u8; 32], after: [u8]) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    b.push_bytes(before)
+    b.push_bytes(address)
+    b.push_bytes(after)
+    b.into_vec()
+}
+
+priv fn number_at(data: [u8], at: u64) -> Option<u64> {
+    if data.len() < at + 8 { .None } else { .Some(std.bytes.load_u64_le(data, at)) }
+}
+
+/// Has the system program create an account.
+priv fn create(payer: Key, new: Key, lamports: u64, space: u64, owner: [u8; 32]) -> Instruction {
+    let b = std.bytes.Bytes.new()
+    b.push_u32_le(0)
+    b.push_u64_le(lamports)
+    b.push_u64_le(space)
+    b.push_bytes(owner)
+    Instruction { program: blood_solana.SYSTEM_PROGRAM, accounts: [signing(writable(payer.address)), signing(writable(new.address))], data: b.into_vec() }
+}

@@ -1,0 +1,2 @@
+/// Calls the example programs on a validator on this machine. `scripts/localnet.sh` runs it.
+Package { name: "localnet", entry: "localnet.main", deps: [Dep { name: "blood_solana" }, Dep { name: "sbpf" }] }

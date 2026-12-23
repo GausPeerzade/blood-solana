@@ -1,0 +1,28 @@
+namespace localnet
+
+test "a message names every account once, signers and writable ones first" {
+    let payer: [u8; 32] = [1; 32]
+    let a: [u8; 32] = [2; 32]
+    let b: [u8; 32] = [3; 32]
+    let id: [u8; 32] = [9; 32]
+    let m = message_of([Instruction { program: id, accounts: [readonly(b), signing(readonly(a)), writable(b)], data: [5, 6] }], payer, [8; 32])
+    // Two sign, one of them only reads, and one other only reads: the program.
+    assert m.view_range(0, 4) == [2, 1, 1, 4]
+    assert m.byte(4) == 1 && m.byte(36) == 2 && m.byte(68) == 3 && m.byte(100) == 9
+    assert m.view_range(164, m.len()) == [1, 3, 3, 2, 1, 2, 2, 5, 6]
+}
+
+test "counts take seven bits a byte" {
+    let out = std.bytes.Bytes.new()
+    push_count(mut out, 127)
+    push_count(mut out, 300)
+    assert out.view_of() == [127, 172, 2]
+}
+
+test "a transaction verifies" {
+    let secret: [u8; 32] = [4; 32]
+    let key = Key { secret, address: std.crypto.ed25519_public(secret) }
+    let t = signed([Instruction { program: [9; 32], accounts: [], data: [] }], [key], [8; 32])
+    assert t.byte(0) == 1
+    assert std.crypto.ed25519_verify_bytes(key.address, t.view_range(65, t.len()), t.view_range(1, 65)) is .Valid
+}
