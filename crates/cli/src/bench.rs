@@ -42,6 +42,12 @@ struct Implementation {
     differs: Vec<Difference>,
 }
 
+impl Implementation {
+    fn triple(&self) -> &str {
+        self.target.as_deref().unwrap_or("sbpfv3-solana-solana")
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Difference {
@@ -121,7 +127,11 @@ fn measure(tools: &Toolchain, root: &Path, group: &Group, i: &Implementation, ca
     }
     let bytes = match (&i.blood, &i.cargo) {
         (Some(name), None) => commands::build_one(tools, root, name, &root.join("build"), Options::default())?.bytes,
-        (None, Some(dir)) => stripped(tools, &cargo(tools, &root.join(dir), i, None)?, root)?,
+        (None, Some(dir)) => {
+            let target = root.join(dir).join("target");
+            cargo(tools, &root.join(dir), i, &target)?;
+            stripped(tools, &library(&target, i)?, root)?
+        },
         _ => return Err("give either `blood` or `cargo`".into()),
     };
     let mut measured = Vec::new();
@@ -149,7 +159,7 @@ fn measure(tools: &Toolchain, root: &Path, group: &Group, i: &Implementation, ca
     }
     let rebuild_ms = match &i.blood {
         Some(name) => rebuild_blood(tools, root, name)?,
-        None => rebuild_cargo(tools, &root.join(i.cargo.as_ref().unwrap()), i)?,
+        None => rebuild_cargo(tools, root, &root.join(i.cargo.as_ref().unwrap()), i)?,
     };
     Ok(Row {
         group: group.name.clone(),
@@ -225,12 +235,13 @@ fn rebuild_blood(tools: &Toolchain, root: &Path, name: &str) -> Result<u128, Str
     median_rebuild(&space.0.join(format!("{name}.blood")), || commands::build_one(tools, &top.0, name, &top.0.join("build"), Options::default()).map(|_| ()))
 }
 
-fn rebuild_cargo(tools: &Toolchain, dir: &Path, i: &Implementation) -> Result<u128, String> {
+fn rebuild_cargo(tools: &Toolchain, root: &Path, dir: &Path, i: &Implementation) -> Result<u128, String> {
     // Beside the original, so its relative paths still hold.
     let name = dir.file_name().unwrap_or_default().to_string_lossy();
     let copy = Copy::new(dir, dir.with_file_name(format!(".rebuild-{}-{name}", std::process::id())))?;
-    let target = dir.join("target/rebuild");
-    median_rebuild(&copy.0.join("src/lib.rs"), || cargo(tools, &copy.0, i, Some(&target)).map(|_| ()))
+    // Shared by every package: the dependencies are the slow part, and their time is not measured.
+    let target = root.join("build/rebuild-target");
+    median_rebuild(&copy.0.join("src/lib.rs"), || cargo(tools, &copy.0, i, &target))
 }
 
 /// The program without symbols, as `cargo build-sbf` and this project's builds leave it.
@@ -246,22 +257,25 @@ fn stripped(tools: &Toolchain, program: &Path, root: &Path) -> Result<Vec<u8>, S
     bytes
 }
 
-fn cargo(tools: &Toolchain, dir: &Path, i: &Implementation, shared: Option<&Path>) -> Result<PathBuf, String> {
-    let target = i.target.as_deref().unwrap_or("sbpfv3-solana-solana");
-    let target_dir = shared.map_or_else(|| dir.join("target"), Path::to_path_buf);
+fn cargo(tools: &Toolchain, dir: &Path, i: &Implementation, target: &Path) -> Result<(), String> {
     let out = Command::new("cargo")
         .current_dir(dir)
         .env("RUSTC", tools.rust.join("rustc"))
         .env_remove("RUSTUP_TOOLCHAIN")
         .env_remove("CARGO")
-        .env("CARGO_TARGET_DIR", &target_dir)
-        .args(["build", "--release", "--locked", "--target", target, "--features", &i.features.join(",")])
+        .env("CARGO_TARGET_DIR", target)
+        .args(["build", "--release", "--locked", "--target", i.triple(), "--features", &i.features.join(",")])
         .output()
         .map_err(|e| format!("cannot run cargo: {e}"))?;
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).into_owned());
     }
-    let folder = target_dir.join(target).join("release");
+    Ok(())
+}
+
+/// The one shared library a package built.
+fn library(target: &Path, i: &Implementation) -> Result<PathBuf, String> {
+    let folder = target.join(i.triple()).join("release");
     let mut found: Vec<PathBuf> = std::fs::read_dir(&folder)
         .map_err(|e| format!("{}: {e}", folder.display()))?
         .flatten()

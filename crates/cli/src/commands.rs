@@ -191,10 +191,6 @@ fn is_test_network(url: &str) -> bool {
     port.parse::<u16>().is_ok() && matches!(host, "localhost" | "127.0.0.1" | "api.devnet.solana.com" | "api.testnet.solana.com")
 }
 
-pub fn init(_args: &[String]) -> Result<(), String> {
-    Err("not built yet".into())
-}
-
 #[cfg(test)]
 mod tests {
     use super::is_test_network;

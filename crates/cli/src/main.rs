@@ -1,5 +1,6 @@
 mod bench;
 mod commands;
+mod init;
 mod loader;
 mod scenario;
 mod trace;
@@ -25,7 +26,7 @@ fn main() -> std::process::ExitCode {
         return 2.into();
     };
     let result = match verb.as_str() {
-        "init" => commands::init(rest),
+        "init" => init::init(rest),
         "build" => commands::build(rest),
         "test" => commands::test(rest),
         "benchmark" => bench::benchmark(rest),
