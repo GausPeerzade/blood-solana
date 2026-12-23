@@ -40,5 +40,17 @@ jobs:
       # The IDLs in clients/idl/ are what the programs say today, and the clients made from them compile and work.
       # The full run, on a validator, needs the Solana tools: scripts/clients.sh
       - run: scripts/clients.sh check
+      # Every program has the bytes that were committed, whichever machine built them.
+      - run: scripts/reproduce.sh
+      # The same random instructions give the same results in every implementation.
+      - run: build/bin/blood-solana compare
+      # The claims about the money formulas, for all numbers.
+      - name: prove
+        run: |
+          curl --proto '=https' --fail --location --silent --show-error --retry 3 -o "$RUNNER_TEMP/z3.zip" \
+            https://github.com/Z3Prover/z3/releases/download/z3-4.15.3/z3-4.15.3-x64-glibc-2.39.zip
+          echo "94549c5e31a75b9c543fe6eea8f32927054765c2e92e696d2d6dde0eedf348a1  $RUNNER_TEMP/z3.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/z3.zip" -d "$RUNNER_TEMP"
+          Z3="$RUNNER_TEMP/z3-4.15.3-x64-glibc-2.39/bin/z3" scripts/prove.py
       # A program's published compute units and size may not change without the results changing too.
       - run: build/bin/blood-solana benchmark --check
