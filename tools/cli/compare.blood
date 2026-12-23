@@ -45,7 +45,7 @@ pub fn compare(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error
         let programs: Vec<Vec<u8>> = []
         for i in g.implementations {
             // It answers some cases in its own way, and the benchmark says which. Random ones would find those again.
-            if i.differs.len() > 0 { continue }
+            if i.differs.len() > 0 || i.not_compared is .Some(_) { continue }
             labels.push(i.label.clone())
             programs.push(build_implementation(tools, mut vm, root, i) catch { e => fail sbpf.Error { message: "${g.name} (${i.label}): ${e.message}" } })
         }

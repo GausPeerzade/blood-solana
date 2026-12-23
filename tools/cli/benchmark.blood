@@ -18,8 +18,10 @@ pub struct Implementation {
     pub before: Option<str> = .None
     /// Cases this implementation answers differently, with the reason. They are reported, not hidden.
     pub differs: Vec<Difference> = []
+    /// Why `compare` leaves it out, if it does.
+    pub not_compared: Option<str> = .None
 }
-const IMPLEMENTATION_KEYS: [str; 7] = ["label", "blood", "cargo", "features", "target", "before", "differs"]
+const IMPLEMENTATION_KEYS: [str; 8] = ["label", "blood", "cargo", "features", "target", "before", "differs", "not_compared"]
 
 pub struct Difference { pub name: str = "", pub why: str = "" }
 const DIFFERENCE_KEYS: [str; 2] = ["case", "why"]
@@ -111,6 +113,7 @@ priv fn read_implementation(v: toml.Value, mut at: Place) -> Implementation fail
             "target" => i.target = read_text(e.value)?
             "before" => i.before = .Some(read_text(e.value)?)
             "differs" => i.differs = read_list(e.value, mut at, { v, mut at => read_difference(v, mut at)? })?
+            "not_compared" => i.not_compared = .Some(read_text(e.value)?)
             _ => fail unknown_key(e.key, IMPLEMENTATION_KEYS)
         }
         seen.push(e.key.clone())

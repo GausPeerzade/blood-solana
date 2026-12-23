@@ -312,6 +312,7 @@ blood = "escrow"
 [[group.implementation]]
 label = "Blood, declared checks"
 blood = "declared_escrow"
+not_compared = "It checks six flags more, and in another order, so wrong accounts can give another error"
 
 [[group.implementation]]
 label = "Bare Rust"
