@@ -1,0 +1,295 @@
+{
+  "address": "",
+  "metadata": {
+    "name": "escrow_app",
+    "version": "0.0.0",
+    "spec": "0.1.0"
+  },
+  "instructions": [
+    {
+      "name": "make",
+      "docs": [
+        "Locks `offered` tokens until someone pays `wanted`."
+      ],
+      "discriminator": [
+        0
+      ],
+      "accounts": [
+        {
+          "name": "maker",
+          "docs": [
+            "Pays for the two new accounts, and owns the offered tokens."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  115,
+                  99,
+                  114,
+                  111,
+                  119
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "maker"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "escrow"
+              }
+            ]
+          }
+        },
+        {
+          "name": "offered_mint"
+        },
+        {
+          "name": "wanted_mint"
+        },
+        {
+          "name": "maker_offered",
+          "docs": [
+            "Where the offered tokens come from. The token program checks its mint and owner."
+          ],
+          "writable": true
+        },
+        {
+          "name": "token",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "offered",
+          "type": "u64"
+        },
+        {
+          "name": "wanted",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "take",
+      "docs": [
+        "Pays the price and gets the locked tokens."
+      ],
+      "discriminator": [
+        1
+      ],
+      "accounts": [
+        {
+          "name": "taker",
+          "signer": true
+        },
+        {
+          "name": "maker",
+          "writable": true,
+          "relations": [
+            "escrow"
+          ]
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  115,
+                  99,
+                  114,
+                  111,
+                  119
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "maker"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "relations": [
+            "escrow"
+          ]
+        },
+        {
+          "name": "taker_offered",
+          "docs": [
+            "Where the taker gets the tokens. The token program checks its mint."
+          ],
+          "writable": true
+        },
+        {
+          "name": "taker_wanted",
+          "docs": [
+            "Where the payment comes from. It must not be the maker's own account, or nothing would be paid."
+          ],
+          "writable": true
+        },
+        {
+          "name": "maker_wanted",
+          "writable": true
+        },
+        {
+          "name": "token",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "least_offered",
+          "type": "u64"
+        },
+        {
+          "name": "most_wanted",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "cancel",
+      "docs": [
+        "Gives the locked tokens back."
+      ],
+      "discriminator": [
+        2
+      ],
+      "accounts": [
+        {
+          "name": "maker",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "escrow"
+          ]
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  115,
+                  99,
+                  114,
+                  111,
+                  119
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "maker"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "relations": [
+            "escrow"
+          ]
+        },
+        {
+          "name": "maker_offered",
+          "docs": [
+            "Where the tokens go. The token program checks its mint."
+          ],
+          "writable": true
+        },
+        {
+          "name": "token",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Escrow",
+      "discriminator": [
+        1
+      ]
+    }
+  ],
+  "types": [
+    {
+      "name": "Escrow",
+      "docs": [
+        "What an escrow remembers."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "maker",
+            "type": "pubkey"
+          },
+          {
+            "name": "wanted_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "offered_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "wanted",
+            "type": "u64"
+          }
+        ]
+      }
+    }
+  ]
+}

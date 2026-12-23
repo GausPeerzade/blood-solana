@@ -1,0 +1,264 @@
+{
+  "address": "",
+  "metadata": {
+    "name": "lending_app",
+    "version": "0.0.0",
+    "spec": "0.1.0"
+  },
+  "instructions": [
+    {
+      "name": "init_reserve",
+      "docs": [
+        "Sets up a reserve. Its interest starts now."
+      ],
+      "discriminator": [
+        0
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "reserve",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  115,
+                  101,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              },
+              {
+                "kind": "arg",
+                "path": "id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "available",
+          "type": "u64"
+        },
+        {
+          "name": "borrowed",
+          "type": "u64"
+        },
+        {
+          "name": "base_rate",
+          "type": "u64"
+        },
+        {
+          "name": "slope_below",
+          "type": "u64"
+        },
+        {
+          "name": "slope_above",
+          "type": "u64"
+        },
+        {
+          "name": "kink",
+          "type": "u64"
+        },
+        {
+          "name": "loan_to_value",
+          "type": "u64"
+        },
+        {
+          "name": "price",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "assess",
+      "docs": [
+        "Adds the interest since the last time, then checks a loan and returns its debt. Anyone may. With a",
+        "collateral and shares of 0 it only adds the interest."
+      ],
+      "discriminator": [
+        1
+      ],
+      "accounts": [
+        {
+          "name": "reserve",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "collateral",
+          "type": "u64"
+        },
+        {
+          "name": "debt_shares",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "update",
+      "docs": [
+        "Reports new amounts and a new price. Interest must be up to date, or the new amounts would count for",
+        "time that has passed: put an `Assess` before it in the same transaction."
+      ],
+      "discriminator": [
+        2
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "reserve"
+          ]
+        },
+        {
+          "name": "reserve",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "available",
+          "type": "u64"
+        },
+        {
+          "name": "borrowed",
+          "type": "u64"
+        },
+        {
+          "name": "price",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "close",
+      "docs": [
+        "Ends a reserve and gives its lamports to the authority. It works in any state."
+      ],
+      "discriminator": [
+        3
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "reserve"
+          ]
+        },
+        {
+          "name": "reserve",
+          "writable": true
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Reserve",
+      "discriminator": [
+        1
+      ]
+    }
+  ],
+  "types": [
+    {
+      "name": "Reserve",
+      "docs": [
+        "What this program adds comes first, and then the reserve of `lending`, in its order."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "id",
+            "type": "u64"
+          },
+          {
+            "name": "reported",
+            "type": "u64"
+          },
+          {
+            "name": "reported_index",
+            "type": "u64"
+          },
+          {
+            "name": "available",
+            "type": "u64"
+          },
+          {
+            "name": "borrowed",
+            "type": "u64"
+          },
+          {
+            "name": "index",
+            "type": "u64"
+          },
+          {
+            "name": "updated",
+            "type": "i64"
+          },
+          {
+            "name": "base_rate",
+            "type": "u64"
+          },
+          {
+            "name": "slope_below",
+            "type": "u64"
+          },
+          {
+            "name": "slope_above",
+            "type": "u64"
+          },
+          {
+            "name": "kink",
+            "type": "u64"
+          },
+          {
+            "name": "loan_to_value",
+            "type": "u64"
+          },
+          {
+            "name": "price",
+            "type": "u64"
+          }
+        ]
+      }
+    }
+  ]
+}
