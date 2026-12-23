@@ -4,14 +4,16 @@ The command `blood-solana` and its build pipeline were Rust until 2026-12-23. Th
 (commit `50e3539`) with the Blood one (commit `8033810`). It is about the tools only. The programs they make
 are the same, byte for byte, so nothing here changes a compute unit or a byte on chain.
 
-**In short.** Building all programs takes 14 s and not 33 to 37 s, and testing them 16 s and not 36 s. Almost all of that comes
-from doing the work in a better order, which Rust could have done too. The language itself made no measurable difference to speed.
+**In short.** Building all programs takes 14 s and not 33 to 37 s, and testing them 16 s and not 36 s. That is in a checkout
+where `blood test` has run, as it usually has. A fresh checkout suits Rust better: 27 s, against 12 s for Blood, in the separate runs of the second table. Why Blood
+took 12 s there and 14 s in the first was not looked into. Almost all of the difference comes from doing the work in a
+better order, which Rust could have done too. The language itself made no measurable difference to speed.
 The command alone is a fifth of the size, but it needs a Rust helper beside it, so an installation is 6.5% **larger**, takes 20%
 **longer** to compile, and has about half as much code again.
 
 ## Time and memory
 
-Medians. Both versions ran every job in the same checkout of 19 programs, in the order Rust, Blood, Rust, Blood, so each has two columns.
+Medians. The command has gained `idl` and more checks since these were taken, and is about 13% larger for it. Both versions ran every job in the same checkout of 19 programs, in the order Rust, Blood, Rust, Blood, so each has two columns.
 
 | Job | Rust | Blood | Rust, peak memory | Blood, peak memory |
 |---|---:|---:|---:|---:|

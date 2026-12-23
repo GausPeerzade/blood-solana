@@ -32,6 +32,8 @@ jobs:
       - run: cargo test --locked --release
       # The addresses that the tools' tests expect are the ones Solana's code gives.
       - run: cargo run --locked --release --example vectors | diff - tools/cli/address_vectors_tests.blood
+      # The whole workspace, also what no program reaches and no test covers.
+      - run: BLOOD_TOOLCHAIN=local ~/.cache/blood-solana/blood/bin/blood check
       - run: build/bin/blood-solana test
       # Wrong account declarations must stop the build, each with its own message.
       - run: BLOOD="$HOME/.cache/blood-solana/blood/bin/blood" python3 scripts/refusals.py

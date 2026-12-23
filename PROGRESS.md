@@ -103,3 +103,25 @@ Each fix has a case that fails without it, except where the table says "document
 | Reserve: whoever added interest often inflated the borrowed amount by rounding | Low | Fixed in `lending_app`. In `lending`, the benchmark, it stays |
 | Reserve: stopped for good once its index no longer fits | Low | The authority can close it in any state |
 | Errors and limits that the documentation left out or got wrong | Low | Corrected |
+
+### Third review: the tools in Blood, and the SDK's faster paths
+
+Two more agents who had not written the code reviewed the build pipeline, the command, the helper and commit `756f54c` on
+2026-12-23. Again, that is no outside audit. The pipeline gave the same bytes as the Rust original for all 551 shards of the 19
+programs, and the SDK's arithmetic agreed with Python's integers in 15,360 random and extreme rows run in the VM. They found nothing
+that builds a wrong program. Most of the faults in the command were in the Rust one too.
+
+| Finding | Severity | Now |
+|---|---|---|
+| `test` passed when a Blood test did not compile | High | It fails. Only a workspace that has no tests may end that way |
+| `test` passed when a program without `cases.toml` did not compile | Medium | It fails, also when a named program has no cases |
+| Two accounts of a case at one address overwrote each other | Medium | Refused |
+| A program whose manifest was spelled otherwise was skipped | Medium | The manifest is read by its words, and another entry is an error |
+| `benchmark --check` missed changed rows, instructions and the table people read | Medium | It compares them. Other implementations, memory and rebuild times are not measured again |
+| `idl` dropped one of two layouts with the same name in one instruction | Medium | Refused |
+| Ctrl-C left folders behind, and compilers running to their end | Medium | The next build removes the folders. The compilers still finish what they do |
+| `init package` and three more names made broken projects | Medium | Refused |
+| A failed build left the older program in place | Low | It is removed first |
+| Cases said things that were ignored or could not be sent to a network | Low | Refused: an empty `log`, `on_curve` without `pda`, times, names of several lines, more than 1,232 bytes |
+| `deploy` took the subscription address from the user's Solana configuration | Low | It follows `--url` |
+| An object without frame sizes, an answer that is too long, `verify --null-checks` | Low | Refused |
