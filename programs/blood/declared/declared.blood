@@ -100,7 +100,7 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi, solana.
         .Create(a) => {
             let bump = a.seeds.bump()
             let note = a.note.create(a.system, a.payer, c.program(), a.seeds)?
-            Note.write(note.data(), Note { kind: 0, holder: a.payer.address(), id: a.id, bump })
+            Note.write(note.data(), Note { kind: 7, holder: a.payer.address(), id: a.id, bump })
         }
         .Data(a) => {
             if !a.f.is(a.g) { fail .Custom(1) }

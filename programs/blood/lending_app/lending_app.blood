@@ -1,0 +1,129 @@
+/// A lending reserve from start to finish: an authority sets one up and keeps it current, and anyone can
+/// ask whether a loan is covered. The interest and the answer are `lending.assess`, the benchmark
+/// program's own code.
+///
+/// A reserve is at `["reserve", authority, id]`. It keeps books and holds no tokens: `available` and
+/// `borrowed` are what the authority reports, as is the price, and nobody can deposit, borrow or repay
+/// here. A client that lends must trust the authority for all three. Amounts near 2^64 are the authority's to
+/// avoid: once their interest no longer fits, every instruction fails.
+///
+/// Numbers are those of `lending`: rates, kink, loan-to-value and price have 1e9 as 100% or 1.
+/// `Custom(2)` means that the loan is too large, and `Custom(3)` that interest is not up to date.
+namespace lending_app
+
+const ONE: u64 = 1_000_000_000
+const INDEX_ONE: u64 = 1_000_000_000_000
+/// No reserve can charge more than 1,000% a year.
+const MOST_RATE: u64 = 10_000_000_000
+
+/// The first ten fields are the reserve of `lending`, in its order. What this program adds comes after.
+@derive(solana.Layout)
+pub struct Reserve {
+    available: u64
+    borrowed: u64
+    index: u64
+    updated: i64
+    base_rate: u64
+    slope_below: u64
+    slope_above: u64
+    kink: u64
+    loan_to_value: u64
+    price: u64
+    @solana.Layout(kind: 1) kind: u8
+    bump: u8
+    authority: solana.AddressRef
+    id: u64
+}
+
+/// Sets up a reserve. Its interest starts now.
+@derive(solana.Check)
+pub struct InitReserve {
+    @solana.Check(signer, writable) authority: solana.Account
+    @solana.Check(writable, seeds: "'reserve', authority, id") reserve: solana.New<Reserve>
+    system: solana.SystemProgram
+    @solana.Check(of: "reserve") seeds: solana.Seeds
+    id: u64
+    available: u64
+    borrowed: u64
+    base_rate: u64
+    slope_below: u64
+    slope_above: u64
+    kink: u64
+    loan_to_value: u64
+    price: u64
+}
+
+/// Adds the interest since the last time, then checks a loan and returns its debt. Anyone may. With a
+/// collateral and shares of 0 it only adds the interest.
+@derive(solana.Check)
+pub struct Assess {
+    @solana.Check(writable) reserve: solana.State<Reserve>
+    collateral: u64
+    debt_shares: u64
+}
+
+/// Reports new amounts and a new price. Interest must be up to date, or the new amounts would count for
+/// time that has passed: put an `Assess` before it in the same transaction.
+@derive(solana.Check)
+pub struct Update {
+    @solana.Check(signer, address: "reserve.authority") authority: solana.Account
+    @solana.Check(writable) reserve: solana.State<Reserve>
+    available: u64
+    borrowed: u64
+    price: u64
+}
+
+@derive(solana.Check)
+pub enum Instruction { InitReserve(InitReserve), Assess(Assess), Update(Update) }
+
+@inline
+priv fn init_reserve(c: solana.Context, a: InitReserve) needs { solana.Vm, solana.Cpi, solana.Sysvar } fails { solana.ProgramError } {
+    if a.price == 0 || a.loan_to_value > ONE { fail .InvalidArgument }
+    // The rate when all is lent is the highest. This also refuses a kink that would divide by zero, before
+    // the reserve could get stuck on it.
+    let highest = lending.borrow_rate(ONE, a.base_rate, a.slope_below, a.slope_above, a.kink) ?? fail .InvalidArgument
+    if highest > MOST_RATE { fail .InvalidArgument }
+    let _ = a.available.checked_add(a.borrowed) ?? fail .ArithmeticOverflow
+
+    let bump = a.seeds.bump()
+    let reserve = a.reserve.create(a.system, a.authority, c.program(), a.seeds)?
+    Reserve.write(reserve.data(), Reserve {
+        available: a.available, borrowed: a.borrowed, index: INDEX_ONE, updated: solana.Clock.get()?.unix_time
+        base_rate: a.base_rate, slope_below: a.slope_below, slope_above: a.slope_above, kink: a.kink
+        loan_to_value: a.loan_to_value, price: a.price, kind: 1, bump, authority: a.authority.address(), id: a.id
+    })
+}
+
+@inline
+priv fn update(a: Update) needs { solana.Vm, solana.Sysvar } fails { solana.ProgramError } {
+    let data = a.reserve.data()
+    let now = Reserve.read(data)
+    if now.updated != solana.Clock.get()?.unix_time { fail .Custom(3) }
+    if a.price == 0 { fail .InvalidArgument }
+    let _ = a.available.checked_add(a.borrowed) ?? fail .ArithmeticOverflow
+    Reserve.write(data, Reserve { available: a.available, borrowed: a.borrowed, price: a.price, ..now })
+}
+
+fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi, solana.Sysvar, solana.Output } fails { solana.ProgramError } {
+    match Instruction.load(c)? {
+        .InitReserve(a) => init_reserve(c, a)?
+        // `load` checked that the data after the tag is these two numbers.
+        .Assess(a) => lending.assess(a.reserve.data(), c.data().after(1))?
+        .Update(a) => update(a)?
+    }
+}
+
+@export("entrypoint")
+pub fn entrypoint(input: u64, ix: u64) -> u64 {
+    provide { solana.Sys, std.Unsafe } {
+        provide { solana.Live } {
+            solana.status(try process(solana.Context.new(input, ix)))
+        }
+    }
+}
+
+/// Keeps `entrypoint` reachable: Blood 0.0.19 emits only what `main` reaches.
+pub fn main() -> u8 { entrypoint(0, 0).to_u8() }
+
+/// The program's interface, for tools.
+pub fn describe() -> str { Instruction.describe() }

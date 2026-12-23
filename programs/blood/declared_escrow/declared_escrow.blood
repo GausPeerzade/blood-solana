@@ -18,21 +18,30 @@ pub struct Take {
     least: u64
 }
 
+/// Pays `wanted` to the maker and all that the vault holds to the taker, then gives the lamports of the vault
+/// and the escrow to the maker. Fails when the vault holds less than `least`, or nothing. The accounts must
+/// have been checked as `Take` declares them; `seeds` are the escrow's.
+@inline
+pub fn settle(
+    token: solana.TokenProgram, taker: solana.Account, maker: solana.Account, escrow: solana.Account, vault: solana.TokenAccount
+    taker_offered: solana.Account, taker_wanted: solana.Account, maker_wanted: solana.Account, wanted: u64, least: u64, seeds: solana.Seeds
+) needs { solana.Vm, solana.Cpi } fails { solana.ProgramError } {
+    let amount = vault.amount()
+    if amount == 0 || amount < least { fail .InsufficientFunds }
+    token.transfer(taker_wanted, maker_wanted, taker, wanted)
+    token.transfer_signed(vault.account(), taker_offered, escrow, amount, seeds)
+    token.close_signed(vault.account(), maker, escrow, seeds)
+
+    let refund = maker.lamports().checked_add(escrow.lamports()) ?? fail .ArithmeticOverflow
+    escrow.close()
+    maker.set_lamports(refund)
+}
+
 @inline
 fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi } fails { solana.ProgramError } {
     let a = Take.load(c, c.data())?
-    let amount = a.vault.amount()
-    if amount == 0 || amount < a.least { fail .InsufficientFunds }
-    let escrow = a.escrow.account()
-    let vault = a.vault.account()
     let wanted = Escrow.read(a.escrow.data()).wanted
-    a.token.transfer(a.taker_wanted, a.maker_wanted.account(), a.taker, wanted)
-    a.token.transfer_signed(vault, a.taker_offered, escrow, amount, a.seeds)
-    a.token.close_signed(vault, a.maker, escrow, a.seeds)
-
-    let refund = a.maker.lamports().checked_add(escrow.lamports()) ?? fail .ArithmeticOverflow
-    escrow.close()
-    a.maker.set_lamports(refund)
+    settle(a.token, a.taker, a.maker, a.escrow.account(), a.vault, a.taker_offered, a.taker_wanted, a.maker_wanted.account(), wanted, a.least, a.seeds)?
 }
 
 @export("entrypoint")

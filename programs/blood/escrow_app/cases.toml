@@ -1,0 +1,1213 @@
+# Written by programs/blood/gen_cases.py. Do not edit.
+
+[[case]]
+name = "make"
+data = ["u8:0", "u64:900", "u64:700"]
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+after.escrow = { data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"], owner = "program", lamports = 684950 }
+after.vault = { data = ["tokens:offered,escrow,900"], owner = "token", lamports = 754475 }
+after.maker_offered = { tokens = 100 }
+after.maker = { lamports = 9998560575 }
+
+[[case]]
+name = "make: refuses an unsigned maker"
+data = ["u8:0", "u64:900", "u64:700"]
+expect = "MissingRequiredSignature"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = false, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses a read-only maker"
+data = ["u8:0", "u64:900", "u64:700"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = false, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses a read-only escrow"
+data = ["u8:0", "u64:900", "u64:700"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = false, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses a read-only vault"
+data = ["u8:0", "u64:900", "u64:700"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = false, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses a read-only source"
+data = ["u8:0", "u64:900", "u64:700"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = false },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses a second escrow of the same maker"
+data = ["u8:0", "u64:900", "u64:700"]
+expect = "AccountAlreadyInitialized"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = false, owner = "program", data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses a vault that exists"
+data = ["u8:0", "u64:900", "u64:700"]
+expect = "AccountAlreadyInitialized"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = false, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,5"] },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses another maker's escrow"
+data = ["u8:0", "u64:900", "u64:700"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:mallory"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses a vault at another address"
+data = ["u8:0", "u64:900", "u64:700"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:maker"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses an offered mint that is none"
+data = ["u8:0", "u64:900", "u64:700"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "system", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses a wanted mint that is none"
+data = ["u8:0", "u64:900", "u64:700"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["zero:165"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses a mint that was never set up"
+data = ["u8:0", "u64:900", "u64:700"]
+expect = "UninitializedAccount"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["zero:82"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses one mint for both sides"
+data = ["u8:0", "u64:900", "u64:700"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "offered", again = true },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses a fake token program"
+data = ["u8:0", "u64:900", "u64:700"]
+expect = "IncorrectProgramId"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "fake", lamports = 5000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses a fake system program"
+data = ["u8:0", "u64:900", "u64:700"]
+expect = "IncorrectProgramId"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "fake", lamports = 5000000 },
+]
+
+[[case]]
+name = "make: refuses to offer nothing"
+data = ["u8:0", "u64:0", "u64:700"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses a price of nothing"
+data = ["u8:0", "u64:900", "u64:0"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses more than the maker has"
+data = ["u8:0", "u64:1001", "u64:700"]
+expect = "Custom(1)"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses someone else's tokens"
+data = ["u8:0", "u64:900", "u64:700"]
+expect = "Custom(4)"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,mallory,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses tokens of another mint"
+data = ["u8:0", "u64:900", "u64:700"]
+expect = "Custom(3)"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses short data"
+data = ["u8:0", "u64:900"]
+expect = "InvalidInstructionData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses long data"
+data = ["u8:0", "u64:900", "u64:700", "u8:0"]
+expect = "InvalidInstructionData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "make: refuses too few accounts"
+data = ["u8:0", "u64:900", "u64:700"]
+expect = "NotEnoughAccountKeys"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = true },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = true },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "make: works when a stranger sent lamports to both addresses first"
+data = ["u8:0", "u64:900", "u64:700"]
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 10000000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], writable = true, missing = false, lamports = 1 },
+  { name = "vault", pda = ["str:vault", "key:escrow"], writable = true, missing = false, lamports = 10000000 },
+  { name = "offered", owner = "token", data = ["mint:6"] },
+  { name = "wanted", owner = "token", data = ["mint:6"] },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1000"], writable = true },
+  { name = "token" },
+  { name = "system" },
+]
+after.escrow = { data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"], owner = "program", lamports = 684950 }
+after.vault = { data = ["tokens:offered,escrow,900"], owner = "token", lamports = 10000000 }
+after.maker_offered = { tokens = 100 }
+after.maker = { lamports = 9999315051 }
+
+[[case]]
+name = "take"
+data = ["u8:1", "u64:900", "u64:700"]
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+after.escrow = { exists = false }
+after.vault = { exists = false }
+after.taker_offered = { tokens = 905 }
+after.taker_wanted = { tokens = 300 }
+after.maker_wanted = { tokens = 701 }
+after.maker = { lamports = 15000000 }
+
+[[case]]
+name = "take: refuses an unsigned taker"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "MissingRequiredSignature"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = false, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses a read-only maker"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses a read-only escrow"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = false, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses a read-only vault"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = false },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses a read-only target"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = false },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses a read-only source"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = false },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses a read-only account of the maker"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = false },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses to refund someone else"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "stranger", writable = true, lamports = 5000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses a forged escrow"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "system", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses a record of another length"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700", "u8:0"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses a record of another kind"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:2", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses an escrow at another address"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:mallory"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses a bump that is not the escrow's"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "u8:0", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses another account of the escrow in place of its vault"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true, hidden = true },
+  { name = "dust", hidden = false, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses a vault the token program does not own"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "program", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses to pay from the maker's account"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1000"], writable = true },
+  { name = "maker_wanted", again = true, writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses a payment to someone else"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,mallory,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses a payment in another mint"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses a fake token program"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "IncorrectProgramId"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "fake", lamports = 5000000 },
+]
+
+[[case]]
+name = "take: refuses a price above the most to pay"
+data = ["u8:1", "u64:900", "u64:699"]
+expect = "Custom(1)"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses less than the least to get"
+data = ["u8:1", "u64:901", "u64:700"]
+expect = "InsufficientFunds"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses an empty vault"
+data = ["u8:1", "u64:0", "u64:700"]
+expect = "InsufficientFunds"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,0"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses a taker without the funds"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "Custom(1)"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,699"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses to pay with someone else's tokens"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "Custom(4)"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,mallory,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses a payment from another mint"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "Custom(3)"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses a target of another mint"
+data = ["u8:1", "u64:900", "u64:700"]
+expect = "Custom(3)"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses short data"
+data = ["u8:1", "u64:900"]
+expect = "InvalidInstructionData"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "take: refuses long data"
+data = ["u8:1", "u64:900", "u64:700", "u8:0"]
+expect = "InvalidInstructionData"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", hidden = true, lamports = 5000000 },
+  { name = "taker", signer = true, lamports = 5000000 },
+  { name = "maker", again = true, writable = true },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "taker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,taker,5"], writable = true },
+  { name = "taker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,taker,1000"], writable = true },
+  { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "cancel"
+data = ["u8:2"]
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 5000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,100"], writable = true },
+  { name = "token" },
+]
+after.escrow = { exists = false }
+after.vault = { exists = false }
+after.maker_offered = { tokens = 1000 }
+after.maker = { lamports = 15000000 }
+
+[[case]]
+name = "cancel: refuses an unsigned maker"
+data = ["u8:2"]
+expect = "MissingRequiredSignature"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = false, writable = true, lamports = 5000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,100"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "cancel: refuses a read-only maker"
+data = ["u8:2"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = false, lamports = 5000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,100"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "cancel: refuses a read-only escrow"
+data = ["u8:2"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 5000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = false, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,100"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "cancel: refuses a read-only vault"
+data = ["u8:2"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 5000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = false },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,100"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "cancel: refuses a read-only target"
+data = ["u8:2"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 5000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,100"], writable = false },
+  { name = "token" },
+]
+
+[[case]]
+name = "cancel: refuses someone else's escrow"
+data = ["u8:2"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 5000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:mallory", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,100"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "cancel: refuses a forged escrow"
+data = ["u8:2"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 5000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "system", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,100"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "cancel: refuses a bump that is not the escrow's"
+data = ["u8:2"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 5000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "u8:0", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,100"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "cancel: refuses another account of the escrow in place of its vault"
+data = ["u8:2"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 5000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true, hidden = true },
+  { name = "dust", hidden = false, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,100"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "cancel: refuses a fake token program"
+data = ["u8:2"]
+expect = "IncorrectProgramId"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 5000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,100"], writable = true },
+  { name = "fake", lamports = 5000000 },
+]
+
+[[case]]
+name = "cancel: refuses a target of another mint"
+data = ["u8:2"]
+expect = "Custom(3)"
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 5000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,1"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "cancel: gives back an empty vault"
+data = ["u8:2"]
+accounts = [
+  { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "maker", signer = true, writable = true, lamports = 5000000 },
+  { name = "escrow", pda = ["str:escrow", "key:maker"], owner = "program", writable = true, lamports = 5000000, data = ["u8:1", "bump:escrow", "key:maker", "key:wanted", "key:offered", "key:vault", "u64:700"] },
+  { name = "vault", pda = ["str:vault", "key:escrow"], owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,0"], writable = true },
+  { name = "dust", hidden = true, owner = "token", lamports = 5000000, data = ["tokens:offered,escrow,900"], writable = true },
+  { name = "maker_offered", owner = "token", lamports = 5000000, data = ["tokens:offered,maker,100"], writable = true },
+  { name = "token" },
+]
+after.escrow = { exists = false }
+after.vault = { exists = false }
+after.maker_offered = { tokens = 100 }
+
+[[case]]
+name = "refuses an unknown instruction"
+expect = "InvalidInstructionData"
+data = ["u8:3"]
+
+[[case]]
+name = "refuses no data"
+expect = "InvalidInstructionData"

@@ -25,14 +25,10 @@ pub fn borrow_rate(utilization: u64, base: u64, below: u64, above: u64, kink: u6
     }
 }
 
+/// The instruction itself, for a reserve and data that were checked: 80 and 16 bytes. Another program that
+/// keeps a reserve calls this one.
 @inline
-fn process(c: solana.Context) needs { solana.Vm, solana.Sysvar, solana.Output } fails { solana.ProgramError } {
-    let reserve = c.first()?
-    let data = c.data()
-    if data.len() != 16 { fail .InvalidInstructionData }
-    reserve.require_writable()?
-    reserve.require_owner(c.program())?
-    let state = reserve.data_exact(80)?
+pub fn assess(state: solana.Data, data: solana.Data) needs { solana.Vm, solana.Sysvar, solana.Output } fails { solana.ProgramError } {
     let now = solana.Clock.get()?.unix_time.to_u64()
     let last = state.u64(24)
     if now < last { fail .InvalidAccountData }
@@ -58,6 +54,17 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Sysvar, solana.Output } 
     let value = solana.mul_div(data.u64(0), state.u64(72), ONE)?
     if debt > solana.mul_div(value, state.u64(64), ONE)? { fail .Custom(2) }
     solana.return_u64(debt)
+}
+
+@inline
+fn process(c: solana.Context) needs { solana.Vm, solana.Sysvar, solana.Output } fails { solana.ProgramError } {
+    let reserve = c.first()?
+    let data = c.data()
+    if data.len() != 16 { fail .InvalidInstructionData }
+    reserve.require_writable()?
+    reserve.require_owner(c.program())?
+    let state = reserve.data_exact(80)?
+    assess(state, data)?
 }
 
 @export("entrypoint")

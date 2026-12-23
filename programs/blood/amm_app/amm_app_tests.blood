@@ -1,0 +1,52 @@
+/// What shares are worth, over random pools. `cases.toml` tests the whole program.
+namespace amm_app
+
+fn pick_amount(mut random: std.Tape, most_bits: u64) -> u64 {
+    // Even spread over sizes, not over values, so small pools are as likely as huge ones.
+    let bits = random.pick(most_bits) + 1
+    random.pick((1 << bits) - 1) + 1
+}
+
+/// Whether `a / b >= c / d`, exactly.
+fn at_least(a: u64, b: u64, c: u64, d: u64) -> bool {
+    let left = a.mul_wide(d)
+    let right = c.mul_wide(b)
+    left.hi > right.hi || (left.hi == right.hi && left.lo >= right.lo)
+}
+
+test "a deposit never makes a share worth less, and pays no more than its limits" (seed: u64, mut random: std.Tape) {
+    let checked: u64 = 0
+    for _ in 0..100 {
+        let (reserve_a, reserve_b) = (pick_amount(mut random, 62), pick_amount(mut random, 62))
+        let all = pick_amount(mut random, 61) + LOCKED
+        let (most_a, most_b) = (pick_amount(mut random, 62), pick_amount(mut random, 62))
+        let got = try deposit(reserve_a, reserve_b, all, most_a, most_b)
+        let .Ok((shares, a, b)) = got else { continue }
+        assert shares > 0 && a <= most_a && b <= most_b
+        if shares > (1 << 62) { continue }
+        assert at_least(reserve_a + a, all + shares, reserve_a, all)
+        assert at_least(reserve_b + b, all + shares, reserve_b, all)
+        checked = checked + 1
+    }
+    assert checked > 0
+}
+
+test "giving shares back at once never pays more than they cost" (seed: u64, mut random: std.Tape) {
+    let checked: u64 = 0
+    for _ in 0..100 {
+        let fresh = random.pick(4) == 0
+        let (reserve_a, reserve_b): (u64, u64) = if fresh { (0, 0) } else { (pick_amount(mut random, 60), pick_amount(mut random, 60)) }
+        let all = if fresh { LOCKED } else { pick_amount(mut random, 60) + LOCKED }
+        let bought = try deposit(reserve_a, reserve_b, all, pick_amount(mut random, 60), pick_amount(mut random, 60))
+        let .Ok((shares, a, b)) = bought else { continue }
+        if shares > (1 << 62) { continue }
+        let back_a = try withdrawal(reserve_a + a, all + shares, shares)
+        let back_b = try withdrawal(reserve_b + b, all + shares, shares)
+        if back_a is .Ok(amount) { assert amount <= a }
+        if back_b is .Ok(amount) { assert amount <= b }
+        // Something always stays, so a pool that was used never looks new.
+        if back_a is .Ok(amount) { assert amount < reserve_a + a }
+        checked = checked + 1
+    }
+    assert checked > 0
+}

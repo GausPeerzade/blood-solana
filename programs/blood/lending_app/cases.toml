@@ -1,0 +1,503 @@
+# Written by programs/blood/gen_cases.py. Do not edit.
+
+[[case]]
+name = "init"
+data = ["u8:0", "u64:7", "u64:600", "u64:400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"]
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = true },
+  { name = "system" },
+]
+now = 1700000000
+after.reserve = { data = ["u64:600", "u64:400", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"], owner = "program", lamports = 643750 }
+after.authority = { lamports = 9999356250 }
+
+[[case]]
+name = "init: refuses an unsigned authority"
+data = ["u8:0", "u64:7", "u64:600", "u64:400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"]
+expect = "MissingRequiredSignature"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = false, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = true },
+  { name = "system" },
+]
+now = 1700000000
+
+[[case]]
+name = "init: refuses a read-only authority"
+data = ["u8:0", "u64:7", "u64:600", "u64:400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = false, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = true },
+  { name = "system" },
+]
+now = 1700000000
+
+[[case]]
+name = "init: refuses a read-only reserve"
+data = ["u8:0", "u64:7", "u64:600", "u64:400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = false, missing = true },
+  { name = "system" },
+]
+now = 1700000000
+
+[[case]]
+name = "init: refuses a reserve that exists"
+data = ["u8:0", "u64:7", "u64:600", "u64:400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"]
+expect = "AccountAlreadyInitialized"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = false, owner = "program", data = ["u64:1", "u64:1", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "system" },
+]
+now = 1700000000
+
+[[case]]
+name = "init: refuses another authority's address"
+data = ["u8:0", "u64:7", "u64:600", "u64:400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:mallory", "u64:7"], writable = true, missing = true },
+  { name = "system" },
+]
+now = 1700000000
+
+[[case]]
+name = "init: refuses another number than the address is for"
+data = ["u8:0", "u64:8", "u64:600", "u64:400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = true },
+  { name = "system" },
+]
+now = 1700000000
+
+[[case]]
+name = "init: refuses a fake system program"
+data = ["u8:0", "u64:7", "u64:600", "u64:400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"]
+expect = "IncorrectProgramId"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = true },
+  { name = "fake", lamports = 5000000 },
+]
+now = 1700000000
+
+[[case]]
+name = "init: refuses a kink of 0"
+data = ["u8:0", "u64:7", "u64:600", "u64:400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:0", "u64:750000000", "u64:25000000000"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = true },
+  { name = "system" },
+]
+now = 1700000000
+
+[[case]]
+name = "init: refuses a kink of 100%"
+data = ["u8:0", "u64:7", "u64:600", "u64:400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:1000000000", "u64:750000000", "u64:25000000000"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = true },
+  { name = "system" },
+]
+now = 1700000000
+
+[[case]]
+name = "init: refuses a rate above 1,000%"
+data = ["u8:0", "u64:7", "u64:600", "u64:400", "u64:20000000", "u64:80000000", "u64:9900000001", "u64:800000000", "u64:750000000", "u64:25000000000"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = true },
+  { name = "system" },
+]
+now = 1700000000
+
+[[case]]
+name = "init: refuses rates that overflow"
+data = ["u8:0", "u64:7", "u64:600", "u64:400", "u64:18446744073709551615", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = true },
+  { name = "system" },
+]
+now = 1700000000
+
+[[case]]
+name = "init: refuses to lend more than the collateral"
+data = ["u8:0", "u64:7", "u64:600", "u64:400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:1000000001", "u64:25000000000"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = true },
+  { name = "system" },
+]
+now = 1700000000
+
+[[case]]
+name = "init: refuses a price of 0"
+data = ["u8:0", "u64:7", "u64:600", "u64:400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:0"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = true },
+  { name = "system" },
+]
+now = 1700000000
+
+[[case]]
+name = "init: refuses amounts that overflow"
+data = ["u8:0", "u64:7", "u64:18446744073709551615", "u64:1", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"]
+expect = "ArithmeticOverflow"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = true },
+  { name = "system" },
+]
+now = 1700000000
+
+[[case]]
+name = "init: refuses short data"
+data = ["u8:0", "u64:7", "u64:600", "u64:400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000"]
+expect = "InvalidInstructionData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = true },
+  { name = "system" },
+]
+now = 1700000000
+
+[[case]]
+name = "init: refuses long data"
+data = ["u8:0", "u64:7", "u64:600", "u64:400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:0"]
+expect = "InvalidInstructionData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = true },
+  { name = "system" },
+]
+now = 1700000000
+
+[[case]]
+name = "init: refuses too few accounts"
+data = ["u8:0", "u64:7", "u64:600", "u64:400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"]
+expect = "NotEnoughAccountKeys"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = true },
+]
+now = 1700000000
+
+[[case]]
+name = "init: allows every limit"
+now = 1700000000
+data = ["u8:0", "u64:7", "u64:18446744073709551614", "u64:1", "u64:20000000", "u64:80000000", "u64:9900000000", "u64:800000000", "u64:1000000000", "u64:1"]
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = true },
+  { name = "system" },
+]
+after.reserve = { data = ["u64:18446744073709551614", "u64:1", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:9900000000", "u64:800000000", "u64:1000000000", "u64:1", "u8:1", "bump:reserve", "key:authority", "u64:7"] }
+
+[[case]]
+name = "init: works when a stranger sent lamports first"
+now = 1700000000
+data = ["u8:0", "u64:7", "u64:600", "u64:400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"]
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", signer = true, writable = true, lamports = 10000000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, lamports = 5 },
+  { name = "system" },
+]
+after.reserve = { data = ["u64:600", "u64:400", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"], owner = "program", lamports = 643750 }
+after.authority = { lamports = 9999356255 }
+
+[[case]]
+name = "assess"
+data = ["u8:1", "u64:10000000000", "u64:10000000000"]
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+]
+now = 1700086400
+return_data = ["u64:10001643836"]
+after.reserve = { data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] }
+
+[[case]]
+name = "assess: refuses a read-only reserve"
+data = ["u8:1", "u64:10000000000", "u64:10000000000"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = false, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+]
+now = 1700086400
+
+[[case]]
+name = "assess: refuses a forged reserve"
+data = ["u8:1", "u64:10000000000", "u64:10000000000"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "system", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+]
+now = 1700086400
+
+[[case]]
+name = "assess: refuses a record of another kind"
+data = ["u8:1", "u64:10000000000", "u64:10000000000"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:2", "bump:reserve", "key:authority", "u64:7"] },
+]
+now = 1700086400
+
+[[case]]
+name = "assess: refuses a record of another length"
+data = ["u8:1", "u64:10000000000", "u64:10000000000"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7", "u8:0"] },
+]
+now = 1700086400
+
+[[case]]
+name = "assess: refuses a loan that is too large"
+data = ["u8:1", "u64:10", "u64:10000000000"]
+expect = "Custom(2)"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+]
+now = 1700086400
+
+[[case]]
+name = "assess: refuses short data"
+data = ["u8:1", "u64:1"]
+expect = "InvalidInstructionData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+]
+now = 1700086400
+
+[[case]]
+name = "assess: refuses long data"
+data = ["u8:1", "u64:1", "u64:1", "u8:0"]
+expect = "InvalidInstructionData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+]
+now = 1700086400
+
+[[case]]
+name = "assess: only adds the interest"
+now = 1700086400
+data = ["u8:1", "u64:0", "u64:0"]
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+]
+return_data = ["u64:0"]
+after.reserve = { data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] }
+
+[[case]]
+name = "assess: refuses a clock that went back"
+now = 1699999999
+data = ["u8:1", "u64:0", "u64:0"]
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+]
+expect = "InvalidAccountData"
+
+[[case]]
+name = "update"
+data = ["u8:2", "u64:500000000000", "u64:500000000000", "u64:26000000000"]
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "authority", again = true, signer = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+]
+now = 1700086400
+after.reserve = { data = ["u64:500000000000", "u64:500000000000", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:26000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] }
+
+[[case]]
+name = "update: refuses a read-only reserve"
+data = ["u8:2", "u64:500000000000", "u64:500000000000", "u64:26000000000"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "authority", again = true, signer = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = false, data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+]
+now = 1700086400
+
+[[case]]
+name = "update: refuses a forged reserve"
+data = ["u8:2", "u64:500000000000", "u64:500000000000", "u64:26000000000"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "authority", again = true, signer = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "system", writable = true, data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+]
+now = 1700086400
+
+[[case]]
+name = "update: refuses a record of another kind"
+data = ["u8:2", "u64:500000000000", "u64:500000000000", "u64:26000000000"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "authority", again = true, signer = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:2", "bump:reserve", "key:authority", "u64:7"] },
+]
+now = 1700086400
+
+[[case]]
+name = "update: refuses a record of another length"
+data = ["u8:2", "u64:500000000000", "u64:500000000000", "u64:26000000000"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "authority", again = true, signer = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7", "u8:0"] },
+]
+now = 1700086400
+
+[[case]]
+name = "update: refuses an unsigned authority"
+data = ["u8:2", "u64:500000000000", "u64:500000000000", "u64:26000000000"]
+expect = "MissingRequiredSignature"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "authority", again = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+]
+now = 1700086400
+
+[[case]]
+name = "update: refuses another authority"
+data = ["u8:2", "u64:500000000000", "u64:500000000000", "u64:26000000000"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "stranger", signer = true, lamports = 5000000 },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+]
+now = 1700086400
+
+[[case]]
+name = "update: refuses a reserve whose interest is not up to date"
+data = ["u8:2", "u64:500000000000", "u64:500000000000", "u64:26000000000"]
+expect = "Custom(3)"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "authority", again = true, signer = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700086399", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+]
+now = 1700086400
+
+[[case]]
+name = "update: refuses a price of 0"
+data = ["u8:2", "u64:1", "u64:1", "u64:0"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "authority", again = true, signer = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+]
+now = 1700086400
+
+[[case]]
+name = "update: refuses amounts that overflow"
+data = ["u8:2", "u64:18446744073709551615", "u64:1", "u64:1"]
+expect = "ArithmeticOverflow"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "authority", again = true, signer = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+]
+now = 1700086400
+
+[[case]]
+name = "update: refuses short data"
+data = ["u8:2", "u64:500000000000", "u64:500000000000"]
+expect = "InvalidInstructionData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "authority", again = true, signer = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+]
+now = 1700086400
+
+[[case]]
+name = "update: refuses long data"
+data = ["u8:2", "u64:500000000000", "u64:500000000000", "u64:26000000000", "u8:0"]
+expect = "InvalidInstructionData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "authority", lamports = 5000000, hidden = true },
+  { name = "authority", again = true, signer = true },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+]
+now = 1700086400
+
+[[case]]
+name = "refuses an unknown instruction"
+expect = "InvalidInstructionData"
+data = ["u8:3"]
