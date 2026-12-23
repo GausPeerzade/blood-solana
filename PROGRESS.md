@@ -22,6 +22,10 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 - [x] Addresses, accounts, instruction data, errors, logs, syscalls, PDAs, CPI, SPL Token transfer and
       close, system calls, clock and rent, zero-copy data, exact 128-bit `mul_div`
 - [x] No allocation anywhere
+- [x] Declared accounts and layouts (`@derive(solana.Check)`, `@derive(solana.Layout)`), dispatch on an enum, and
+      a description of both for tools. The counter costs the same 29 CU as by hand, and the escrow 5,214
+      against 5,290. 88 on-chain cases: removing any one of the declared checks fails a case or stops the build. 65 wrong
+      declarations are refused (`scripts/refusals.py`)
 
 ## Phase 4: benchmarks
 
@@ -36,8 +40,7 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
       programs deployed and one upgraded. Seven were called, and every case that is also in the results
       table cost the same units as in LiteSVM. `accounts`, `escrow`, `amm` and `lending` were deployed there
       but not called
-- [ ] Interface descriptions, clients, declarative constraints, formal verification: looked at only
-      (`docs/proposals.md`)
+- [ ] An IDL command, clients, formal verification: looked at only (`docs/proposals.md`)
 
 ## Review
 

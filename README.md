@@ -22,6 +22,29 @@ fn process(c: solana.Context) needs { solana.Vm } fails { solana.ProgramError } 
 `needs` lists the effects a function can have. This one can touch account memory, and could not log or
 call another program without saying so.
 
+Accounts and checks can also be declared, as in Anchor:
+
+```blood
+@derive(Copy, solana.Layout)
+pub struct Escrow { maker: solana.AddressRef, mint: solana.AddressRef, amount: u64, bump: u8 }
+
+@derive(Copy, solana.Check)
+pub struct Cancel {
+    @solana.Check(signer, writable) maker: solana.Account
+    @solana.Check(writable, seeds: "'escrow', maker", bump: "escrow.bump") escrow: solana.State<Escrow>
+    @solana.Check(writable, mint: "escrow.mint", authority: "escrow") vault: solana.TokenAccount
+    token: solana.TokenProgram
+}
+
+@derive(Copy, solana.Check)
+pub enum Instruction { Cancel(Cancel) }
+```
+
+`Instruction.load(context)?` then reads the tag and the accounts and runs every check. This costs no more
+than writing the checks by hand: the counter takes the same 29 units, and the escrow 5,214 against the
+hand-written 5,290 in the table below. A declaration that is misspelled, contradicts itself or trusts
+unchecked bytes stops the build. [sdk/check.blood](sdk/check.blood) lists what can be declared.
+
 ## Results
 
 Compute units for one successful instruction, measured in LiteSVM 0.18.5 with the same accounts and the
@@ -84,7 +107,8 @@ To deploy to a validator on your own machine, call the programs there and compar
 - `sdk/`: the Blood SDK
 - `crates/sbpf-build/`: Blood's LLVM IR to an sBPF v3 program
 - `crates/cli/`: the command-line tool, test runner and benchmark runner
-- `programs/blood/`: example programs, with `guards` and `probe` as regression tests
+- `programs/blood/`: example programs, with `guards`, `declared` and `probe` as regression tests, and
+  `declared_counter` and `declared_escrow` to compare declared accounts with hand-written checks
 - `programs/{pinocchio,native,anchor}/`: the same programs for comparison
 - `baseline/`: one scalar Blood function inside a Pinocchio program, kept as a regression test
 - `patches/`: a native sBPF target for the Blood compiler

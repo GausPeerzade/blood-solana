@@ -26,19 +26,20 @@ the order it should happen in.
 
 - [ ] Associated Token Accounts, Token-2022, and mint, burn and approve calls.
 - [ ] Instruction sysvar, return data from a callee, and sibling instructions.
-- [ ] Separate types for accounts whose writable or signer flag was checked.
+- [ ] Separate types for accounts whose writable or signer flag was checked. State, tokens, mints and programs
+      have them.
 - [ ] Try Blood's `linear` types for `Seeds` and `Invoke`, to refuse stale use at compile time.
-- [ ] Account type tags as a small helper.
 - [ ] Close the rest of the gap to Pinocchio: 21 units in one CPI, 253 in the escrow, 162 in lending.
 
 ## 4. Developer experience
 
-- [ ] Interface description and TypeScript clients, through Codama.
-- [ ] Declarative account constraints that cost nothing over hand-written checks.
+- [ ] A command that writes a program's description as an IDL, and TypeScript clients from it. Programs with
+      declared accounts already describe themselves as JSON.
+- [ ] Declared accounts: optional accounts, lists of unknown length, and creating accounts by declaration.
 - [ ] Random instruction sequences against the on-chain programs.
 - [ ] An SMT model of the money formulas.
 
-[docs/proposals.md](docs/proposals.md) has the reasoning for these four.
+[docs/proposals.md](docs/proposals.md) has the reasoning for most of these.
 
 ## Decisions waiting for the owner
 

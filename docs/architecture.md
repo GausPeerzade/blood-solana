@@ -86,11 +86,73 @@ An account is one pointer to the header the loader wrote. Nothing is parsed, cop
   constant and checks at constant offsets disappear.
 - **Money.** `mul_div` keeps the full 128-bit product and says which way it rounds.
 
+### Declared accounts
+
+`@derive(solana.Check)` on a struct writes `T.load(context, data)`: it takes the accounts and data that the
+fields name, runs the checks that the attributes name, and gives the struct. On an enum it dispatches on
+the first data byte. `@derive(solana.Layout)` describes the data of an account, so that checks can name a
+stored field, as in `address: "escrow.maker"`. `sdk/check.blood` lists every check, its error and the fixed
+order.
+
+- **How.** Both are ordinary Blood derivers that run in the compiler and emit calls of the public SDK. A
+  trait's function cannot have effects in Blood, so each writes a free function (`T.load`, `T.read`,
+  `T.write`) next to its trait. The deriver of an enum writes the checks of each struct again, because it
+  cannot name a function that another derive wrote.
+- **Cost.** `declared_counter` and `declared_escrow` are `counter` and `escrow` with declarations, and run the
+  same cases. The counter takes the same 29 units and the same instructions; only the order of its three
+  error exits differs. The escrow takes 5,214 units against 5,290 and 6,096 bytes against 6,872, although it
+  also checks six `writable` flags. It gains because all accounts are counted at once, and because the token
+  program's address is checked once and not before each call. The enum disappears: the optimizer jumps from
+  the tag to the code of its variant.
+- **What can still cost.** A `seeds` without `bump` searches, at 1,500 units a try. `of` naming another account
+  than the last one with `seeds` builds the seeds twice. A field that is not used costs nothing, but its
+  checks run.
+- **Refusals.** What contradicts itself or cannot be trusted stops the build: bytes of an account whose owner
+  is not checked, a chosen bump for an account that is created, a name that is no field.
+  `scripts/refusals.py` holds one wrong declaration for each.
+- **Tests.** `programs/blood/declared` has one case for each check that fails when only that check is removed.
+
+`T.describe()` gives the same declaration to tools as JSON. It runs on the host only: nothing on chain calls
+it, so it is not in the image. A program shows its own as `pub fn describe() -> str` in its namespace. To
+read it, a tool needs a small hosted Blood program that depends on the package and prints
+`NAME.describe()`, in a workspace that holds copies of both (Blood refuses symbolic links).
+
+```
+{ "docs"?: [str], "instructions": [ {
+    "name": "take",                      snake case, from the variant, or from a struct used alone
+    "discriminator": [1],                the first data byte; empty for a struct used alone
+    "docs"?: [str],                      the struct's comment, or the variant's when it has no struct
+    "accounts": [ {
+        "name", "docs"?, "writable": bool, "signer": bool,
+        "address"?: base58,              a constant address
+        "pda"?: { "seeds": [ SEED ] },   without the bump
+        "relations"?: [name],            as in Anchor: these accounts store this one's address under its name
+        "checks": {                      everything declared, for tools that want more than Anchor's format has
+            "kind": "account" | "state" | "token_account" | "mint" | "program",
+            "type"?: layout name, "init"?: true, "len"?: int, "distinct"?: [name],
+            "program"?, "owner"?, "address"?, "mint"?, "authority"?, "bump"?: the text as declared
+        } } ],
+    "args": [ { "name", "type": "u8" | "u16" | "u32" | "u64" | "i64" | "pubkey" } ],
+    "types": [ { "name", "docs"?, "fields": [ { "name", "type" } ] } ]   layouts of its state accounts
+} ] }
+
+SEED = { "kind": "const", "value": [bytes] }
+     | { "kind": "account", "path": "maker" }
+     | { "kind": "account", "path": "escrow.maker", "account": "Escrow" }     or "account": "TokenAccount"
+     | { "kind": "arg", "path": "id" }
+     | { "kind": "program" }                                                  this program's address
+     | { "kind": "bytes", "path": "other", "offset": 8, "len": 32 }           bytes of a plain account
+```
+
+Names, flags, `address`, `relations` and the first four kinds of seed are written as an Anchor IDL writes
+them. The last two kinds have no Anchor form: leave out the `pda` there. The same layout can appear under
+several instructions.
+
 ### What the SDK does not do for you
 
-- It does not know which kind of account it is given. Store and check a tag when a program has several
-  kinds of the same length.
-- It accepts one account listed twice. Use `require_distinct` where two writes must not meet.
+- It does not know which kind of account it is given. Give each `Layout` a `kind`, or store and check a tag,
+  when a program has several kinds of the same length.
+- It accepts one account listed twice. Use `distinct`, or `require_distinct`, where two writes must not meet.
 - A bump from instruction data may be one of several valid ones. Store the one `find` gave.
 - It needs the features above, which mainnet has. On a cluster without the pointer table a program
   faults on its first account.

@@ -1,14 +1,14 @@
 # Proposals
 
-**Nothing on this page is built.** It records what was looked at and what a first version should be.
+**Nothing on this page is built**, unless a line says so. It records what was looked at and what a first
+version should be.
 
 ## Interface description (IDL)
 
-Programs here read raw bytes, so there is nothing to derive an interface from. A first version should
-add one declarative file per program, listing instructions, accounts, their flags and fields, and check
-it against the program's `cases.toml`, which already names all of these. `blood --json show` gives
-declarations as data, so deriving the description from a Blood `struct` is possible later. The output
-should be the Codama format, so existing generators can use it.
+A program with declared accounts already describes itself as JSON (built; the format is in
+[architecture.md](architecture.md#declared-accounts)). What is missing is a command that runs that
+description and writes it as an Anchor or Codama IDL, with the program's address and its error codes.
+Programs that check by hand have nothing to derive an interface from.
 
 ## TypeScript clients
 
@@ -16,20 +16,17 @@ Generate them with Codama from the description above. Writing a generator of our
 
 ## Declarative account constraints
 
-Blood 0.0.19 has `@derive` for its own traits, but no user macros. Two routes are open:
-
-1. A `validate` function per instruction that takes `Accounts` and returns a struct of checked accounts.
-   It needs no tool and works today; the example programs do it by hand.
-2. Generate that function from the interface file.
-
-The second should produce readable Blood that is committed, and must cost no more units than the
-hand-written checks. The benchmark suite can prove that.
+Built, as `@derive(solana.Check)`. An earlier version of this page said that Blood 0.0.19 has no user
+macros. That was wrong: a trait can name its own `@deriver`, a function that the compiler runs on the
+type's fields and attributes, and that returns code or a refusal. Not built: optional accounts, a list of
+accounts of unknown length, and creating accounts from the declaration alone.
 
 ## Typed effects
 
-The SDK already uses them for syscalls (built). The next step is to give writable and signer accounts
-their own types, so that `set_lamports` cannot be called on an account whose flag was not checked. An
-experiment should first measure whether the wrappers cost units.
+The SDK already uses them for syscalls (built), and has types for state, token accounts, mints and programs
+that were checked (built). The next step is to give writable and signer accounts their own types, so that
+`set_lamports` cannot be called on an account whose flag was not checked. An experiment should first measure
+whether the wrappers cost units.
 
 ## Property-based tests
 
