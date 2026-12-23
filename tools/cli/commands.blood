@@ -1,7 +1,7 @@
 namespace blood_solana
 
 /// Builds a program and has Solana's loader check it.
-pub fn build_one(tools: sbpf.Toolchain, mut vm: Vm, root: str, name: str, out: str, options: sbpf.retarget.Options) -> sbpf.Build needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
+pub fn build_one(tools: sbpf.Toolchain, mut vm: Vm, root: str, name: str, out: str, options: sbpf.retarget.Options) -> sbpf.Build needs { std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
     try {
         let built = sbpf.build(tools, root, name, out, options)?
         vm.accepts(built.bytes)?
@@ -13,7 +13,7 @@ pub fn build(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error }
     let root = root()?
     let (picked, options) = select(root, args)?
     let tools = compilers()?
-    let vm = Vm.open()?
+    let vm = Vm.open(helper_path())?
     defer Vm.close(move vm)
     for p in picked {
         let b = build_one(tools, mut vm, root, p.name, "$root/build", options)?
@@ -26,13 +26,13 @@ pub fn test_programs(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf
     let root = root()?
     let (picked, options) = select(root, args)?
     let tools = compilers()?
-    let host = sbpf.run(sbpf.Job { argv: [tools.blood.clone(), "test"], folder: root.clone(), env: [("BLOOD_TOOLCHAIN", "local")] })?
+    let host = sbpf.run(sbpf.Job { argv: [tools.blood.clone(), "test"], folder: root.clone(), env: .Some(tools.blood_env.clone()) })?
     say(host.stdout)?
     say(host.stderr)?
     // Exit status 2 is "no test matched", which is fine for a workspace that has none.
     if !host.ok && host.status != "exit status: 2" { fail sbpf.Error { message: "Blood tests failed" } }
 
-    let vm = Vm.open()?
+    let vm = Vm.open(helper_path())?
     defer Vm.close(move vm)
     let keys = Keys.new()
     let ran: u64 = 0
@@ -72,7 +72,7 @@ pub fn verify(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error 
     let (picked, _) = select(root, args.slice(0, 1))?
     let name = picked[0].name
     let tools = compilers()?
-    let vm = Vm.open()?
+    let vm = Vm.open(helper_path())?
     defer Vm.close(move vm)
     let first = build_one(tools, mut vm, root, name, "$root/build/verify-1", sbpf.retarget.Options {})?
     let second = build_one(tools, mut vm, root, name, "$root/build/verify-2", sbpf.retarget.Options {})?
@@ -140,7 +140,7 @@ priv fn solana() -> str needs { std.sys.Env, std.sys.Fs } {
     if is_file(pinned) { pinned } else { "solana" }
 }
 
-priv fn run_solana(argv: Vec<str>, hint: str) -> sbpf.Ran needs { std.sys.Env, std.sys.Process } fails { sbpf.Error } {
+priv fn run_solana(argv: Vec<str>, hint: str) -> sbpf.Ran needs { std.sys.Process } fails { sbpf.Error } {
     let program = argv[0]
     sbpf.run(sbpf.Job { argv: argv.clone() }) catch { e => fail sbpf.Error { message: "${e.message.replace("cannot run $program", "cannot run the Solana CLI")}$hint" } }
 }

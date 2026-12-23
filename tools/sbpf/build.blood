@@ -17,11 +17,11 @@ pub struct Build {
 }
 
 /// Builds the program `name`, whose entry is `name.main`, of the workspace at `root`, to `out/name.so`.
-pub fn build(tools: Toolchain, root: str, name: str, out: str, options: sbpf.retarget.Options) -> Build needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Error } {
+pub fn build(tools: Toolchain, root: str, name: str, out: str, options: sbpf.retarget.Options) -> Build needs { std.sys.Fs, std.sys.Process } fails { Error } {
     std.sys.Fs.make_dir_all(out) catch { e => fail Error.io(out, e) }
     let work = work_folder(out, name)?
     let built = try build_in(tools, root, name, out, options, work)
-    if std.sys.Env.var("BLOOD_SOLANA_KEEP_IR").is_none() {
+    if !tools.keep_ir {
         let _ = try std.sys.Fs.remove_tree(work)
     }
     built?
@@ -44,12 +44,12 @@ priv fn work_folder(out: str, name: str) -> str needs { std.sys.Fs, std.sys.Proc
     }
 }
 
-priv fn build_in(tools: Toolchain, root: str, name: str, out: str, options: sbpf.retarget.Options, work: str) -> Build needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Error } {
+priv fn build_in(tools: Toolchain, root: str, name: str, out: str, options: sbpf.retarget.Options, work: str) -> Build needs { std.sys.Fs, std.sys.Process } fails { Error } {
     let ir = "$work/blood-ir"
     let compiled = run(Job {
         argv: [tools.blood.clone(), "build", "--release", "--emit", "ir", "--target", "linux-arm64", "-o", ir.clone(), "$name.main"]
         folder: root.clone()
-        env: [("BLOOD_TOOLCHAIN", "local")]
+        env: .Some(tools.blood_env.clone())
     }) catch { e => fail Error { message: e.message.replace(tools.blood, "blood") } }
     if !compiled.ok || !(std.sys.Fs.exists(ir) ?? false) {
         fail Error { message: "blood refused `$name.main`:\n${text(compiled.stdout)}${text(compiled.stderr)}" }
@@ -74,12 +74,21 @@ pub fn read(path: str) -> Vec<u8> needs { std.sys.Fs } fails { Error } {
     std.sys.Fs.read(path) catch { e => fail Error.io(path, e) }
 }
 
-pub fn write(path: str, bytes: Vec<u8>) needs { std.sys.Fs } fails { Error } {
-    std.sys.Fs.write(path, bytes) catch { e => fail Error.io(path, e) }
+/// Creates or replaces a file. `std.sys.Fs.write` would make it readable by its owner alone; this one
+/// leaves that to the umask, like other compilers.
+pub fn write(path: str, bytes: [u8]) needs { std.sys.Fs } fails { Error } {
+    try {
+        let file = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path), .Truncate, READ_AND_WRITE)?
+        defer std.sys.Fs.close(move file)?
+        std.sys.Fs.write_all(file, bytes)?
+    } catch { e => fail Error.io(path, e) }
 }
 
+/// For everyone: 666 in octal.
+const READ_AND_WRITE: u32 = 0x1b6
+
 /// Compiles and links the shards in `ir` to `program`, with the optimized object in `object`.
-priv fn link(tools: Toolchain, ir: str, work: str, object: str, program: str, options: sbpf.retarget.Options) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Error } {
+priv fn link(tools: Toolchain, ir: str, work: str, object: str, program: str, options: sbpf.retarget.Options) needs { std.sys.Fs, std.sys.Process } fails { Error } {
     let shards: Vec<str> = []
     for entry in std.sys.Fs.list(ir) catch { e => fail Error.io(ir, e) } {
         // The host `main` and the hosted runtime have no place in a program.
@@ -92,14 +101,14 @@ priv fn link(tools: Toolchain, ir: str, work: str, object: str, program: str, op
     let units: Vec<str> = []
     for shard in shards {
         let text = sbpf.retarget.retarget(read("$ir/$shard")?, options, mut traps)?
-        write("$work/$shard", std.bytes.Bytes.into_vec(move text))?
+        write("$work/$shard", text)?
         units.push("$work/${shard[0..shard.len() - ".ll".len()]}")
     }
-    write("$work/runtime.ll", std.bytes.Bytes.into_vec(sbpf.runtime.inlined(mut traps)))?
+    write("$work/runtime.ll", sbpf.runtime.inlined(mut traps))?
     units.push("$work/runtime")
-    write("$work/libcalls.ll", std.bytes.Bytes.into_vec(sbpf.runtime.libcalls()))?
-    write("$work/v3.ld", std.bytes.of_str(sbpf.runtime.LINKER_SCRIPT))?
-    write("$work/exports.map", std.bytes.of_str(sbpf.runtime.EXPORTS))?
+    write("$work/libcalls.ll", sbpf.runtime.libcalls())?
+    write("$work/v3.ld", sbpf.runtime.LINKER_SCRIPT)?
+    write("$work/exports.map", sbpf.runtime.EXPORTS)?
 
     let jobs: Vec<Job> = []
     for u in units { jobs.push(clang(tools, ["-flto", "-Xclang", "-disable-llvm-passes"], "$u.ll", "$u.bc")) }

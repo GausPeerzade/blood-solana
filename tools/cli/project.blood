@@ -21,7 +21,7 @@ priv fn here() -> str needs { std.sys.Fs } fails { sbpf.Error } {
 }
 
 pub fn is_file(path: str) -> bool needs { std.sys.Fs } {
-    let s = std.sys.Fs.stat(path) catch { std.sys.IoError { .. } => return false }
+    let s = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) catch { std.sys.IoError { .. } => return false }
     s.kind is .File
 }
 

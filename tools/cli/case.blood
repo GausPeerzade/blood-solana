@@ -66,7 +66,8 @@ pub fn load_cases(path: str) -> Vec<Case> needs { std.sys.Fs } fails { sbpf.Erro
 }
 
 pub fn read_utf8(path: str) -> str needs { std.sys.Fs } fails { sbpf.Error } {
-    std.bytes.to_str(sbpf.read(path)?) catch { _ => fail sbpf.Error { message: "$path: stream did not contain valid UTF-8" } }
+    let bytes = sbpf.read(path)?
+    std.bytes.to_str(bytes) catch { _ => fail sbpf.Error { message: "$path: stream did not contain valid UTF-8" } }
 }
 
 pub fn parse_cases(text: str) -> Vec<Case> fails { sbpf.Error } {

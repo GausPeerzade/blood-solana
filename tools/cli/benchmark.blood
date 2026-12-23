@@ -1,0 +1,444 @@
+/// Runs every implementation of each program through the same cases and records what it cost.
+/// A number is only written here if it was just measured; an implementation that fails a case
+/// fails the whole run.
+namespace blood_solana
+
+pub struct Group { pub name: str = "", pub cases: str = "", pub implementations: Vec<Implementation> = [] }
+const GROUP_KEYS: [str; 3] = ["name", "cases", "implementation"]
+
+pub struct Implementation {
+    pub label: str = ""
+    /// A Blood program of this workspace.
+    pub blood: Option<str> = .None
+    /// Or a Cargo package, with the library name it builds.
+    pub cargo: Option<str> = .None
+    pub features: Vec<str> = []
+    pub target: str = "sbpfv3-solana-solana"
+    /// A script to run first.
+    pub before: Option<str> = .None
+    /// Cases this implementation answers differently, with the reason. They are reported, not hidden.
+    pub differs: Vec<Difference> = []
+}
+const IMPLEMENTATION_KEYS: [str; 7] = ["label", "blood", "cargo", "features", "target", "before", "differs"]
+
+pub struct Difference { pub name: str = "", pub why: str = "" }
+const DIFFERENCE_KEYS: [str; 2] = ["case", "why"]
+
+/// One line of the published results.
+@derive(std.Json)
+pub struct Row {
+    pub group: str
+    pub label: str
+    pub version: u64
+    pub file_bytes: u64
+    pub instructions: u64
+    /// Median wall time of three rebuilds, each after a change to the program's own source, with
+    /// dependencies already built.
+    pub rebuild_ms: u64
+    pub cases_passed: u64
+    pub differs: Vec<Differs>
+    pub measured: Vec<Measured>
+}
+
+@derive(std.Json)
+pub struct Differs {
+    pub case: str
+    /// What the program answered in this run.
+    pub result: str
+    pub why: str
+}
+
+@derive(std.Json)
+pub struct Measured {
+    pub case: str
+    pub units: u64
+    /// Of those, instructions the program itself ran. The rest is the runtime's price for syscalls and
+    /// what callees used.
+    pub own_units: u64
+    pub stack_bytes: u64
+    pub heap_bytes: u64
+}
+
+priv fn load_suite(root: str) -> Vec<Group> needs { std.sys.Fs } fails { sbpf.Error } {
+    let path = "$root/bench/suite.toml"
+    let text = read_utf8(path)?
+    try {
+        let document = parse_toml(text)?
+        let at = Place {}
+        read_groups(document.value, mut at) catch { e => fail document.located(at, e) }
+    } catch { sbpf.Error { message } => fail sbpf.Error { message: "$path: $message" } }
+}
+
+priv fn read_groups(v: toml.Value, mut at: Place) -> Vec<Group> fails { Wrong } {
+    let groups: Option<Vec<Group>> = .None
+    for e in entries_of(v, "struct Suite")? {
+        at.enter(e.key)
+        if e.key != "group" { fail unknown_key(e.key, ["group"]) }
+        groups = .Some(read_list(e.value, mut at, { v, mut at => read_group(v, mut at)? })?)
+        at.leave()
+    }
+    groups ?? fail missing("group")
+}
+
+priv fn read_group(v: toml.Value, mut at: Place) -> Group fails { Wrong } {
+    let g = Group {}
+    let seen: Vec<str> = []
+    for e in entries_of(v, "struct Group")? {
+        at.enter(e.key)
+        match e.key {
+            "name" => g.name = read_text(e.value)?
+            "cases" => g.cases = read_text(e.value)?
+            "implementation" => g.implementations = read_list(e.value, mut at, { v, mut at => read_implementation(v, mut at)? })?
+            _ => fail unknown_key(e.key, GROUP_KEYS)
+        }
+        seen.push(e.key.clone())
+        at.leave()
+    }
+    require(seen, GROUP_KEYS)?
+    g
+}
+
+priv fn read_implementation(v: toml.Value, mut at: Place) -> Implementation fails { Wrong } {
+    let i = Implementation {}
+    let seen: Vec<str> = []
+    for e in entries_of(v, "struct Implementation")? {
+        at.enter(e.key)
+        match e.key {
+            "label" => i.label = read_text(e.value)?
+            "blood" => i.blood = .Some(read_text(e.value)?)
+            "cargo" => i.cargo = .Some(read_text(e.value)?)
+            "features" => i.features = read_texts(e.value, mut at)?
+            "target" => i.target = read_text(e.value)?
+            "before" => i.before = .Some(read_text(e.value)?)
+            "differs" => i.differs = read_list(e.value, mut at, { v, mut at => read_difference(v, mut at)? })?
+            _ => fail unknown_key(e.key, IMPLEMENTATION_KEYS)
+        }
+        seen.push(e.key.clone())
+        at.leave()
+    }
+    require(seen, ["label"])?
+    i
+}
+
+priv fn read_difference(v: toml.Value, mut at: Place) -> Difference fails { Wrong } {
+    let d = Difference {}
+    let seen: Vec<str> = []
+    for e in entries_of(v, "struct Difference")? {
+        at.enter(e.key)
+        match e.key {
+            "case" => d.name = read_text(e.value)?
+            "why" => d.why = read_text(e.value)?
+            _ => fail unknown_key(e.key, DIFFERENCE_KEYS)
+        }
+        seen.push(e.key.clone())
+        at.leave()
+    }
+    require(seen, DIFFERENCE_KEYS)?
+    d
+}
+
+priv fn require(seen: Vec<str>, keys: [str]) fails { Wrong } {
+    for k in keys {
+        if !seen.contains(k) { fail missing(k) }
+    }
+}
+
+pub fn benchmark(args: Vec<str>) needs { Machine, std.os.Libc, std.tasks.Tasks } fails { sbpf.Error } {
+    let root = root()?
+    let tools = compilers()?
+    let groups = load_suite(root)?
+    if args.len() == 1 && args[0] == "--check" { return check(tools, root, groups)? }
+    for a in args {
+        for g in groups {
+            if g.name == a { break }
+        } else { fail sbpf.Error { message: "no group named `$a` in bench/suite.toml" } }
+    }
+    let vm = Vm.open(helper_path())?
+    defer Vm.close(move vm)
+    let keys = Keys.new()
+    let rows: Vec<Row> = []
+    for g in groups {
+        if args.len() > 0 && !args.contains(g.name) { continue }
+        let cases = load_cases("$root/${g.cases}")?
+        for i in g.implementations {
+            let row = measure(tools, mut vm, mut keys, root, g, i, cases) catch {
+                e => fail sbpf.Error { message: "${g.name} (${i.label}): ${e.message}" }
+            }
+            for m in row.measured {
+                say("${left(g.name, 12)} ${left(i.label, 22)} ${left(m.case, 22)} ${right(m.units, 6)} CU ${right(row.file_bytes, 7)} bytes ${right(m.stack_bytes, 6)} stack ${right(m.heap_bytes, 5)} heap\n")?
+            }
+            rows.push(row)
+        }
+    }
+    // A partial run must not replace the published table.
+    if args.len() == 0 {
+        let out = "$root/bench/results"
+        std.sys.Fs.make_dir_all(out) catch { e => fail sbpf.Error.io(out, e) }
+        sbpf.write("$out/results.json", results_json(rows))?
+        sbpf.write("$out/RESULTS.md", table(rows))?
+        say("wrote bench/results/results.json and RESULTS.md\n")?
+    }
+}
+
+priv fn left(text: str, width: u64) -> str {
+    let n = characters(text)
+    if n < width { "$text${" ".repeat(width - n)}" } else { text.clone() }
+}
+
+priv fn right(n: u64, width: u64) -> str {
+    let text = "$n"
+    if text.len() < width { "${" ".repeat(width - text.len())}$text" } else { text }
+}
+
+priv fn results_json(rows: Vec<Row>) -> str fails { sbpf.Error } {
+    let text = std.json.format_pretty(std.json.encode(rows)) catch { _ => fail sbpf.Error { message: "cannot write the results" } }
+    "${text.trim()}\n"
+}
+
+/// Fails unless the published results still hold for every Blood program: the same units for every
+/// case and the same size. Groups are independent, so they run side by side. Building the other implementations takes long and they do not change.
+priv fn check(tools: sbpf.Toolchain, root: str, groups: Vec<Group>) needs { Machine, std.tasks.Tasks } fails { sbpf.Error } {
+    let path = "$root/bench/results/results.json"
+    let text = read_utf8(path)?
+    let published = std.json.decode<Vec<Row>>(text) catch { std.json.Bad { .. } => fail sbpf.Error { message: "$path does not hold the results of a benchmark" } }
+    let helper = helper_path()
+    let reports = std.tasks.par_map_dynamic(groups, 1, { g => try check_group(tools, helper, root, g, published) })
+    let stale: Vec<str> = []
+    for r in reports {
+        match r {
+            .Ok(report) => {
+                say(report.text)?
+                for s in report.stale { stale.push(s.clone()) }
+            }
+            .Err(e) => fail sbpf.Error { message: e.message.clone() }
+        }
+    }
+    if stale.len() == 0 { return }
+    fail sbpf.Error {
+        message: "bench/results no longer describes this source (${std.text.join(stale, ", ")}). If the change is meant, run `blood-solana benchmark` and commit the results"
+    }
+}
+
+/// The lines for one group, and what no longer matches.
+priv struct Report { text: str = "", stale: Vec<str> = [] }
+
+priv fn Report.compare(mut r: Report, group: str, what: str, now: u64, published: Option<u64>) {
+    let same = published == .Some(now)
+    r.text.push("${if same { "ok  " } else { "FAIL" }} ${left(group, 12)} $what: $now${if same { "" } else { ", published ${shown(published)}" }}\n")
+    if !same { r.stale.push("$group $what") }
+}
+
+priv fn check_group(tools: sbpf.Toolchain, helper: str, root: str, g: Group, published: Vec<Row>) -> Report needs { std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
+    let report = Report {}
+    let cases: Vec<Case> = []
+    for c in load_cases("$root/${g.cases}")? {
+        if c.bench { cases.push(c.clone()) }
+    }
+    let vm = Vm.open(helper)?
+    defer Vm.close(move vm)
+    let keys = Keys.new()
+    for i in g.implementations {
+        let .Some(name) = i.blood else { continue }
+        let bytes = build_one(tools, mut vm, root, name, "$root/build", sbpf.retarget.Options {})?.bytes
+        let row = for r in published {
+            if r.group == g.name && r.label == i.label { break Option<Row>.Some(r.clone()) }
+        } else { Option<Row>.None }
+        report.compare(g.name, "bytes", bytes.len(), if row is .Some(r) { .Some(r.file_bytes) } else { .None })
+        let outcomes = run_cases(mut vm, mut keys, cases, bytes, false)?
+        for n in 0..cases.len() {
+            let units = outcomes[n].units() catch { e => fail sbpf.Error { message: "${g.name}, case `${cases[n].name}`: ${e.message}" } }
+            let then: Option<u64> = .None
+            if row is .Some(r) {
+                for m in r.measured {
+                    if m.case == cases[n].name { then = .Some(m.units) }
+                }
+            }
+            report.compare(g.name, cases[n].name, units, then)
+        }
+    }
+    report
+}
+
+priv fn measure(tools: sbpf.Toolchain, mut vm: Vm, mut keys: Keys, root: str, g: Group, i: Implementation, cases: Vec<Case>) -> Row needs { Machine } fails { sbpf.Error } {
+    if i.before is .Some(script) { run_script(root, script)? }
+    let bytes: Vec<u8> = if i.blood is .Some(name) && i.cargo.is_none() {
+        build_one(tools, mut vm, root, name, "$root/build", sbpf.retarget.Options {})?.bytes
+    } else if i.cargo is .Some(folder) && i.blood.is_none() {
+        let target = "$root/$folder/target"
+        cargo(tools, "$root/$folder", i, target)?
+        stripped(tools, library(target, i)?, root)?
+    } else {
+        fail sbpf.Error { message: "give either `blood` or `cargo`" }
+    }
+    for d in i.differs {
+        for c in cases {
+            if c.name == d.name { break }
+        } else { fail sbpf.Error { message: "`differs` names `${d.name}`, which is not a case" } }
+    }
+    let outcomes = run_cases(mut vm, mut keys, cases, bytes, false)?
+    // The cases to report, whose memory is measured in a second run.
+    let reported: Vec<Case> = []
+    let measured: Vec<Measured> = []
+    let differs: Vec<Differs> = []
+    let passed: u64 = 0
+    for n in 0..cases.len() {
+        let c = cases[n]
+        let note = for d in i.differs {
+            if d.name == c.name { break Option<str>.Some(d.why.clone()) }
+        } else { Option<str>.None }
+        if note is .Some(why) {
+            // It ran too, so a note cannot outlive the difference it describes.
+            match outcomes[n] {
+                .Failed { why } => fail sbpf.Error { message: why.clone() }
+                .Ran { result, wrong, .. } => {
+                    if wrong.is_none() { fail sbpf.Error { message: "case `${c.name}` passes, but `differs` says: $why" } }
+                    differs.push(Differs { case: c.name.clone(), result: result.clone(), why: why.clone() })
+                }
+            }
+            continue
+        }
+        let units = outcomes[n].units() catch { e => fail sbpf.Error { message: "case `${c.name}`: ${e.message}" } }
+        passed += 1
+        if c.bench {
+            reported.push(c.clone())
+            measured.push(Measured { case: c.name.clone(), units, own_units: 0, stack_bytes: 0, heap_bytes: 0 })
+        }
+    }
+    let traced = run_cases(mut vm, mut keys, reported, sbpf.elf.with_sections(bytes)?, true)?
+    for n in 0..traced.len() {
+        let _ = traced[n].units()?
+        if traced[n] is .Ran { memory, .. } {
+            measured[n].own_units = memory.own_units
+            measured[n].stack_bytes = memory.stack
+            measured[n].heap_bytes = memory.heap
+        }
+    }
+    let rebuild_ms = if i.blood is .Some(name) { rebuild_blood(tools, mut vm, root, name)? } else { rebuild_cargo(tools, root, "$root/${i.cargo ?? ""}", i)? }
+    Row {
+        group: g.name.clone(), label: i.label.clone(), version: sbpf.elf.version(bytes)?, file_bytes: bytes.len(),
+        instructions: sbpf.elf.count_instructions(bytes)?, rebuild_ms, cases_passed: passed, differs, measured,
+    }
+}
+
+priv fn run_script(root: str, script: str) needs { std.sys.Process } fails { sbpf.Error } {
+    let command = std.sys.command("$root/$script")
+    command.cwd = root.clone()
+    command.stdout = .Inherit
+    command.stderr = .Inherit
+    let ran = std.sys.Process.run_status(command) catch { e => fail sbpf.Error { message: "$script: ${sbpf.reason(e.kind)}" } }
+    if !(ran.status is .Code(0)) { fail sbpf.Error { message: "$script failed" } }
+}
+
+const REBUILDS: u64 = 3
+
+/// Copies the source files of `from` to `to`, a folder that this run owns, so a timed edit never touches the
+/// real source.
+priv fn copy_sources(from: str, to: str) needs { std.sys.Fs } fails { sbpf.Error } {
+    std.sys.Fs.make_dir_all(to) catch { e => fail not_copied(from, e) }
+    for entry in std.sys.Fs.list(from) catch { e => fail not_copied(from, e) } {
+        let name = entry.name
+        if name == "target" || name == "build" || name == ".blood" { continue }
+        if entry.kind is .Dir {
+            copy_sources("$from/$name", "$to/$name")?
+        } else {
+            let _ = std.sys.Fs.copy_file("$from/$name", "$to/$name") catch { e => fail not_copied(from, e) }
+        }
+    }
+}
+
+priv fn not_copied(from: str, e: std.sys.IoError) -> sbpf.Error { sbpf.Error { message: "cannot copy $from: ${sbpf.reason(e.kind)}" } }
+
+/// Builds once to fill the caches, then times rebuilds after appending a new comment to `source`.
+priv fn median_rebuild(source: str, build: () -> () fails E) -> u64 needs { std.sys.Clock, std.sys.Fs } fails { sbpf.Error, E } {
+    build()?
+    let text = read_utf8(source)?
+    let times: Vec<u64> = []
+    for turn in 0..REBUILDS {
+        text.push("\n// rebuild $turn\n")
+        sbpf.write(source, text)?
+        let started = std.sys.Clock.now()
+        build()?
+        times.push((std.sys.Clock.now() - started) / 1_000_000)
+    }
+    times.sort()
+    times[REBUILDS / 2]
+}
+
+priv fn rebuild_blood(tools: sbpf.Toolchain, mut vm: Vm, root: str, name: str) -> u64 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
+    let top = "$root/build/rebuild-${std.sys.Process.pid()}"
+    defer remove_quietly(top)
+    copy_sources("$root/programs/blood/$name", "$top/programs/$name")?
+    copy_sources("$root/sdk", "$top/sdk")?
+    sbpf.write("$top/workspace.blood", workspace_file("programs/$name"))?
+    median_rebuild("$top/programs/$name/$name.blood", { => { let _ = build_one(tools, mut vm, top, name, "$top/build", sbpf.retarget.Options {})? } })?
+}
+
+priv fn rebuild_cargo(tools: sbpf.Toolchain, root: str, folder: str, i: Implementation) -> u64 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
+    // Beside the original, so its relative paths still hold.
+    let parent = std.path.parent(folder) ?? "."
+    let copy = "$parent/.rebuild-${std.sys.Process.pid()}-${std.path.file_name(folder) ?? ""}"
+    defer remove_quietly(copy)
+    copy_sources(folder, copy)?
+    // Shared by every package: the dependencies are the slow part, and their time is not measured.
+    let target = "$root/build/rebuild-target"
+    median_rebuild("$copy/src/lib.rs", { => cargo(tools, copy, i, target)? })?
+}
+
+priv fn remove_quietly(path: str) needs { std.sys.Fs } { let _ = try std.sys.Fs.remove_tree(path) }
+
+/// The program without symbols and section headers, as this project's builds leave it.
+priv fn stripped(tools: sbpf.Toolchain, program: str, root: str) -> Vec<u8> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
+    let out = "$root/build/stripped-${std.sys.Process.pid()}.so"
+    std.sys.Fs.make_dir_all("$root/build") catch { e => fail sbpf.Error.io("$root/build", e) }
+    let objcopy = "${std.path.parent(tools.clang) ?? ""}/llvm-objcopy"
+    let ran = sbpf.run(sbpf.Job { argv: [objcopy, "--strip-all", program.clone(), out.clone()] })?
+    if !ran.ok { fail sbpf.Error { message: sbpf.text(ran.stderr) } }
+    defer remove_quietly(out)
+    let bytes = sbpf.read(out)?
+    // Blood's builds drop section headers. The same is done here, so that sizes compare code and data. The
+    // loader needs them in versions before v3.
+    if sbpf.elf.version(bytes)? < 3 { bytes } else { sbpf.elf.pack(bytes)? }
+}
+
+priv fn cargo(tools: sbpf.Toolchain, folder: str, i: Implementation, target: str) needs { std.sys.Env, std.sys.Process } fails { sbpf.Error } {
+    let ran = sbpf.run(sbpf.Job {
+        argv: ["cargo", "build", "--release", "--locked", "--target", i.target.clone(), "--features", std.text.join(i.features, ",")]
+        folder: folder.clone()
+        env: .Some(sbpf.environment(["RUSTUP_TOOLCHAIN", "CARGO"], [("RUSTC", "${tools.rust}/rustc"), ("CARGO_TARGET_DIR", target.clone())])?)
+    })?
+    if !ran.ok { fail sbpf.Error { message: sbpf.text(ran.stderr) } }
+}
+
+/// The one shared library a package built.
+priv fn library(target: str, i: Implementation) -> str needs { std.sys.Fs } fails { sbpf.Error } {
+    let folder = "$target/${i.target}/release"
+    let found: Vec<str> = []
+    for entry in std.sys.Fs.list(folder) catch { e => fail sbpf.Error.io(folder, e) } {
+        if entry.name.ends_with(".so") { found.push("$folder/${entry.name}") }
+    }
+    if found.len() != 1 { fail sbpf.Error { message: "expected one .so in $folder" } }
+    found[0].clone()
+}
+
+priv fn table(rows: Vec<Row>) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    out.push_str("# Benchmark results\n\nWritten by `blood-solana benchmark`; every number was measured in that run. See `../README.md` for the method.\n")
+    let group = ""
+    let notes = std.bytes.Bytes.new()
+    for r in rows {
+        if r.group != group {
+            group = r.group.clone()
+            out.push_str("\n## $group\n\n")
+            out.push_str("| Implementation | Case | CU | Own instructions | Memory written (stack + heap) | Program bytes | Instructions | sBPF | Rebuild ms |\n|---|---|--:|--:|--:|--:|--:|--:|--:|\n")
+        }
+        for m in r.measured {
+            out.push_str("| ${r.label} | ${m.case} | ${m.units} | ${m.own_units} | ${m.stack_bytes + m.heap_bytes} (${m.stack_bytes} + ${m.heap_bytes}) | ${r.file_bytes} | ${r.instructions} | v${r.version} | ${r.rebuild_ms} |\n")
+        }
+        for d in r.differs { notes.push_str("- ${r.group} / ${r.label}, `${d.case}`: answered `${d.result}`. ${d.why}\n") }
+    }
+    if !notes.is_empty() {
+        out.push_str("\n## Cases an implementation answers differently\n\n")
+        out.push_bytes(notes)
+    }
+    out
+}

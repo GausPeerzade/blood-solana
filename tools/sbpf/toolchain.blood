@@ -13,6 +13,10 @@ pub struct Toolchain {
     pub rust: str
     /// How many compilers may run at once.
     pub width: u64
+    /// The environment for `blood`, which must not go and fetch another version of itself.
+    pub blood_env: std.sys.EnvMap
+    /// Leave the intermediate files of a build, for looking into it.
+    pub keep_ir: bool
 }
 
 /// `$BLOOD_SOLANA_HOME`, or `~/.cache/blood-solana`.
@@ -23,7 +27,11 @@ pub fn home() -> str needs { std.sys.Env } {
 /// The compilers in `home`, once each has said that it is the pinned version.
 pub fn Toolchain.at(home: str, width: u64) -> Toolchain needs { std.sys.Env, std.sys.Process } fails { Error } {
     let tools = "$home/platform-tools"
-    let t = Toolchain { blood: "$home/blood/bin/blood", clang: "$tools/llvm/bin/clang", lld: "$tools/llvm/bin/ld.lld", rust: "$tools/rust/bin", width }
+    let t = Toolchain {
+        blood: "$home/blood/bin/blood", clang: "$tools/llvm/bin/clang", lld: "$tools/llvm/bin/ld.lld",
+        rust: "$tools/rust/bin", width,
+        blood_env: environment([], [("BLOOD_TOOLCHAIN", "local")])?, keep_ir: std.sys.Env.var("BLOOD_SOLANA_KEEP_IR").is_some(),
+    }
     let asked: Vec<Job> = [Job { argv: [t.blood.clone(), "--version"] }, Job { argv: [t.clang.clone(), "--version"] }]
     let answers = run_all(asked, 2) catch { e => fail Error { message: "${e.message}; $HINT" } }
     expect(t.blood, answers[0], "blood $BLOOD_VERSION ")?

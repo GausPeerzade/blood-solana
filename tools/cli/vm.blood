@@ -63,9 +63,8 @@ pub struct Memory {
     pub own_units: u64 = 0
 }
 
-/// Starts the helper that was installed with this program.
-pub fn Vm.open() -> Vm needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
-    let helper = helper_path()
+/// Starts the helper, which is at `helper_path()`.
+pub fn Vm.open(helper: str) -> Vm needs { std.sys.Process } fails { sbpf.Error } {
     let command = std.sys.command(helper)
     std.sys.arg(mut command, "--serve")
     std.sys.arg(mut command, PROTOCOL)
@@ -78,7 +77,7 @@ pub fn Vm.open() -> Vm needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails 
 }
 
 /// `$BLOOD_SOLANA_VM`, or the helper beside this program, or the one in the tools' folder.
-priv fn helper_path() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+pub fn helper_path() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     if std.sys.Env.var("BLOOD_SOLANA_VM") is .Some(path) { return path.clone() }
     let own = std.sys.Process.self_path() ?? ""
     let beside = "${std.path.parent(own) ?? "."}/$HELPER"

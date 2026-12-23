@@ -1,0 +1,26 @@
+namespace blood_solana
+
+test "carries the whole SDK as it is" {
+    provide { std.sys.SystemFs } {
+        let names: Vec<str> = []
+        for e in std.sys.Fs.list("../sdk")? {
+            if e.name.ends_with(".blood") { names.push(e.name.clone()) }
+        }
+        assert names.len() == embedded.SDK.len()
+        for (file, text) in embedded.SDK { assert std.sys.Fs.read_text("../sdk/$file")? == text }
+        assert std.sys.Fs.read_text("../programs/blood/counter/counter.blood")? == embedded.COUNTER
+    }
+}
+
+test "creates a named workspace once" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("w")?
+        create("w", "tally")?
+        assert std.sys.Fs.read_text("w/tally/programs/tally/tally.blood")?.contains("namespace tally")
+        assert std.sys.Fs.read_text("w/tally/programs/tally/package.blood")?.contains("entry: \"tally.main\"")
+        assert std.sys.Fs.read_text("w/tally/programs/tally/cases.toml")?.starts_with("# Each case is one instruction")
+        assert std.sys.Fs.exists("w/tally/sdk/vm.blood")?
+        assert (try create("w", "tally")).is_err()
+        for bad in ["", "../x", "Tally", "1st", "a-b", "solana", "match", "u64"] { assert (try create("w", bad)).is_err() }
+    }
+}

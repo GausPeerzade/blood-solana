@@ -1,0 +1,61 @@
+/// `blood-solana init`: a workspace with the SDK inside it and one working program.
+///
+/// The SDK is copied, not referenced: Blood 0.0.19 lets only a workspace's own packages open
+/// `std.Unsafe`, which is how the SDK reaches the VM. Its text is in `embedded.blood`, which
+/// `scripts/embed.sh` writes.
+namespace blood_solana
+
+/// Blood's keywords and scalar types, and the names a new workspace already uses.
+const TAKEN: [str; 80] = [
+    "all", "as", "assert", "bool", "break", "buf", "bundle", "catch", "const", "continue", "copy", "default",
+    "defer", "dyn", "else", "ensures", "enum", "errdefer", "extern", "f16", "f32", "f64", "fail", "fails", "false",
+    "fn", "for", "fork", "from", "i16", "i32", "i64", "i8", "if", "impl", "in", "is", "layer", "let", "linear",
+    "loop", "match", "move", "mut", "namespace", "needs", "priv", "prop", "provide", "pub", "quote", "race",
+    "race_ok", "recur", "region", "requires", "return", "scope", "sdk", "self", "service", "shareable", "simd",
+    "solana", "std", "str", "struct", "test", "trait", "true", "try", "type", "u16", "u32", "u64", "u8", "view",
+    "where", "while", "with_timeout",
+]
+
+/// The `workspace.blood` of a workspace with the SDK and the programs in `programs`.
+pub fn workspace_file(programs: str) -> str { "Workspace { members: [\"sdk\", \"$programs\"], toolchain: \"${sbpf.BLOOD_VERSION}\" }\n" }
+
+pub fn init(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { sbpf.Error } {
+    if args.len() != 1 { fail sbpf.Error { message: "usage: blood-solana init NAME" } }
+    let name = args[0]
+    create(".", name)?
+    say("created $name/. Next:\n  cd $name\n  blood-solana test\n")?
+}
+
+priv fn create(parent: str, name: str) needs { std.sys.Fs } fails { sbpf.Error } {
+    if !is_free_name(name) {
+        fail sbpf.Error { message: "`$name` cannot name a program: use lowercase letters, digits and `_`, and no word that Blood or the SDK already uses" }
+    }
+    let top = "$parent/$name"
+    // Never writes into something that is already there.
+    std.sys.Fs.create_dir(top) catch { e => fail sbpf.Error.io(top, e) }
+    let program = "$top/programs/$name"
+    for folder in ["$top/sdk", program.clone()] { std.sys.Fs.make_dir_all(folder) catch { e => fail sbpf.Error.io(folder, e) } }
+    sbpf.write("$top/workspace.blood", workspace_file("programs/*"))?
+    sbpf.write("$top/.gitignore", ".blood/\nbuild/\n")?
+    for (file, text) in embedded.SDK { sbpf.write("$top/sdk/$file", text)? }
+    sbpf.write("$program/package.blood", embedded.PACKAGE.replace("counter", name))?
+    let source = embedded.COUNTER
+        .replace("/// The milestone program: an on-chain counter written entirely in Blood.", "/// An on-chain counter to start from.")
+        .replace("namespace counter", "namespace $name")
+    sbpf.write("$program/$name.blood", source)?
+    // The file starts with what the benchmark says about it.
+    let cases: view str = embedded.CASES[(embedded.CASES.find("\n\n") ?? 0) + 2..]
+    sbpf.write("$program/cases.toml", "# Each case is one instruction, the accounts it gets and what must be true afterwards.\n\n$cases")?
+}
+
+priv fn is_free_name(name: str) -> bool {
+    let bytes: [u8] = name
+    if bytes.len() == 0 || bytes[0] < 'a' || bytes[0] > 'z' { return false }
+    for c in bytes {
+        if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_') { return false }
+    }
+    for t in TAKEN {
+        if t == name { return false }
+    }
+    true
+}

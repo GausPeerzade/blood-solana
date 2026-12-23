@@ -1,0 +1,62 @@
+namespace blood_solana
+
+/// The layout of the published file, which must not change with the tool that writes it.
+const PUBLISHED: str = """
+    [
+      {
+        "group": "counter",
+        "label": "Blood",
+        "version": 3,
+        "file_bytes": 496,
+        "instructions": 34,
+        "rebuild_ms": 414,
+        "cases_passed": 9,
+        "differs": [],
+        "measured": [
+          {
+            "case": "adds one, größer",
+            "units": 28,
+            "own_units": 28,
+            "stack_bytes": 0,
+            "heap_bytes": 8
+          }
+        ]
+      },
+      {
+        "group": "counter",
+        "label": "Anchor",
+        "version": 3,
+        "file_bytes": 1,
+        "instructions": 2,
+        "rebuild_ms": 3,
+        "cases_passed": 4,
+        "differs": [
+          {
+            "case": "refuses \\"it\\"",
+            "result": "Custom(1)",
+            "why": "It <does>"
+          }
+        ],
+        "measured": []
+      }
+    ]
+
+    """
+
+test "results are written as they were read" {
+    let text = "${PUBLISHED.trim()}\n"
+    assert results_json(std.json.decode<Vec<Row>>(text)?)? == text
+}
+
+test "the table groups rows and explains differences" {
+    let text = table(std.json.decode<Vec<Row>>(PUBLISHED)?).to_str()?
+    assert text.contains("\n## counter\n\n| Implementation |")
+    assert text.contains("\n| Blood | adds one, größer | 28 | 28 | 8 (0 + 8) | 496 | 34 | v3 | 414 |\n")
+    assert text.ends_with("\n## Cases an implementation answers differently\n\n- counter / Anchor, `refuses \"it\"`: answered `Custom(1)`. It <does>\n")
+}
+
+test "pads by characters" {
+    assert left("größer", 8) == "größer  "
+    assert left("longer", 3) == "longer"
+    assert right(42, 5) == "   42"
+}

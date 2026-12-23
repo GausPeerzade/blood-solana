@@ -19,7 +19,7 @@ Options for build and test: --null-checks keeps the null check on raw pointers.
 pub bundle Machine = { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess, std.sys.SystemStdio }
 
 pub fn main() -> u8 {
-    provide { Machine, std.os.Libc } {
+    provide { Machine, std.os.Libc, std.tasks.PoolTasks } {
         let args = std.os.args()
         if args.len() == 0 {
             let _ = try std.sys.Stdio.write_err_bytes(USAGE)
@@ -35,9 +35,11 @@ pub fn main() -> u8 {
     }
 }
 
-priv fn command(verb: str, args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error } {
+priv fn command(verb: str, args: Vec<str>) needs { Machine, std.os.Libc, std.tasks.Tasks } fails { sbpf.Error } {
     match verb {
+        "init" => init(args)?
         "build" => build(args)?
+        "benchmark" => benchmark(args)?
         "test" => test_programs(args)?
         "verify" => verify(args)?
         "deploy" => deploy(args)?
