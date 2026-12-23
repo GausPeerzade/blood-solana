@@ -5,8 +5,10 @@ namespace solana
 /// What `@solana.Layout(...)` on a field can say.
 @derive(Copy)
 pub struct LayoutAttrs {
-    /// The number in this field that says which kind of account this is. A `State` refuses data that
-    /// holds another one, and `write` always writes it. Give each kind of account of a program its own.
+    /// The number in the first field that says which kind of account this is. A `State` refuses data that
+    /// holds another one, and `write` always writes it. Give each kind of account of a program its own, in a
+    /// field of the same type. It is always the first field, because at another place an account of
+    /// another kind could hold the same number by chance, or because someone chose it.
     kind: u64 = 0
 }
 
@@ -25,9 +27,13 @@ pub struct Marker { at: u64, size: u64, value: u64 }
 /// It also writes two functions. `Pool.read(data)` reads every field, and those that are not used cost
 /// nothing; an `AddressRef` is not copied, so it changes when the account's data does.
 /// `Pool.write(data, pool)` writes every field.
+@deriver(expand_derives: [solana.Record, solana.Unchecked], attrs: solana.LayoutAttrs)
+pub trait Layout {}
+
+/// What `solana.Layout` writes. Derive that one, and use this one as the bound of a generic function.
 @deriver(
     solana.derive_layout,
-    attrs: solana.LayoutAttrs,
+    attr_owner: solana.Layout,
     outputs: ["default", "fn {T}.read", "fn {T}.write"],
     uses: [
         solana.Data, solana.Vm, solana.Marker, solana.AddressRef.get,
@@ -35,7 +41,7 @@ pub struct Marker { at: u64, size: u64, value: u64 }
         solana.Data.set_u8, solana.Data.set_u16, solana.Data.set_u32, solana.Data.set_u64, solana.Data.set_i64, solana.Data.set_address,
     ],
 )
-pub trait Layout {
+pub trait Record {
     /// The bytes the whole record takes.
     fn size() -> u64
     fn marker() -> Marker
@@ -43,13 +49,18 @@ pub trait Layout {
     fn describe() -> str
 }
 
+/// The part of `solana.Layout` that sees `@solana.Check(...)`, and refuses it: nobody would run the check.
+/// Writes nothing.
+@deriver(solana.derive_unchecked, attr_owner: solana.Check, outputs: ["default"])
+pub trait Unchecked {}
+
 /// An account of this program that holds exactly one `T`, checked.
 @derive(Copy)
 pub struct State<T> { priv account: Account }
 
 /// Checks that `program` owns `a` and that it holds a `T`: its length, then its kind.
 @inline
-pub fn State.load<T: Layout>(a: Account, program: AddressRef) -> State<T> needs { Vm } fails { ProgramError } {
+pub fn State.load<T: Record>(a: Account, program: AddressRef) -> State<T> needs { Vm } fails { ProgramError } {
     a.require_owner(program)?
     let data = a.data_exact(T.size())?
     let m = T.marker()
@@ -70,7 +81,7 @@ pub fn State.address<T>(s: State<T>) -> AddressRef { s.account.address() }
 /// The account's bytes. Their length is a constant, so checks at constant offsets disappear.
 @inline
 @overflow(wrap)
-pub fn State.data<T: Layout>(s: State<T>) -> Data { Data { at: s.account.at + 88, len: T.size() } }
+pub fn State.data<T: Record>(s: State<T>) -> Data { Data { at: s.account.at + 88, len: T.size() } }
 
 /// An account that nothing was created at yet, and that will hold a `T`.
 @derive(Copy)
@@ -78,7 +89,7 @@ pub struct New<T> { priv account: Account }
 
 /// Checks that nothing was created at `a`. Lamports that someone sent there before do not count.
 @inline
-pub fn New.load<T: Layout>(a: Account) -> New<T> needs { Vm } fails { ProgramError } {
+pub fn New.load<T: Record>(a: Account) -> New<T> needs { Vm } fails { ProgramError } {
     a.require_vacant()?
     New<T> { account: a }
 }
@@ -91,7 +102,7 @@ pub fn New.address<T>(n: New<T>) -> AddressRef { n.account.address() }
 /// Creates the account for `program`, which must be the one that runs, at the address `seeds` give,
 /// rent-exempt and paid by `payer`. It holds zeroes: call `T.write` next, or its kind stays unset.
 @inline
-pub fn New.create<T: Layout>(n: New<T>, system: SystemProgram, payer: Account, program: AddressRef, seeds: Seeds) -> State<T> needs { Vm, Cpi, Sysvar } fails { ProgramError } {
+pub fn New.create<T: Record>(n: New<T>, system: SystemProgram, payer: Account, program: AddressRef, seeds: Seeds) -> State<T> needs { Vm, Cpi, Sysvar } fails { ProgramError } {
     system.create_signed(payer, n.account, rent_exempt(T.size())?, T.size(), program.get(), seeds)?
     let _ = n.account.data_exact(T.size())?
     State<T> { account: n.account }

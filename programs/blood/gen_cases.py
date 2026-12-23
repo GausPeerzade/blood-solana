@@ -898,7 +898,7 @@ def lending_app():
     size = 10 * 8 + 1 + 1 + 32 + 8
 
     def record(available, borrowed, index, updated, rates=rates, ltv=750_000_000, price=25 * ONE, kind=1, bump="bump:reserve", authority="authority"):
-        return u64s(available, borrowed, index, updated, *rates, ltv, price) + [f"u8:{kind}", bump, f"key:{authority}", "u64:7"]
+        return [f"u8:{kind}", bump, f"key:{authority}", "u64:7"] + u64s(available, borrowed, index, updated, *rates, ltv, price)
 
     def interest(available, borrowed, index, seconds):
         base, below, above, kink = rates

@@ -74,7 +74,10 @@ priv fn list(field: str, key: str, text: str) -> Vec<str> fails { std.meta.Refus
     }
     if quoted { fail refused(field, "`$key: \"$text\"` opens a quote that it does not close") }
     out.push(std.text.trim(text[from..text.len()]))
-    for item in out { if item.len() == 0 { fail refused(field, "`$key: \"$text\"` has an empty item") } }
+    for item in out {
+        if item.len() == 0 { fail refused(field, "`$key: \"$text\"` has an empty item") }
+        if seed_text(item) is .Some(inside) && inside.contains("'") { fail refused(field, "`$key: \"$text\"` has a quote inside a seed: put a comma between two seeds") }
+    }
     out
 }
 
@@ -86,6 +89,12 @@ priv fn no_such_name(d: Declared, field: str, key: str, name: str) -> std.meta.R
 priv fn slot_named(d: Declared, name: str) -> Option<u64> {
     for i in 0..d.slots.len() { if d.slots[i].name == name { return .Some(i) } }
     .None
+}
+
+/// Whether `text` names a program or an address that the caller has no say in.
+priv fn is_constant(d: Declared, text: str) -> bool {
+    if text == "THIS_PROGRAM" || text == "SYSTEM_PROGRAM" || text == "TOKEN_PROGRAM" { return true }
+    !d.fields.contains(text) && address_parse(text) is .Some(_)
 }
 
 priv fn place_of(d: Declared, field: str, key: str, text: str) -> Place fails { std.meta.Refused } {
@@ -129,6 +138,7 @@ priv fn place_of(d: Declared, field: str, key: str, text: str) -> Place fails { 
     if of.role != .Plain { fail refused(field, "`$key` reads `$text` by position, which is for a solana.Account: name the field instead") }
     let .Some(len) = of.len else { fail refused(field, "`$key` reads `$text`, so `$name` must say its `len`") }
     if of.owner == "" { fail refused(field, "`$key` reads `$text`, so `$name` must say its `owner`: anyone can write any bytes into an account of their own") }
+    if !is_constant(d, of.owner) { fail refused(field, "`$key` reads `$text`, but `${of.owner}` is whatever the caller gives, so the `owner` of `$name` can be a program that wrote any bytes: name $NAMED_PROGRAMS, or a base58 address") }
     if to > len { fail refused(field, "`$key` reads `$text`, but `$name` has only $len bytes") }
     .Bytes { slot, at, len: to - at }
 }
@@ -149,6 +159,8 @@ priv fn declared(s: std.meta.Schema, def: std.meta.Def) -> Declared fails { std.
     let info = std.meta.def_info(s, def)
     let std.meta.DefShape.Struct { linear: false, fields } = info.shape else { fail refused("", "solana.Check is for a struct, or an enum of such structs") }
     if info.type_args.len() != 0 || info.generic_path.len() != 0 { fail refused("", "solana.Check cannot be derived for a generic struct") }
+    let whole = std.meta.def_attrs(s, def)
+    if whole.len() != 0 { fail refused("", "checks belong on the struct's fields, so `${whole[0].key}` would do nothing here") }
     let d = Declared { def, name: info.name, doc: info.doc, slots: [], args: [], fields: [f.name.clone() for f in fields], signer: .None, bumps: [] }
     let of: Vec<(str, str, bool)> = []
     let wires: Vec<std.meta.Field> = []
@@ -624,7 +636,7 @@ priv fn members_of(mut b: std.meta.Builder, s: std.meta.Schema, d: Declared) -> 
     let args: Vec<str> = [json_wire(w) for w in d.args]
     let before = "${json_docs(d.doc)}\"accounts\":[${std.text.join(accounts, ",")}],\"args\":[${std.text.join(args, ",")}],\"types\":["
     let parts: Vec<std.meta.Expr> = [std.meta.str_lit(mut b, before)]
-    let layout = std.meta.declared_use(s, "solana.Layout")?
+    let layout = std.meta.declared_use(s, "solana.Record")?
     let named: Vec<str> = []
     for slot in d.slots {
         let .Some(ty) = slot.layout else { continue }
@@ -789,6 +801,8 @@ priv fn check_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let (described, members, body): (Vec<std.meta.Expr>, std.meta.Expr, std.meta.Expr) = match info.shape {
         std.meta.DefShape.Enum { linear: false, variants } => {
             if info.type_args.len() != 0 || info.generic_path.len() != 0 { fail refused("", "solana.Check cannot be derived for a generic enum") }
+            let whole = std.meta.def_attrs(s, s.target)
+            if whole.len() != 0 { fail refused("", if whole[0].key == "tag" { "`tag` belongs on a variant, not on the enum" } else { "checks belong on the fields of a variant's struct, so `${whole[0].key}` would do nothing here" }) }
             let each = choices(s, variants)?
             let parts: Vec<std.meta.Expr> = [std.meta.str_lit(mut b, "{${json_docs(info.doc)}\"instructions\":[")]
             for i in 0..each.len() {
@@ -830,4 +844,63 @@ priv fn check_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
 @budget(max_steps: 20000000)
 pub fn derive_check(s: std.meta.Schema) -> std.meta.DerivePlan {
     try { check_plan(s)? } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
+}
+
+/// The layout of a `State` or `New` account, as far as it matters for telling it from others.
+priv struct Look { priv def: std.meta.Def, priv name: str, priv size: u64, priv kind: Option<(u64, u64)> }
+
+priv fn no_kinds(field: str, attrs: Vec<std.meta.AttrArg>) fails { std.meta.Refused } {
+    for a in attrs { fail refused(field, "`${a.key}` is for a field of a solana.Layout, so it would do nothing here") }
+}
+
+/// Adds the layouts that the accounts of `def` hold, and refuses one that looks like another.
+priv fn add_looks(s: std.meta.Schema, def: std.meta.Def, mut looks: Vec<Look>) fails { std.meta.Refused } {
+    no_kinds("", std.meta.def_attrs(s, def))?
+    let std.meta.DefShape.Struct { fields, .. } = std.meta.def_info(s, def).shape else { return () }
+    for f in fields {
+        no_kinds(f.name, f.attrs)?
+        let ty = std.meta.instance_item(s, f.ty, "solana.State") ?? std.meta.instance_item(s, f.ty, "solana.New") ?? continue
+        let std.meta.TyNode.Named { def: layout, .. } = std.meta.ty_node(s, ty) else { continue }
+        let info = std.meta.def_info(s, layout)
+        let std.meta.DefShape.Struct { fields: stored, .. } = info.shape else { continue }
+        let wires = wire_fields(s, stored)?
+        if wires.len() == 0 { continue }
+        let last = wires[wires.len() - 1]
+        let kind: Option<(u64, u64)> = if std.meta.has_attr(stored[0].attrs, "kind")? { .Some((std.meta.attr_int(stored[0].attrs, "kind", 0)?.to_u64(), wires[0].size)) } else { .None }
+        let look = Look { def: layout, name: info.name, size: last.at + last.size, kind }
+        for other in looks {
+            if other.def.id == look.def.id || other.size != look.size || kinds_differ(other.kind, look.kind) { continue }
+            fail refused(f.name, "`${other.name}` and `${look.name}` are both ${look.size} bytes and nothing tells them apart: give each its own `@solana.Layout(kind: 1)` on a first field of the same type")
+        }
+        looks.push(look)
+    }
+}
+
+/// Whether no bytes can begin with both. Of two sizes only the shorter counts: after it, the other layout has a field.
+priv fn kinds_differ(a: Option<(u64, u64)>, b: Option<(u64, u64)>) -> bool {
+    let (.Some((x, x_size)), .Some((y, y_size))) = (a, b) else { return false }
+    let size = if x_size < y_size { x_size } else { y_size }
+    let unused = 64 - size * 8
+    x << unused != y << unused
+}
+
+priv fn distinct_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let looks: Vec<Look> = []
+    if std.meta.def_info(s, s.target).shape is std.meta.DefShape.Enum { variants, .. } {
+        no_kinds("", std.meta.def_attrs(s, s.target))?
+        for v in variants {
+            no_kinds(v.name, v.attrs)?
+            for f in v.fields {
+                if std.meta.ty_node(s, f.ty) is std.meta.TyNode.Named { def, .. } && std.meta.has_impl(s, f.ty) { add_looks(s, def, mut looks)? }
+            }
+        }
+    } else {
+        add_looks(s, s.target, mut looks)?
+    }
+    mark_only(s)
+}
+
+@budget(max_steps: 20000000)
+pub fn derive_distinct(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { distinct_plan(s)? } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
 }

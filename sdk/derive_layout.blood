@@ -112,6 +112,7 @@ priv fn layout_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
     let std.meta.DefShape.Struct { linear: false, fields } = info.shape else { fail refused("", "solana.Layout is for a struct") }
     if fields.len() == 0 { fail refused("", "a layout needs at least one field") }
     if info.type_args.len() != 0 || info.generic_path.len() != 0 { fail refused("", "a layout cannot be generic") }
+    if std.meta.def_attrs(s, s.target).len() != 0 { fail refused("", "`kind` belongs on the layout's first field, not on the layout") }
     let wires = wire_fields(s, fields)?
     let marker_def = std.meta.declared_use(s, "solana.Marker")?
     let b = std.meta.builder(s)
@@ -133,6 +134,7 @@ priv fn layout_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
         reads.push(std.meta.FieldInit { name: f.name.clone(), value: wire_read(mut b, s, w, data)? })
         if std.meta.has_attr(f.attrs, "kind")? {
             if marker is .Some(_) { fail refused(f.name, "a layout has one `kind`") }
+            if i != 0 { fail refused(f.name, "`kind` is for the first field: anywhere else, an account of another kind could hold the same number at that place") }
             if w.how == "address" || w.how == "i64" { fail refused(f.name, "`kind` is for an unsigned integer field") }
             kind = std.meta.attr_int(f.attrs, "kind", 0)?.to_u64()
             if kind == 0 { fail refused(f.name, "`kind` cannot be 0: an account that was just created holds zeroes") }
@@ -162,6 +164,29 @@ priv fn layout_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
         std.meta.Item.Fn { name: "${info.name}.read", params: [read_param("data", data_ty)], return_type: self_ty, needs: [vm_ty], overflow: trap, body: read },
         std.meta.Item.Fn { name: "${info.name}.write", params: [read_param("data", data_ty), read_param("value", self_ty)], return_type: unit_ty, needs: [vm_ty], overflow: trap, body: write },
     ])
+}
+
+/// An impl of a trait that has nothing in it: this part of a derive only refuses.
+priv fn mark_only(s: std.meta.Schema) -> std.meta.DerivePlan {
+    let b = std.meta.builder(s)
+    let self_ty = named_ty(mut b, s.target)
+    std.meta.items(b, [std.meta.Item.Impl { trait_def: s.trait_def, self_type: self_ty, fns: [] }])
+}
+
+priv fn unchecked_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let whole = std.meta.def_attrs(s, s.target)
+    if whole.len() != 0 { fail refused("", "a layout has no checks, so `${whole[0].key}` would do nothing: declare it on an account of a solana.Check") }
+    if std.meta.def_info(s, s.target).shape is std.meta.DefShape.Struct { fields, .. } {
+        for f in fields {
+            if f.attrs.len() != 0 { fail refused(f.name, "a layout's field has no checks, so `${f.attrs[0].key}` would do nothing: declare it on an account of a solana.Check") }
+        }
+    }
+    mark_only(s)
+}
+
+@budget(max_steps: 2000000)
+pub fn derive_unchecked(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { unchecked_plan(s)? } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
 }
 
 @budget(max_steps: 2000000)

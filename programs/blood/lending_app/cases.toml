@@ -10,7 +10,7 @@ accounts = [
   { name = "system" },
 ]
 now = 1700000000
-after.reserve = { data = ["u64:600", "u64:400", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"], owner = "program", lamports = 643750 }
+after.reserve = { data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600", "u64:400", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"], owner = "program", lamports = 643750 }
 after.authority = { lamports = 9999356250 }
 
 [[case]]
@@ -56,7 +56,7 @@ expect = "AccountAlreadyInitialized"
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", signer = true, writable = true, lamports = 10000000000 },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = false, owner = "program", data = ["u64:1", "u64:1", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = false, owner = "program", data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:1", "u64:1", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
   { name = "system" },
 ]
 now = 1700000000
@@ -226,7 +226,7 @@ accounts = [
   { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, missing = true },
   { name = "system" },
 ]
-after.reserve = { data = ["u64:18446744073709551614", "u64:1", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:9900000000", "u64:800000000", "u64:1000000000", "u64:1", "u8:1", "bump:reserve", "key:authority", "u64:7"] }
+after.reserve = { data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:18446744073709551614", "u64:1", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:9900000000", "u64:800000000", "u64:1000000000", "u64:1"] }
 
 [[case]]
 name = "init: works when a stranger sent lamports first"
@@ -238,7 +238,7 @@ accounts = [
   { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], writable = true, lamports = 5 },
   { name = "system" },
 ]
-after.reserve = { data = ["u64:600", "u64:400", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"], owner = "program", lamports = 643750 }
+after.reserve = { data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600", "u64:400", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"], owner = "program", lamports = 643750 }
 after.authority = { lamports = 9999356255 }
 
 [[case]]
@@ -247,11 +247,11 @@ data = ["u8:1", "u64:10000000000", "u64:10000000000"]
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 now = 1700086400
 return_data = ["u64:10001643836"]
-after.reserve = { data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] }
+after.reserve = { data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] }
 
 [[case]]
 name = "assess: refuses a read-only reserve"
@@ -260,7 +260,7 @@ expect = "InvalidArgument"
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = false, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = false, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 now = 1700086400
 
@@ -271,7 +271,7 @@ expect = "InvalidAccountOwner"
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "system", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "system", writable = true, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 now = 1700086400
 
@@ -282,7 +282,7 @@ expect = "InvalidAccountData"
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:2", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u8:2", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 now = 1700086400
 
@@ -293,7 +293,7 @@ expect = "InvalidAccountData"
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7", "u8:0"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:0"] },
 ]
 now = 1700086400
 
@@ -304,7 +304,7 @@ expect = "Custom(2)"
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 now = 1700086400
 
@@ -315,7 +315,7 @@ expect = "InvalidInstructionData"
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 now = 1700086400
 
@@ -326,7 +326,7 @@ expect = "InvalidInstructionData"
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 now = 1700086400
 
@@ -337,10 +337,10 @@ data = ["u8:1", "u64:0", "u64:0"]
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 return_data = ["u64:0"]
-after.reserve = { data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] }
+after.reserve = { data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] }
 
 [[case]]
 name = "assess: refuses a clock that went back"
@@ -349,7 +349,7 @@ data = ["u8:1", "u64:0", "u64:0"]
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 expect = "InvalidAccountData"
 
@@ -360,10 +360,10 @@ accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
   { name = "authority", again = true, signer = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 now = 1700086400
-after.reserve = { data = ["u64:500000000000", "u64:500000000000", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:26000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] }
+after.reserve = { data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:500000000000", "u64:500000000000", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:26000000000"] }
 
 [[case]]
 name = "update: refuses a read-only reserve"
@@ -373,7 +373,7 @@ accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
   { name = "authority", again = true, signer = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = false, data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = false, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 now = 1700086400
 
@@ -385,7 +385,7 @@ accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
   { name = "authority", again = true, signer = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "system", writable = true, data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "system", writable = true, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 now = 1700086400
 
@@ -397,7 +397,7 @@ accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
   { name = "authority", again = true, signer = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:2", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u8:2", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 now = 1700086400
 
@@ -409,7 +409,7 @@ accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
   { name = "authority", again = true, signer = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7", "u8:0"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:0"] },
 ]
 now = 1700086400
 
@@ -421,7 +421,7 @@ accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
   { name = "authority", again = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 now = 1700086400
 
@@ -433,7 +433,7 @@ accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
   { name = "stranger", signer = true, lamports = 5000000 },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 now = 1700086400
 
@@ -445,7 +445,7 @@ accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
   { name = "authority", again = true, signer = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700086399", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400000000000", "u64:1000000000000", "u64:1700086399", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 now = 1700086400
 
@@ -457,7 +457,7 @@ accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
   { name = "authority", again = true, signer = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 now = 1700086400
 
@@ -469,7 +469,7 @@ accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
   { name = "authority", again = true, signer = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 now = 1700086400
 
@@ -481,7 +481,7 @@ accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
   { name = "authority", again = true, signer = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 now = 1700086400
 
@@ -493,7 +493,7 @@ accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "authority", lamports = 5000000, hidden = true },
   { name = "authority", again = true, signer = true },
-  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000", "u8:1", "bump:reserve", "key:authority", "u64:7"] },
+  { name = "reserve", pda = ["str:reserve", "key:authority", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:reserve", "key:authority", "u64:7", "u64:600000000000", "u64:400065753425", "u64:1000164383562", "u64:1700086400", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
 ]
 now = 1700086400
 

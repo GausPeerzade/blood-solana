@@ -24,6 +24,23 @@ pub struct Fine {
     @solana.Check(of: "pool") seeds: solana.Seeds
     amount: u64
 }
+
+// Kinds tell layouts of one size apart, and so do sizes.
+@derive(solana.Layout) pub struct Plain33 { a: u8, owner: solana.AddressRef }
+@derive(solana.Layout) pub struct Other33 { owner: solana.AddressRef, a: u8 }
+@derive(solana.Layout) pub struct Kind33 { @solana.Layout(kind: 1) kind: u8, owner: solana.AddressRef }
+@derive(solana.Layout) pub struct Same33 { @solana.Layout(kind: 1) kind: u8, other: solana.AddressRef }
+@derive(solana.Layout) pub struct Two33 { @solana.Layout(kind: 2) kind: u8, other: solana.AddressRef }
+@derive(solana.Layout) pub struct Wide33 { @solana.Layout(kind: 257) kind: u16, a: u8, b: u8, c: u8, d: u32, e: u64, f: u64, g: u64 }
+@derive(solana.Layout) pub struct Plain34 { a: u8, owner: solana.AddressRef, b: u8 }
+@derive(solana.Check)
+pub struct Apart { one: solana.State<Kind33>, two: solana.State<Two33>, more: solana.State<Plain34>, again: solana.State<Kind33> }
+@derive(solana.Check)
+pub struct TakesPlain { a: solana.State<Plain33> }
+@derive(solana.Check)
+pub struct MakesOther { @solana.Check(writable) a: solana.New<Other33> }
+@derive(solana.Check)
+pub enum Either { A(Apart), B(Fine) }
 """
 
 ACCOUNT, POOL, TOKENS = "solana.Account", "solana.State<Pool>", "solana.TokenAccount"
@@ -45,6 +62,10 @@ WRONG = [
     ("a data field that is no address", [check('address: "n"'), "n: u64"], "needs an address, and `n` is a u64"),
     ("a named field of a plain account", ["b: " + ACCOUNT, check('address: "b.vault"')], "`b` has no named fields"),
     ("bytes of an account whose owner is unknown", [check("len: 40", "b"), check('address: "b[0..32]"')], "`b` must say its `owner`"),
+    ("bytes of an account whose owner is another account", ["c: " + ACCOUNT, check('owner: "c", len: 40', "b"), check('address: "b[8..40]"')], "`c` is whatever the caller gives"),
+    ("bytes of an account whose owner is instruction data", [check('owner: "o", len: 40', "b"), check('address: "b[8..40]"'), "o: solana.AddressRef"], "`o` is whatever the caller gives"),
+    ("a seed from an account whose owner is another account", ["c: " + ACCOUNT, check('owner: "c", len: 40', "b"), check('seeds: "b[8..40]"')], "`c` is whatever the caller gives"),
+    ("a bump from an account whose owner is instruction data", [check('owner: "o", len: 1', "b"), check('seeds: "\'x\'", bump: "b[0]"'), "o: solana.AddressRef"], "`o` is whatever the caller gives"),
     ("bytes of an account whose length is unknown", [check('owner: "THIS_PROGRAM"', "b"), check('address: "b[0..32]"')], "`b` must say its `len`"),
     ("bytes past the end", [check('owner: "THIS_PROGRAM", len: 40', "b"), check('address: "b[9..41]"')], "`b` has only 40 bytes"),
     ("a backwards range", [check('owner: "THIS_PROGRAM", len: 40', "b"), check('address: "b[32..0]"')], "is empty or backwards"),
@@ -75,6 +96,7 @@ WRONG = [
     ("a derived address that signs", [check('signer, seeds: "\'x\'"')], "it cannot be a `signer`"),
     ("a seed without its quotes", [check('seeds: "vault"')], "`seeds` names `vault`"),
     ("a quote that never ends", [check('seeds: "\'vault"')], "opens a quote that it does not close"),
+    ("two seeds without a comma", [check('seeds: "\'vault\' \'user\'"')], "has a quote inside a seed"),
     ("an empty seed", [check('seeds: "\'\'"')], "a seed is 1 to 32 bytes"),
     ("a missing seed", [check('seeds: "\'x\',,\'y\'"')], "has an empty item"),
     ("a seed of 33 bytes", [check(f'seeds: "\'{"x" * 33}\'"')], "a seed is 1 to 32 bytes"),
@@ -92,6 +114,17 @@ WRONG = [
     ("two variants with one tag", "@derive(solana.Check) pub enum NAME { @solana.Check(tag: 1) A, B }", "`A` has the tag 1 too"),
     ("a tag that is no byte", "@derive(solana.Check) pub enum NAME { @solana.Check(tag: 256) A }", "`tag` is one byte"),
     ("a check on a variant", "@derive(solana.Check) pub enum NAME { @solana.Check(signer) A }", "a variant takes only `tag`"),
+    ("a check on a whole struct", "@derive(solana.Check) @solana.Check(signer) pub struct NAME { a: solana.Account }", "checks belong on the struct's fields, so `signer` would do nothing here"),
+    ("a tag on a whole enum", "@derive(solana.Check) @solana.Check(tag: 1) pub enum NAME { A }", "`tag` belongs on a variant"),
+    ("a kind on an account", ["@solana.Layout(kind: 1) a: " + ACCOUNT], "`kind` is for a field of a solana.Layout"),
+    ("a kind on instruction data", ["a: " + ACCOUNT, "@solana.Layout(kind: 1) n: u8"], "`kind` is for a field of a solana.Layout"),
+    ("a kind on a whole struct", "@derive(solana.Check) @solana.Layout(kind: 1) pub struct NAME { a: solana.Account }", "`kind` is for a field of a solana.Layout"),
+    ("a kind on a variant", "@derive(solana.Check) pub enum NAME { @solana.Layout(kind: 1) A }", "`kind` is for a field of a solana.Layout"),
+    ("two layouts of one size without kinds", ["a: solana.State<Plain33>", "b: solana.State<Other33>"], "`Plain33` and `Other33` are both 33 bytes and nothing tells them apart"),
+    ("two layouts of one size with one kind", ["a: solana.State<Kind33>", "b: solana.State<Same33>"], "`Kind33` and `Same33` are both 33 bytes and nothing tells them apart"),
+    ("a layout with a kind and one of its size without", ["a: solana.State<Kind33>", "b: solana.State<Plain33>"], "nothing tells them apart"),
+    ("kinds of two widths that start the same", ["a: solana.State<Kind33>", "b: solana.State<Wide33>"], "nothing tells them apart"),
+    ("two instructions whose layouts look the same", "@derive(solana.Check) pub enum NAME { A(TakesPlain), B(MakesOther) }", "`Plain33` and `Other33` are both 33 bytes and nothing tells them apart"),
     ("a variant without a struct", "@derive(solana.Check) pub enum NAME { A(u64) }", "a variant holds one struct"),
     ("a variant with named fields", "@derive(solana.Check) pub enum NAME { A { x: Fine } }", "a variant holds one struct"),
     ("a variant whose struct is not declared", "@derive(solana.Check) pub enum NAME { A(Pool) }", "a variant holds one struct"),
@@ -100,6 +133,10 @@ WRONG = [
     ("a kind of zero", "@derive(solana.Layout) pub struct NAME { @solana.Layout(kind: 0) k: u8 }", "`kind` cannot be 0"),
     ("a kind that does not fit", "@derive(solana.Layout) pub struct NAME { @solana.Layout(kind: 256) k: u8 }", "does not fit in u8"),
     ("two kinds", "@derive(solana.Layout) pub struct NAME { @solana.Layout(kind: 1) k: u8, @solana.Layout(kind: 1) l: u8 }", "a layout has one `kind`"),
+    ("a kind after another field", "@derive(solana.Layout) pub struct NAME { id: u64, @solana.Layout(kind: 1) k: u8 }", "`kind` is for the first field"),
+    ("a kind on a whole layout", "@derive(solana.Layout) @solana.Layout(kind: 1) pub struct NAME { k: u8 }", "`kind` belongs on the layout's first field"),
+    ("a check on a layout's field", "@derive(solana.Layout) pub struct NAME { @solana.Check(signer) who: solana.AddressRef }", "a layout's field has no checks, so `signer` would do nothing"),
+    ("a check on a whole layout", "@derive(solana.Layout) @solana.Check(writable) pub struct NAME { a: u8 }", "a layout has no checks, so `writable` would do nothing"),
     ("a kind that is an address", "@derive(solana.Layout) pub struct NAME { @solana.Layout(kind: 1) k: solana.AddressRef }", "`kind` is for an unsigned integer"),
 ]
 

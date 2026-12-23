@@ -16,9 +16,13 @@ const INDEX_ONE: u64 = 1_000_000_000_000
 /// No reserve can charge more than 1,000% a year.
 const MOST_RATE: u64 = 10_000_000_000
 
-/// The first ten fields are the reserve of `lending`, in its order. What this program adds comes after.
+/// What this program adds comes first, and then the reserve of `lending`, in its order.
 @derive(solana.Layout)
 pub struct Reserve {
+    @solana.Layout(kind: 1) kind: u8
+    bump: u8
+    authority: solana.AddressRef
+    id: u64
     available: u64
     borrowed: u64
     index: u64
@@ -29,11 +33,10 @@ pub struct Reserve {
     kink: u64
     loan_to_value: u64
     price: u64
-    @solana.Layout(kind: 1) kind: u8
-    bump: u8
-    authority: solana.AddressRef
-    id: u64
 }
+
+/// Where the reserve of `lending` begins: after `kind`, `bump`, `authority` and `id`.
+const BOOKS_AT: u64 = 1 + 1 + 32 + 8
 
 /// Sets up a reserve. Its interest starts now.
 @derive(solana.Check)
@@ -88,9 +91,10 @@ priv fn init_reserve(c: solana.Context, a: InitReserve) needs { solana.Vm, solan
     let bump = a.seeds.bump()
     let reserve = a.reserve.create(a.system, a.authority, c.program(), a.seeds)?
     Reserve.write(reserve.data(), Reserve {
+        kind: 1, bump, authority: a.authority.address(), id: a.id
         available: a.available, borrowed: a.borrowed, index: INDEX_ONE, updated: solana.Clock.get()?.unix_time
         base_rate: a.base_rate, slope_below: a.slope_below, slope_above: a.slope_above, kink: a.kink
-        loan_to_value: a.loan_to_value, price: a.price, kind: 1, bump, authority: a.authority.address(), id: a.id
+        loan_to_value: a.loan_to_value, price: a.price
     })
 }
 
@@ -108,7 +112,7 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi, solana.
     match Instruction.load(c)? {
         .InitReserve(a) => init_reserve(c, a)?
         // `load` checked that the data after the tag is these two numbers.
-        .Assess(a) => lending.assess(a.reserve.data(), c.data().after(1))?
+        .Assess(a) => lending.assess(a.reserve.data().after(BOOKS_AT), c.data().after(1))?
         .Update(a) => update(a)?
     }
 }
