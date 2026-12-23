@@ -39,8 +39,16 @@
 /// lenders bear it alike. If a part were allowed, a lender could pay it, leave with that same cash before the loss shows, and
 /// leave the loss to the others.
 ///
-/// Until someone does that, such a loan still counts in full. So a lender who can withdraw first does not bear the loss, and one who
-/// deposits then bears a part of it.
+/// That holds for one loan. **Until someone liquidates it, every other loan like it still counts in full.** So a lender who can
+/// withdraw first does not bear its loss, and one who deposits then bears a part of it. After a crash that leaves several such
+/// loans, whoever liquidates one can leave with that cash before the others' losses show. So liquidate them all in one
+/// transaction where they fit.
+///
+/// The bonus comes before the lenders: with a bonus of 5%, they start to lose when a debt is above about 95% of its
+/// collateral's value, not 100%. Whoever buys all the collateral can be the borrower.
+///
+/// A caller should send a little more as `most` than all the collateral costs, or a unit of collateral that is added just
+/// before makes it too little. Only what it costs is taken.
 ///
 /// ## Choosing terms
 ///
@@ -51,7 +59,7 @@
 /// ## Not covered
 ///
 /// Token-2022, mints whose issuer can freeze a vault, a fee for anyone but the lenders, closing a market,
-/// loans against several collaterals, a smallest loan, and reading the price from Pyth or Switchboard.
+/// loans against several collaterals, a smallest loan, booking a loss before a liquidation, and reading the price from Pyth or Switchboard.
 ///
 /// Its own errors start at 6,000, above those of the token program, which pass through as they are: there, `Custom(1)`
 /// means too few tokens. Rates, kink, loan-to-value, threshold and bonus have 1e9 as 100%.

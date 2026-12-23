@@ -292,8 +292,8 @@ What they do about hostile input, each with a case that fails without it:
   still leave, and loans can still be repaid. Nothing protects a market from its own oracle.
 - **A loan that its collateral no longer pays for** can only be liquidated whole: whoever does it pays for all the collateral, and
   the rest of the debt goes off the books in the same instruction. A part would let a lender put cash into an empty
-  market, leave with it at the full price, and leave the loss to the others. Until someone liquidates it, such a loan still
-  counts in full, as in other markets of this kind.
+  market, leave with it at the full price, and leave the loss to the others. This closes it for one loan and not for several: until
+  someone liquidates it, each such loan still counts in full.
 
 ## Checks on every build
 

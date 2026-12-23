@@ -136,9 +136,13 @@ or a wrong expected value. Every finding was shown with numbers:
 
 | Finding | Severity | Result |
 |---|---|---|
-| Liquidating a part of a loan that was already lost kept the loss off the books, and let a lender leave whole with the cash they had just paid in: 500 of 1,000 for one, 3 units for the other | Medium to high | Such a loan is liquidated whole or not at all, and the loss shows at once |
+| Liquidating a part of a loan that was already lost kept the loss off the books, and let a lender leave whole with the cash they had just paid in: 500 of 1,000 for one, 3 units for the other | Medium to high | Fixed for one loan: it is liquidated whole or not at all, and its loss shows at once. **Open for several**, see below |
 | Terms could leave no room between the largest loan and a liquidation | Low to medium | At least 1% is required. The header says which price moves cost the lenders money |
 | Collateral with few decimals: a liquidator could pay and get nothing | Low | Refused, and the header says to use small units |
 | "No more than 1,000% a year" left out that interest compounds | Low | Corrected |
 | 14 of the 236 changes went unnoticed, all at the ends of the number range | Tests | A case for each that still applies. 7 more change nothing |
 | The random test hardly ever liquidated a loan | Tests | It now does so often, and a test counts that. |
+
+Another agent then attacked the first fix with a model of the formulas in whole numbers, in 1.67 million random sequences.
+It held for one loan. With several bad loans at once it does not help enough: of two equal lenders in a market with ten loans that are each worth
+80% of their debt, one who liquidates and withdraws in turn keeps 92% and leaves 68% for the other. That is documented in the program and in ROADMAP.md, not fixed.
