@@ -32,7 +32,7 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 - [x] `escrow_app` (make, take, cancel), `amm_app` (create, add and remove liquidity with a mint of shares, swap),
       with declared accounts. docs/architecture.md says what is left out
 - [x] `lending_app` with real tokens: markets, positions, deposits, withdrawals, collateral, loans, repayments and liquidations
-      that take a loss off the books. It replaces the version that only kept books. 744 on-chain cases, of which 347 are
+      that take a loss off the books. It replaces the version that only kept books. 743 on-chain cases, of which 348 are
       steps of seven long random uses, and four random tests of who gains and loses
 - [x] Its prices come from Pyth (`sdk/pyth.blood`): the owner, the feed, full verification, age, spread, two prices of one moment, and never backwards. A
       refresh of the market from two feeds costs 500 CU. It replaces the one key that reported the price. Tested with accounts that the
@@ -156,10 +156,14 @@ held: one million random and extreme quotes, none wrong. How the market chose be
 
 | Finding | Severity | Result |
 |---|---|---|
-| Two real prices of different moments could be paired into one that never was. With two tokens that fell 6% together, a liquidator took a loan that was covered | High | The two must be from within 10 seconds of each other |
-| Whoever owes could bring a new price of the loan with an old one of the collateral, and keep newer pairs out | Medium to high | A pair counts by its older price, and a newer pair always gets in |
+| Two real prices of different moments could be paired into one that never was. With two tokens that fell 6% together, a liquidator took a loan that was covered | High | The two must be of the same second |
+| Whoever owes could bring a new price of the loan with an old one of the collateral, and keep newer pairs out | Medium to high | The pair has one time, and a newer pair always gets in |
 | The header's rule for safe terms used the largest loan instead of the liquidation threshold | Medium | Corrected |
 | While Pyth is uncertain, the last certain price still counts | Medium | Still so. The longest it can count is now 10 minutes, was a day, and the header says so. An old uncertain price no longer fails |
 | Prices ahead of the chain's clock could be replaced by older ones | Low | The time that Pyth signed counts, and a price more than a minute ahead is refused |
 | One feed for both tokens, and prices with hardly any digits | Low | Refused when a market is created, and at its first price |
 | 4 of 68 changes to the code went unnoticed, all at the ends of a range | Tests | A case for each |
+
+The first fix allowed 10 seconds between the two prices. Another agent showed with a model that this still let someone borrow at a price that was too high and
+liquidate at one that was too low, in one transaction: with a loan-to-value of 97% it paid once both tokens fell by 0.53% in 10
+seconds. So the two times must now be equal. It also found that an old price could stand in as the first one, which is now refused.
