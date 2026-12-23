@@ -19,6 +19,7 @@ if [ -z "${BLOOD_CC:-}" ] && ! command -v clang >/dev/null; then export BLOOD_CC
 new=$to/.blood-solana.$$
 log=$(mktemp)
 trap 'rm -f "$new" "$log"' EXIT
+trap 'exit 1' INT TERM
 export BLOOD_TOOLCHAIN=local
 # The first run fetches the one package, at the commit and hash in tools/package.lock.
 (cd tools && "$home/blood/bin/blood" pkg fetch && "$home/blood/bin/blood" build blood_solana.main --release -o "$new") >"$log" 2>&1 || { cat "$log" >&2; exit 1; }

@@ -11,7 +11,8 @@
 # changes your Solana configuration, keys or wallets. It needs:
 #   - scripts/setup.sh --with-solana, and Node 22.18 or later
 #   - about 0.7 devnet SOL. It asks devnet for some, and says what to do when devnet gives none
-#   - an API key of Pyth's, in PYTH_API_KEY, or typed when it asks. It is sent to Pyth's server only, and not stored
+#   - an API key of Pyth's, in PYTH_API_KEY, or typed when it asks. It is sent only to https://pyth.dourolabs.app, the server of Douro Labs
+#     that Pyth's documentation names, and not stored
 # PYTH_PROGRAMS=compatible uses the other one of Pyth's two receiver programs.
 set -eu
 
@@ -24,7 +25,10 @@ cluster=${DEVNET_URL:-https://api.devnet.solana.com}
 server=${PYTH_SERVER:-https://pyth.dourolabs.app/hermes}
 case $cluster in
   https://api.devnet.solana.com) state=$home/devnet ;;
-  http://127.0.0.1:*) state=$home/rehearsal ;;
+  http://127.0.0.1:*)
+    # Only a port may follow: `http://127.0.0.1:x@host` is another host.
+    case ${cluster#http://127.0.0.1:} in "" | *[!0-9]*) echo "devnet: DEVNET_URL can only be a validator on this machine" >&2; exit 2 ;; esac
+    state=$home/rehearsal ;;
   *) echo "devnet: DEVNET_URL can only be a validator on this machine" >&2; exit 2 ;;
 esac
 stop() { echo "devnet: $1" >&2; exit 1; }
@@ -38,37 +42,50 @@ program=$state/lending_app.json
 run() { HOME=$state/home BLOOD_SOLANA_HOME=$home "$@"; }
 [ -f "$key" ] || run "$bin/solana-keygen" new --no-bip39-passphrase --silent --outfile "$key" >/dev/null
 payer=$("$bin/solana-keygen" pubkey "$key")
-lamports() { run "$bin/solana" balance --url "$cluster" --lamports "$payer" | sed 's/ .*//'; }
+# Fails when the cluster does not answer with a number.
+lamports() { run "$bin/solana" balance --url "$cluster" --lamports "$payer" | sed 's/ .*//' | grep -x '[0-9][0-9]*'; }
+# The key for Pyth, no longer in the environment of what this script starts.
+api_key=${PYTH_API_KEY:-}
+unset PYTH_API_KEY
 
 if [ "${1:-}" = --clean ]; then
-  [ -f "$program" ] || stop "nothing is deployed"
-  run "$bin/solana" program close "$("$bin/solana-keygen" pubkey "$program")" --url "$cluster" --bypass-warning
-  rm "$program"
-  echo "devnet: closed. $payer has $(lamports) lamports, and its key is $key"
+  lamports >/dev/null || stop "$cluster does not answer"
+  # What a deployment that broke off has left behind.
+  run "$bin/solana" program close --buffers --url "$cluster" --bypass-warning
+  if [ -f "$program" ]; then
+    id=$("$bin/solana-keygen" pubkey "$program")
+    if run "$bin/solana" program show --url "$cluster" "$id" >/dev/null 2>&1; then
+      run "$bin/solana" program close "$id" --url "$cluster" --bypass-warning
+      rm "$program"
+    else
+      echo "devnet: $id is not deployed"
+    fi
+  fi
+  echo "devnet: $payer has $(lamports) lamports, and its key is $key"
   exit 0
 fi
 
 command -v node >/dev/null || stop "install Node 22.18 or later first"
 node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 18) ? 0 : 1)' || stop "Node 22.18 or later is needed, not $(node --version)"
 
-if [ -z "${PYTH_API_KEY:-}" ]; then
+if [ -z "$api_key" ]; then
   [ -t 0 ] || stop "set PYTH_API_KEY to a key from https://app.pyth.com"
   echo "Pyth gives prices only with an API key: sign up at https://app.pyth.com. There is a free trial."
   printf 'Paste the key (it will not show): '
   trap 'stty echo' EXIT
   trap 'exit 1' INT TERM
   stty -echo
-  read -r PYTH_API_KEY
+  read -r api_key
   stty echo
   trap - EXIT INT TERM
   echo
-  [ -n "$PYTH_API_KEY" ] || stop "no key"
+  [ -n "$api_key" ] || stop "no key"
 fi
 
 # First, so that a wrong key costs nothing.
 echo "1/5 asking Pyth for prices"
 (cd clients && { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --ignore-scripts --no-audit --no-fund; })
-PYTH_SERVER=$server PYTH_API_KEY=$PYTH_API_KEY node clients/devnet/check.ts
+PYTH_SERVER=$server PYTH_API_KEY=$api_key node clients/devnet/check.ts
 
 echo "2/5 building"
 scripts/install.sh build/bin
@@ -85,15 +102,17 @@ fi
 echo "3/5 paying"
 need=700000000
 [ -z "$deployed" ] || need=150000000
-if [ "$(lamports)" -lt $need ]; then
+has=$(lamports) || stop "$cluster does not answer"
+if [ "$has" -lt $need ]; then
   run "$bin/solana" airdrop --url "$cluster" 1 "$payer" >/dev/null 2>&1 || true
-  if [ "$(lamports)" -lt $need ]; then
+  has=$(lamports) || stop "$cluster does not answer"
+  if [ "$has" -lt $need ]; then
     echo "devnet: devnet gave no SOL. Send 1 devnet SOL to this address, for example from https://faucet.solana.com, and run this again:" >&2
     echo "  $payer" >&2
     exit 1
   fi
 fi
-echo "$payer has $(lamports) lamports"
+echo "$payer has $has lamports"
 
 echo "4/5 deploying"
 if [ -n "$deployed" ]; then
@@ -108,5 +127,5 @@ fi
 echo "5/5 lending"
 cd clients
 npm run --silent generate
-CLUSTER=$cluster PROGRAM=$id PAYER=$key PYTH_SERVER=$server PYTH_API_KEY=$PYTH_API_KEY node devnet/lend.ts
+CLUSTER=$cluster PROGRAM=$id PAYER=$key PYTH_SERVER=$server PYTH_API_KEY=$api_key node devnet/lend.ts
 echo "To get most of the SOL back: scripts/devnet.sh --clean"

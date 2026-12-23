@@ -7,8 +7,8 @@
 #           the TypeScript clients, compiles them, and tests them without a validator
 #   all     check, then uses every instruction through its client on a private validator (the default)
 #
-# The validator listens on 127.0.0.1, on ports that were free, uses keys made for this run, and is stopped
-# and deleted at the end. Needs Node 22.18 or later, and for `all` what `scripts/setup.sh --with-solana` installs.
+# The validator takes ports that were free, uses keys made for this run, and is stopped and deleted at the end. Its ports can be reached from
+# outside this machine too, whatever its --bind-address says, so mind your firewall. Needs Node 22.18 or later, and for `all` what `scripts/setup.sh --with-solana` installs.
 set -eu
 
 cd "$(dirname "$0")/.."

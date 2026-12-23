@@ -10,6 +10,7 @@ cd "$(dirname "$0")/.."
 out=tools/cli/embedded.blood
 new=$(mktemp)
 trap 'rm -f "$new"' EXIT
+trap 'exit 1' INT TERM
 
 # text NAME FILE: a constant that holds the file
 text() {

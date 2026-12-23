@@ -4,7 +4,8 @@
 # Deploys the example programs to a fresh validator on this machine, calls them, upgrades one, and
 # compares results and compute units with bench/results/results.json. The validator has the features
 # that are active on mainnet, by the list LiteSVM carries, or every feature with --all-features. It
-# listens on 127.0.0.1 only, uses keys made for this run, and is stopped and deleted at the end.
+# uses keys made for this run, and is stopped and deleted at the end. Solana's test validator answers on its ports from outside this machine
+# too, whatever its --bind-address says, so mind your firewall.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -20,6 +21,7 @@ scripts/install.sh build/bin
 work=$(mktemp -d)
 validator=
 trap '[ -z "$validator" ] || { kill "$validator" 2>/dev/null; wait "$validator" 2>/dev/null; } || true; rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM
 
 features=
 if [ "${1:-}" != --all-features ]; then

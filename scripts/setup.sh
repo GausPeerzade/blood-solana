@@ -4,7 +4,7 @@
 # Installs the two pinned compilers into $BLOOD_SOLANA_HOME (default ~/.cache/blood-solana) and checks
 # their SHA-256 before unpacking. Nothing outside that folder changes. scripts/install.sh then builds the
 # command and its helper. --with-solana also installs Solana's command-line tools and test validator, which
-# only `blood-solana deploy`, `scripts/localnet.sh`, `scripts/clients.sh` and `scripts/devnet.sh` need.
+# only `blood-solana deploy` and the scripts guide.sh, localnet.sh, clients.sh and devnet.sh need. Needs curl, tar and bzip2.
 set -eu
 
 BLOOD=0.0.19
@@ -43,6 +43,7 @@ esac
 mkdir -p "$home"
 work=$(mktemp -d "$home/setup.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM
 
 # fetch URL FILE SHA256
 fetch() {

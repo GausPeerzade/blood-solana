@@ -8,12 +8,15 @@ set -eu
 
 cd "$(dirname "$0")/.."
 sums=$PWD/programs/blood/SHA256SUMS
-tool=${BLOOD_SOLANA:-build/bin/blood-solana}
+tool=${BLOOD_SOLANA:-$PWD/build/bin/blood-solana}
+[ -x "$tool" ] || tool=$(command -v blood-solana || echo "${BLOOD_SOLANA_HOME:-$HOME/.cache/blood-solana}/bin/blood-solana")
+[ -x "$tool" ] || { echo "reproduce: run scripts/install.sh first" >&2; exit 1; }
 
 sum() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 
 now=$(mktemp)
 trap 'rm -f "$now"' EXIT
+trap 'exit 1' INT TERM
 names=$("$tool" build | sed 's/: .*/.so/' | LC_ALL=C sort)
 [ -n "$names" ] || { echo "reproduce: nothing was built" >&2; exit 1; }
 # shellcheck disable=SC2086 # one name for each program, without spaces
