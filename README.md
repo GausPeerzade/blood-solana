@@ -86,11 +86,12 @@ that the native and Anchor versions still pay. [bench/README.md](bench/README.md
 
 ## Try it
 
-On Linux x86-64 or macOS on Apple silicon, with [rustup](https://rustup.rs):
+On Linux x86-64 or macOS on Apple silicon, with [rustup](https://rustup.rs) and clang 16 or later:
 
 ```sh
 scripts/setup.sh                     # the pinned Blood and Solana compilers, into ~/.cache/blood-solana
-cargo install --locked --path crates/cli
+scripts/install.sh                   # blood-solana and its helper, into ~/.cache/blood-solana/bin
+export PATH="$HOME/.cache/blood-solana/bin:$PATH"
 blood-solana init tally
 cd tally
 blood-solana test
@@ -146,8 +147,10 @@ is lost.
 ## Layout
 
 - `sdk/`: the Blood SDK
-- `crates/sbpf-build/`: Blood's LLVM IR to an sBPF v3 program
-- `crates/cli/`: the command-line tool, test runner and benchmark runner
+- `tools/sbpf/`: Blood's LLVM IR to an sBPF v3 program, written in Blood
+- `tools/cli/`: `blood-solana`, the command, test runner and benchmark runner, written in Blood
+- `crates/vm/`: `blood-solana-vm`, the only Rust the tools need: LiteSVM and Solana's own loader, which the command
+  starts as a child process
 - `tools/idl/`: writes a program's interface as an Anchor IDL
 - `clients/`: the applications' IDLs, the generator of TypeScript clients, and their tests
 - `programs/blood/`: example programs, with `guards`, `declared` and `probe` as regression tests, and

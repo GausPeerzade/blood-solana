@@ -45,12 +45,16 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 
 - [x] Setup on macOS for Apple silicon, without the validator
 - [x] `init`, `build`, `test`, `benchmark`, `verify`
+- [x] The command and the build pipeline written in Blood (`tools/`), in place of the Rust ones. Compared with them before
+      those were removed: identical bytes for all 19 programs, also with `--null-checks`; the same report for all 917 cases;
+      the same `init`; the same numbers from a full `benchmark`, apart from rebuild times; and the same words for 98 kinds of
+      wrong input. Seven more, all broken TOML, are refused in other words. Solana's VM and loader stay Rust, in a helper
+      process (`crates/vm`)
 - [x] `deploy` with the Solana CLI, read back and compared; refuses anything but a test network
 - [x] Local validator test (`scripts/localnet.sh`, Solana 4.3.2 with mainnet's active features): all eleven
       benchmark programs deployed and one upgraded. Seven were called, and every case that is also in the
       results table cost the same units as in LiteSVM. `accounts`, `escrow`, `amm` and `lending` were deployed
-      there but not called. This was before section headers were dropped from the output; programs without
-      them were run in LiteSVM and checked by agave's loader, not yet deployed to a validator
+      there but not called. Repeated on Dec 23 with programs without section headers: the same
 - [x] An Anchor IDL from a program's declarations (`tools/idl`, in Blood), and TypeScript clients from it with Codama
       (`clients/`). `scripts/clients.sh` used every instruction of the three applications, as they are after the second review,
       through its client on a local validator (Solana 4.3.2 with mainnet's active features), and a reserve's

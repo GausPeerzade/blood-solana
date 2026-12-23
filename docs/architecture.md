@@ -26,20 +26,20 @@ everyone can download. `patches/blood-0.0.19-sbpf-target.patch` is option 1.
 programs/blood/NAME/*.blood + sdk/*.blood
   | blood build --release --emit ir --target linux-arm64
 LLVM IR shards for aarch64
-  | sbpf-build: retarget.rs, then clang to bitcode
+  | tools/sbpf: retarget.blood, then clang to bitcode
 sBPF bitcode + runtime.ll
   | ld.lld, link-time optimization from `entrypoint`, stopped at bitcode
 one optimized module
   | clang -mcpu=v3, then ld.lld with libcalls.o and a linker script
 NAME.so
-  | elf.rs checks, then the Solana loader and verifier
+  | elf.blood checks, then the Solana loader and verifier
 build/NAME.so
 ```
 
 **Why aarch64 as the source.** Its layout matches sBPF's for every type Blood has: 64-bit
 little-endian, the same alignments. Only `i128` differs, and Blood has no such type.
 
-**What `retarget.rs` changes.** Each rewrite is on a whole line or token that Blood's emitter writes.
+**What `retarget.blood` changes.** Each rewrite is on a whole line or token that Blood's emitter writes.
 Text inside string constants is never touched. What it does not recognise it leaves alone, and then
 clang, the linker or the image check refuses it.
 
@@ -57,7 +57,7 @@ clang, the linker or the image check refuses it.
   60 units. Nothing the SDK reads is at address 0. LLVM is told that address 0 is readable, so a wrong
   pointer reads constants and is not undefined behaviour.
 
-**What is linked in.** `runtime.rs` holds the traps, which log `blood trap: KIND` and abort, and the few
+**What is linked in.** `runtime.blood` holds the traps, which log `blood trap: KIND` and abort, and the few
 helpers the backend calls. Blood's own runtime is not linked. There is no allocator: a program that
 allocates fails to build, with a message that says so.
 
@@ -68,10 +68,39 @@ symbol would otherwise become a call of the instruction itself.
 **What is left out.** The finished file is the ELF header, two program headers, the constants and the code.
 The linker's section headers and names go: the v3 loader ignores them (SIMD-0189) and rent is paid for
 them. Tools that read sections, such as `llvm-objdump -d` and a loader with register tracing on, need them.
-`elf::with_sections` puts a minimal table back, and the benchmark's tracing uses it.
+`sbpf.elf.with_sections` puts a minimal table back, and the benchmark's tracing uses it.
 
 **Target version.** Only sBPF v3. Mainnet's active features refuse to deploy v0 to v2, by the feature
 list that LiteSVM 0.18.5 carries (dated 2026-12-13).
+
+## The tools
+
+The command is Blood, and what must be Solana's own code is one small Rust program beside it.
+
+| Part | Language | What it does |
+|---|---|---|
+| `tools/sbpf` | Blood | The pipeline above. No dependencies, because it decides what goes on chain |
+| `tools/cli` | Blood | `blood-solana`: programs, `cases.toml`, addresses, expectations, reports, benchmarks, deployment |
+| `tools/idl`, `tools/localnet` | Blood | The IDL of a program; the client that `scripts/localnet.sh` uses |
+| `crates/vm` | Rust | `blood-solana-vm`: LiteSVM, agave's loader and verifier, register traces |
+
+**Why a helper process and not a library.** Blood can call a C interface, so the helper could have been linked in.
+As a process it cannot damage the command's memory, starts only when a command needs it, runs cases on all processors
+without the command knowing threads, and needs no linker settings for each system. It answers many requests, so a run pays
+for one start. The price is a second file to install, and accounts copied through a pipe. The two speak a small binary format
+(`tools/cli/vm.blood`, `crates/vm/src/wire.rs`) with a version, so that two that do not match say so.
+
+**What stays Rust.** The VM and the loader are the point of a test: a copy in Blood would test the copy. The helper knows
+nothing of test files. It gets accounts, an instruction and a clock, and says what happened.
+
+**Keys.** The command derives addresses and makes the keys that names in `cases.toml` stand for with Blood's own SHA-256 and
+ed25519, which are new and unaudited. A file of answers from Solana's code checks them (`crates/vm/examples/vectors.rs`). No real
+key goes near them: `deploy` runs the Solana CLI.
+
+**The SDK inside the command.** `init` writes the SDK into a new workspace. Blood cannot read a file into a constant, so
+`scripts/embed.sh` writes the files as Blood source before the build, and `scripts/install.sh` runs it.
+
+[bench/tools/RESULTS.md](../bench/tools/RESULTS.md) compares this with the Rust tool it replaced.
 
 ## SDK
 
@@ -84,7 +113,7 @@ An account is one pointer to the header the loader wrote. Nothing is parsed, cop
 - **Fixed places.** Seeds, CPI records and call data live at fixed addresses in the first 8 KiB of the
   heap. A counter there moves with every start and addition. `Seeds` and `Invoke` remember where it stood,
   so one that a newer one, or a clone, has overwritten traps. The SDK reaches these places by offset from
-  one pointer (`__bls_slot*` in `runtime.rs`), so that LLVM can tell them apart. It then keeps the start in
+  one pointer (`__bls_slot*` in `runtime.blood`), so that LLVM can tell them apart. It then keeps the start in
   one register and removes the checks it can prove.
 - **Known addresses.** `Seeds.require` has the runtime derive the address, 1,500 units.
   `Seeds.require_owned_or_signed` hashes the seeds, about 145, and does not learn whether the address is on
@@ -248,7 +277,7 @@ What they do about hostile input, each with a case that fails without it:
 ## Checks on every build
 
 1. clang and the linker must say nothing. clang reports an oversized stack frame and still exits 0.
-2. `elf.rs`: ELF header, v3 flag, segments, entry point, no writable data, every syscall known, every
+2. `elf.blood`: ELF header, v3 flag, segments, entry point, no writable data, every syscall known, every
    call to a real instruction, largest frame at most 4096 bytes.
 3. agave 4.3's own loader and verifier, with mainnet's features, in the mode used for new deployments.
 
@@ -267,8 +296,8 @@ and hostile accounts, and `probe` the operations the pipeline must translate.
 
 `scripts/localnet.sh` deploys through the real loader to a validator on this machine, with mainnet's
 active features, calls the programs whose accounts a client can create, and requires the same results and
-compute units as LiteSVM. There `escrow_app`, `amm_app` and `lending_app` run from their first instruction to
-their last, on accounts that only their own instructions made.
+compute units as LiteSVM. `scripts/clients.sh` does the same for `escrow_app`, `amm_app` and `lending_app`, from their first
+instruction to their last, on accounts that only their own instructions made.
 
 ## Known limits
 

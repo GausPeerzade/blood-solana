@@ -7,11 +7,10 @@ the order it should happen in.
 
 - [ ] Deploy to devnet. **Needs the owner's yes**, because it is a public network. On a local validator it
       works.
-- [ ] A security review by someone who did not work on it, starting with `sdk/` and `retarget.rs`.
-- [ ] Continuous integration: `cargo test`, `blood-solana test`, and a check that compute units did not
+- [ ] A security review by someone who did not work on it, starting with `sdk/` and `retarget.blood`.
+- [ ] Continuous integration: the tools' tests, `blood-solana test`, and a check that compute units did not
       rise without the results file changing.
 - [ ] Setup for Linux on arm64. Checksums are known for Blood, not yet for platform-tools.
-- [ ] Run `scripts/localnet.sh` again: programs no longer have section headers.
 
 ## 2. The compiler target
 

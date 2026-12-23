@@ -1,9 +1,0 @@
-[package]
-name = "sbpf-build"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-description = "Turns the LLVM IR that Blood emits into a Solana sBPF v3 program"
-
-# No dependencies on purpose: this code decides what goes on chain.
-[dependencies]
