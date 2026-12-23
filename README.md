@@ -75,6 +75,7 @@ To deploy to a validator on your own machine, call the programs there and compar
 | `blood-solana build [PROGRAM]...` | Compiles to `build/PROGRAM.so` and checks it with the Solana loader |
 | `blood-solana test [PROGRAM]...` | Runs Blood's tests, then every case in `cases.toml` in LiteSVM |
 | `blood-solana benchmark [GROUP]...` | Measures every implementation in `bench/suite.toml` |
+| `blood-solana benchmark --check` | Fails if a Blood program's compute units or size differ from the published results |
 | `blood-solana verify PROGRAM` | Builds twice and compares bytes, or compares with a file you give |
 | `blood-solana deploy PROGRAM --url URL` | Deploys with the Solana CLI, reads the program back and compares it. Refuses anything but a test network |
 

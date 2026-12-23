@@ -92,6 +92,9 @@ pub fn benchmark(args: &[String]) -> Result<(), String> {
     let file = root.join("bench/suite.toml");
     let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
     let suite: Suite = toml::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+    if args == ["--check"] {
+        return check(&tools, &root, &suite);
+    }
     if let Some(unknown) = args.iter().find(|a| !suite.group.iter().any(|g| g.name == **a)) {
         return Err(format!("no group named `{unknown}` in bench/suite.toml"));
     }
@@ -116,6 +119,40 @@ pub fn benchmark(args: &[String]) -> Result<(), String> {
         println!("wrote bench/results/results.json and RESULTS.md");
     }
     Ok(())
+}
+
+/// Fails unless the published results still hold for every Blood program: the same units for every
+/// case and the same size. Building the other implementations takes long and they do not change.
+fn check(tools: &Toolchain, root: &Path, suite: &Suite) -> Result<(), String> {
+    let file = root.join("bench/results/results.json");
+    let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let published: Vec<serde_json::Value> = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+    let mut stale = Vec::new();
+    for group in &suite.group {
+        let cases = scenario::load(&root.join(&group.cases))?;
+        for i in &group.implementation {
+            let Some(name) = &i.blood else { continue };
+            let bytes = commands::build_one(tools, root, name, &root.join("build"), Options::default())?.bytes;
+            let row = published.iter().find(|r| r["group"] == *group.name && r["label"] == *i.label);
+            let mut compare = |what: &str, now: u64, then: Option<u64>| {
+                let same = then == Some(now);
+                println!("{} {:<12} {what}: {now}{}", if same { "ok  " } else { "FAIL" }, group.name, if same { String::new() } else { format!(", published {then:?}") });
+                if !same {
+                    stale.push(format!("{} {what}", group.name));
+                }
+            };
+            compare("bytes", bytes.len() as u64, row.and_then(|r| r["file_bytes"].as_u64()));
+            for case in cases.cases.iter().filter(|c| c.bench) {
+                let units = case.run(&bytes).map_err(|e| format!("{}, case `{}`: {e}", group.name, case.name))?.units;
+                let then = row.and_then(|r| r["measured"].as_array()?.iter().find(|m| m["case"] == *case.name)?["units"].as_u64());
+                compare(&case.name, units, then);
+            }
+        }
+    }
+    if stale.is_empty() {
+        return Ok(());
+    }
+    Err(format!("bench/results no longer describes this source ({}). If the change is meant, run `blood-solana benchmark` and commit the results", stale.join(", ")))
 }
 
 fn measure(tools: &Toolchain, root: &Path, group: &Group, i: &Implementation, cases: &scenario::Suite) -> Result<Row, String> {

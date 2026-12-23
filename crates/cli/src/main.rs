@@ -12,6 +12,7 @@ blood-solana: Solana programs written in Blood
   blood-solana build [PROGRAM]...        compile programs to build/PROGRAM.so
   blood-solana test [PROGRAM]...         run Blood tests, then the cases in PROGRAM/cases.toml
   blood-solana benchmark [GROUP]...      measure every implementation in bench/suite.toml
+  blood-solana benchmark --check         fail if a Blood program's cost or size is not the published one
   blood-solana verify PROGRAM [--against FILE]
                                          rebuild twice, compare bytes and check the image
   blood-solana deploy PROGRAM --url URL [--program-id KEYPAIR]
