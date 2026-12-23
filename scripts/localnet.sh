@@ -1,7 +1,7 @@
 #!/bin/sh
 # usage: scripts/localnet.sh [--all-features]
 #
-# Deploys the benchmark programs to a fresh validator on this machine, calls them, upgrades one, and
+# Deploys the example programs to a fresh validator on this machine, calls them, upgrades one, and
 # compares results and compute units with bench/results/results.json. The validator has the features
 # that are active on mainnet, by the list LiteSVM carries, or every feature with --all-features. It
 # listens on 127.0.0.1 only, uses keys made for this run, and is stopped and deleted at the end.
@@ -46,7 +46,7 @@ until run "$bin/solana" --url $url block-height 2>/dev/null | grep -q '[1-9]'; d
 done
 
 addresses=
-for name in noop counter arithmetic accounts pda cpi token vault escrow amm lending; do
+for name in noop counter arithmetic accounts pda cpi token vault escrow amm lending escrow_app amm_app lending_app; do
   "$bin/solana-keygen" new --no-bip39-passphrase --silent --outfile "$work/$name.json" >/dev/null
   run target/debug/blood-solana deploy $name --url $url --program-id "$work/$name.json" | grep deployed
   addresses="$addresses $name=$("$bin/solana-keygen" pubkey "$work/$name.json")"

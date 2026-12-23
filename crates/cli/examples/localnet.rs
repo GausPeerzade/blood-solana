@@ -1,8 +1,9 @@
 //! Calls programs that were deployed to a local validator, through its RPC interface, and compares
 //! what they did and cost with what LiteSVM measured. `scripts/localnet.sh` runs it.
 //!
-//! It covers the programs whose accounts a client can create. `escrow`, `amm` and `lending` have no
-//! instruction that sets up their state, so there only the deployment is tested.
+//! It covers the programs whose accounts a client can create. `accounts`, `escrow`, `amm` and `lending`
+//! are only deployed: the last three have no instruction that sets up their state. `escrow_app`, `amm_app`
+//! and `lending_app` have, and are used here from start to finish.
 
 use serde_json::{json, Value};
 use solana_address::Address;
@@ -213,7 +214,167 @@ fn run(host: &str, results: &str, payer: &str, programs: &BTreeMap<String, Addre
     let balance = |a: &Keypair| rpc.account(&a.pubkey()).map(|(_, d)| d[64..72].to_vec());
     let moved = balance(&from)? == 600u64.to_le_bytes() && balance(&into)? == 400u64.to_le_bytes();
     report.check("token", "transfers", &done, ok, moved);
+    apps(&rpc, &payer, &program, &mut report)?;
     Ok(report.failed)
+}
+
+/// Mints and token accounts for the programs that trade.
+struct Tokens<'a> {
+    rpc: &'a Rpc,
+    payer: &'a Keypair,
+    program: Address,
+}
+
+impl Tokens<'_> {
+    fn done(&self, instructions: &[Instruction], new: &Keypair) -> Result<Address> {
+        let done = self.rpc.send(instructions, &[self.payer, new])?;
+        if done.error.is_null() { Ok(new.pubkey()) } else { Err(format!("cannot set up tokens: {}", done.error)) }
+    }
+
+    fn call(&self, accounts: Vec<AccountMeta>, data: Vec<u8>) -> Instruction {
+        Instruction { program_id: self.program, accounts, data }
+    }
+
+    fn mint(&self) -> Result<Address> {
+        let new = Keypair::new();
+        let init = self.call(vec![AccountMeta::new(new.pubkey(), false)], [&[20, 6][..], self.payer.pubkey().as_ref(), &[0]].concat());
+        self.done(&[create(self.payer, &new, self.rpc.rent(82)?, 82, &self.program), init], &new)
+    }
+
+    /// An account of `owner` that holds `amount`. `amount` is 0 for a mint that a program controls.
+    fn account(&self, mint: Address, owner: Address, amount: u64) -> Result<Address> {
+        let new = Keypair::new();
+        let mut steps = vec![
+            create(self.payer, &new, self.rpc.rent(165)?, 165, &self.program),
+            self.call(vec![AccountMeta::new(new.pubkey(), false), AccountMeta::new_readonly(mint, false)], [&[18][..], owner.as_ref()].concat()),
+        ];
+        if amount != 0 {
+            let accounts = vec![AccountMeta::new(mint, false), AccountMeta::new(new.pubkey(), false), AccountMeta::new_readonly(self.payer.pubkey(), true)];
+            steps.push(self.call(accounts, [&[7][..], &amount.to_le_bytes()].concat()));
+        }
+        self.done(&steps, &new)
+    }
+
+    fn balance(&self, account: Address) -> Result<u64> {
+        let data = self.rpc.account(&account)?.1;
+        data.get(64..72).map(|b| u64::from_le_bytes(b.try_into().unwrap())).ok_or_else(|| format!("{account} is no token account"))
+    }
+}
+
+/// `tag`, then the numbers as `u64`.
+fn data(tag: u8, numbers: &[u64]) -> Vec<u8> {
+    std::iter::once(tag).chain(numbers.iter().flat_map(|n| n.to_le_bytes())).collect()
+}
+
+fn apps(rpc: &Rpc, payer: &Keypair, program: &dyn Fn(&str) -> Result<Address>, report: &mut Report) -> Result<()> {
+    let ok = Value::Null;
+    let error = |e: Value| json!({ "InstructionError": [0, e] });
+    let me = payer.pubkey();
+    let token: Address = TOKEN.parse().unwrap();
+    let tokens = Tokens { rpc, payer, program: token };
+    let writable = |a: Address| AccountMeta::new(a, false);
+    let readonly = |a: Address| AccountMeta::new_readonly(a, false);
+    let (offered, wanted) = (tokens.mint()?, tokens.mint()?);
+    let (my_offered, my_wanted) = (tokens.account(offered, me, 1_000_000)?, tokens.account(wanted, me, 1_000_000)?);
+
+    // An escrow that a taker pays, and one that its maker cancels.
+    let id = program("escrow_app")?;
+    let taker = Keypair::new();
+    let (taker_offered, taker_wanted) = (tokens.account(offered, taker.pubkey(), 0)?, tokens.account(wanted, taker.pubkey(), 1000)?);
+    let (escrow, _) = Address::find_program_address(&[b"escrow", me.as_ref()], &id);
+    let (vault, _) = Address::find_program_address(&[b"vault", escrow.as_ref()], &id);
+    let make = Instruction {
+        program_id: id,
+        accounts: vec![AccountMeta::new(me, true), writable(escrow), writable(vault), readonly(offered), readonly(wanted), writable(my_offered), readonly(token), readonly(SYSTEM)],
+        data: data(0, &[900, 700]),
+    };
+    let take = |most: u64| Instruction {
+        program_id: id,
+        accounts: vec![
+            AccountMeta::new_readonly(taker.pubkey(), true), writable(me), writable(escrow), writable(vault), writable(taker_offered), writable(taker_wanted),
+            writable(my_wanted), readonly(token),
+        ],
+        data: data(1, &[900, most]),
+    };
+    let cancel = Instruction {
+        program_id: id,
+        accounts: vec![AccountMeta::new(me, true), writable(escrow), writable(vault), writable(my_offered), readonly(token)],
+        data: vec![2],
+    };
+    let gone = || Ok::<bool, String>(rpc.account(&escrow)?.0 == 0 && rpc.account(&vault)?.0 == 0);
+    let done = rpc.send(std::slice::from_ref(&make), &[payer])?;
+    report.check("escrow_app", "make", &done, ok.clone(), tokens.balance(vault)? == 900 && tokens.balance(my_offered)? == 999_100);
+    let done = rpc.send(std::slice::from_ref(&make), &[payer])?;
+    report.check("escrow_app", "refuses a second escrow", &done, error(json!("AccountAlreadyInitialized")), tokens.balance(vault)? == 900);
+    let done = rpc.send(&[take(699)], &[payer, &taker])?;
+    report.check("escrow_app", "refuses a price above the most to pay", &done, error(json!({ "Custom": 1 })), tokens.balance(taker_wanted)? == 1000);
+    let done = rpc.send(&[take(700)], &[payer, &taker])?;
+    let paid = tokens.balance(taker_offered)? == 900 && tokens.balance(taker_wanted)? == 300 && tokens.balance(my_wanted)? == 1_000_700;
+    report.check("escrow_app", "take", &done, ok.clone(), paid && gone()?);
+    let done = rpc.send(&[make], &[payer])?;
+    report.check("escrow_app", "make again", &done, ok.clone(), tokens.balance(vault)? == 900);
+    let done = rpc.send(&[cancel], &[payer])?;
+    report.check("escrow_app", "cancel", &done, ok.clone(), tokens.balance(my_offered)? == 999_100 && gone()?);
+
+    // A pool from its creation to the last share.
+    let id = program("amm_app")?;
+    let fee = 30u16;
+    let (pool, _) = Address::find_program_address(&[b"pool", offered.as_ref(), wanted.as_ref(), &fee.to_le_bytes()], &id);
+    let part = |name: &[u8]| Address::find_program_address(&[name, pool.as_ref()], &id).0;
+    let (vault_a, vault_b, shares) = (part(b"vault_a"), part(b"vault_b"), part(b"shares"));
+    let accounts = vec![
+        AccountMeta::new(me, true), writable(pool), readonly(offered), readonly(wanted), writable(vault_a), writable(vault_b), writable(shares), readonly(token),
+        readonly(SYSTEM),
+    ];
+    let done = rpc.send(&[Instruction { program_id: id, accounts, data: [&[0][..], &fee.to_le_bytes()].concat() }], &[payer])?;
+    report.check("amm_app", "create", &done, ok.clone(), tokens.balance(vault_a)? == 0 && tokens.balance(vault_b)? == 0);
+    let my_shares = tokens.account(shares, me, 0)?;
+    let user = AccountMeta::new_readonly(me, true);
+    let with_shares = vec![
+        user.clone(), readonly(pool), writable(vault_a), writable(vault_b), writable(shares), writable(my_offered), writable(my_wanted), writable(my_shares), readonly(token),
+    ];
+    let act = |tag: u8, numbers: &[u64]| Instruction { program_id: id, accounts: with_shares.clone(), data: data(tag, numbers) };
+    let done = rpc.send(&[act(1, &[100_000, 400_000, 399_000])], &[payer])?;
+    let reserves = || Ok::<(u64, u64), String>((tokens.balance(vault_a)?, tokens.balance(vault_b)?));
+    report.check("amm_app", "add the first liquidity", &done, ok.clone(), reserves()? == (100_000, 400_000) && tokens.balance(my_shares)? == 399_000);
+    // 10,000 less 0.3% is 9,970, and floor(400,000 * 9,970 / 109,970) = 36,264.
+    let accounts = vec![user, readonly(pool), writable(vault_a), writable(vault_b), writable(my_offered), writable(my_wanted), readonly(token)];
+    let swap = |least: u64| Instruction { program_id: id, accounts: accounts.clone(), data: [data(2, &[10_000, least]), vec![0]].concat() };
+    let done = rpc.send(&[swap(36_265)], &[payer])?;
+    report.check("amm_app", "refuses a worse price than asked", &done, error(json!({ "Custom": 1 })), reserves()? == (100_000, 400_000));
+    let done = rpc.send(&[swap(36_264)], &[payer])?;
+    report.check("amm_app", "swap", &done, ok.clone(), reserves()? == (110_000, 363_736));
+    // 399,000 of 400,000 shares: 109,725 and floor(362,826.66).
+    let done = rpc.send(&[act(3, &[399_000, 109_725, 362_826])], &[payer])?;
+    report.check("amm_app", "remove every share there is", &done, ok.clone(), reserves()? == (275, 910) && tokens.balance(my_shares)? == 0);
+
+    // A reserve, its interest and a loan.
+    let id = program("lending_app")?;
+    let (reserve, _) = Address::find_program_address(&[b"reserve", me.as_ref(), &7u64.to_le_bytes()], &id);
+    let one = 1_000_000_000u64;
+    let accounts = vec![AccountMeta::new(me, true), writable(reserve), readonly(SYSTEM)];
+    let terms = [7, 600 * one, 400 * one, one / 50, one / 100 * 8, one, one / 10 * 8, one / 4 * 3, 25 * one];
+    let done = rpc.send(&[Instruction { program_id: id, accounts, data: data(0, &terms) }], &[payer])?;
+    let book = || Ok::<Vec<u64>, String>(rpc.account(&reserve)?.1.chunks_exact(8).take(10).map(|b| u64::from_le_bytes(b.try_into().unwrap())).collect());
+    let made = book()?;
+    let start = [&terms[1..3], &[one * 1000, made[3]], &terms[3..]].concat();
+    report.check("lending_app", "init", &done, ok.clone(), made == start && made[3] > 1_700_000_000);
+    let assess = |collateral: u64, debt: u64| Instruction { program_id: id, accounts: vec![writable(reserve)], data: data(1, &[collateral, debt]) };
+    std::thread::sleep(Duration::from_secs(3));
+    let done = rpc.send(&[assess(one, one)], &[payer])?;
+    let later = book()?;
+    let debt = done.return_data.iter().copied().chain(std::iter::repeat(0)).take(8).eq((later[2].div_ceil(1000)).to_le_bytes());
+    report.check("lending_app", "assess", &done, ok.clone(), later[3] > made[3] && later[2] > made[2] && later[1] > made[1] && debt);
+    let done = rpc.send(&[assess(1, one)], &[payer])?;
+    report.check("lending_app", "refuses a loan that is too large", &done, error(json!({ "Custom": 2 })), true);
+    let update = Instruction { program_id: id, accounts: vec![AccountMeta::new_readonly(me, true), writable(reserve)], data: data(2, &[500 * one, 500 * one, 26 * one]) };
+    let done = rpc.send(&[assess(0, 0), update.clone()], &[payer])?;
+    let now = book()?;
+    report.check("lending_app", "update after its interest", &done, ok, now[0] == 500 * one && now[1] == 500 * one && now[9] == 26 * one);
+    let thief = Instruction { accounts: vec![AccountMeta::new_readonly(taker.pubkey(), true), writable(reserve)], ..update };
+    let done = rpc.send(&[thief], &[payer, &taker])?;
+    report.check("lending_app", "refuses another authority", &done, error(json!("InvalidAccountData")), book()? == now);
+    Ok(())
 }
 
 fn main() -> std::process::ExitCode {
