@@ -6,4 +6,5 @@ note and `../architecture.md` differ, `architecture.md` is newer.
 
 - `compiler-internals.md`: Blood 0.0.19 from source to LLVM IR, and what an sBPF target touches.
 - `sbpf-target.md`: sBPF versions, the loader, the VM, syscall costs and LLVM's sBPF backend.
+- `address-lowering.md`: letting the compiler take the address of a record on the stack, and why the SDK does not.
 - `sbpf-target-patch.md`: the compiler patch in `../../patches/`, what it does and how it was tested.

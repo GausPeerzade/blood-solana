@@ -5,7 +5,8 @@ allocations, and compute costs near those of hand-tuned
 [Pinocchio](https://github.com/anza-xyz/pinocchio).
 
 **Status: pre-alpha.** It runs in LiteSVM and on a local Solana 4.3.2 validator. It was never deployed to a
-public network and is not audited: the reviews listed in [PROGRESS.md](PROGRESS.md) are no outside audit. Do not
+public network and is not audited: the reviews listed in [PROGRESS.md](PROGRESS.md) are no outside audit,
+and [docs/verification.md](docs/verification.md) says what each check can and cannot show. Do not
 use it with real funds. PROGRESS.md also says what is finished, and [ROADMAP.md](ROADMAP.md) what is not.
 
 ```blood
@@ -53,31 +54,36 @@ same test cases for every implementation. All rows, sizes, memory and build time
 [bench/results/RESULTS.md](bench/results/RESULTS.md), and the method and its limits in
 [bench/README.md](bench/README.md).
 
-| Program | Case | Blood | Pinocchio | Native Rust | Anchor | Blood vs Pinocchio | Blood bytes | Pinocchio bytes |
-|---|---|--:|--:|--:|--:|--:|--:|--:|
-| noop | does nothing | 2 | 2 | 236 | 364 | +0.0% | 200 | 200 |
-| counter | adds one | 28 | 27 | 283 | 1,039 | +3.7% | 496 | 504 |
-| arithmetic | ten rounds | 202 | 190 | 718 | 860 | +6.3% | 728 | 1,000 |
-| arithmetic | a thousand rounds | 8,122 | 7,120 | 57,148 | 57,290 | +14.1% | 728 | 1,000 |
-| accounts | five accounts | 193 | 181 | 1,234 | 1,370 | +6.6% | 456 | 424 |
-| accounts | eleven accounts | 292 | 259 | 2,527 | 2,652 | +12.7% | 456 | 424 |
-| pda | finds the bump | 1,557 | 1,545 | 1,993 | 2,151 | +0.8% | 840 | 912 |
-| pda | checks a known bump | 1,562 | 1,547 | 1,992 | 2,170 | +1.0% | 840 | 912 |
-| cpi | transfers | 1,171 | 1,171 | 2,178 | 2,203 | +0.0% | 992 | 864 |
-| token | transfers | 1,115 | 1,119 | 2,454 | 3,904 | -0.4% | 1,168 | 1,072 |
-| vault | deposits | 2,731 | 2,711 | 3,740 | 3,852 | +0.7% | 2,224 | 1,912 |
-| vault | withdraws | 1,384 | 1,360 | 3,749 | 3,884 | +1.8% | 2,224 | 1,912 |
-| escrow | settles | 3,725 | 3,688 | 8,922 | 13,177 | +1.0% | 4,768 | 4,112 |
-| amm | small swap | 2,582 | 2,530 | 7,003 | 10,836 | +2.1% | 5,544 | 6,120 |
-| amm | large reserves | 2,757 | 2,694 | 7,381 | 11,214 | +2.3% | 5,544 | 6,120 |
-| lending | a day below the kink | 789 | 748 | 3,051 | 3,288 | +5.5% | 6,376 | 6,600 |
-| lending | a week above the kink | 801 | 752 | 3,216 | 3,454 | +6.5% | 6,376 | 6,600 |
+| Program | Case | Blood | Bare Rust | Pinocchio | Native Rust | Anchor | Blood vs Pinocchio | Blood bytes | Bare Rust bytes | Pinocchio bytes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| noop | does nothing | 2 | 2 | 2 | 236 | 364 | +0.0% | 200 | 200 | 200 |
+| counter | adds one | 28 | 27 | 27 | 283 | 1,039 | +3.7% | 496 | 504 | 504 |
+| arithmetic | ten rounds | 202 | 190 | 190 | 718 | 860 | +6.3% | 728 | 1,000 | 1,000 |
+| arithmetic | a thousand rounds | 8,122 | 7,120 | 7,120 | 57,148 | 57,290 | +14.1% | 728 | 1,000 | 1,000 |
+| accounts | five accounts | 193 | 181 | 181 | 1,234 | 1,370 | +6.6% | 456 | 424 | 424 |
+| accounts | eleven accounts | 292 | 259 | 259 | 2,527 | 2,652 | +12.7% | 456 | 424 | 424 |
+| pda | finds the bump | 1,557 | 1,544 | 1,545 | 1,993 | 2,151 | +0.8% | 840 | 896 | 912 |
+| pda | checks a known bump | 1,562 | 1,554 | 1,547 | 1,992 | 2,170 | +1.0% | 840 | 896 | 912 |
+| cpi | transfers | 1,171 | 1,174 | 1,171 | 2,178 | 2,203 | +0.0% | 992 | 888 | 864 |
+| token | transfers | 1,115 | 1,122 | 1,119 | 2,454 | 3,904 | -0.4% | 1,168 | 1,096 | 1,072 |
+| token_checked | transfers | 1,161 | 1,198 | 1,177 | 2,814 | 4,433 | -1.4% | 1,296 | 1,464 | 1,296 |
+| vault | deposits | 2,731 | 2,711 | 2,711 | 3,740 | 3,852 | +0.7% | 2,224 | 2,024 | 1,912 |
+| vault | withdraws | 1,384 | 1,362 | 1,360 | 3,749 | 3,884 | +1.8% | 2,224 | 2,024 | 1,912 |
+| escrow | settles | 3,725 | 3,692 | 3,688 | 8,922 | 13,177 | +1.0% | 4,768 | 4,088 | 4,112 |
+| amm | small swap | 2,582 | 2,535 | 2,530 | 7,003 | 10,836 | +2.1% | 5,544 | 5,392 | 6,096 |
+| amm | large reserves | 2,757 | 2,699 | 2,694 | 7,381 | 11,214 | +2.3% | 5,544 | 5,392 | 6,096 |
+| lending | a day below the kink | 789 | 745 | 748 | 3,051 | 3,288 | +5.5% | 6,376 | 6,488 | 6,576 |
+| lending | a week above the kink | 801 | 751 | 752 | 3,216 | 3,454 | +6.5% | 6,376 | 6,488 | 6,576 |
 
 Against hand-tuned Pinocchio, Blood is within 2.5% wherever a program calls another or derives an address,
 level on the plain transfer and slightly ahead on the token transfer. It costs 4 to 14% more where the
-program's own instructions dominate. Five of the eleven programs are larger than Pinocchio's, by up to 16%,
-and six are the same size or smaller. They take longer to rebuild. Against ordinary native Rust and Anchor
+program's own instructions dominate. Five of the twelve programs are larger than Pinocchio's, by up to 16%,
+and seven are the same size or smaller. They take longer to rebuild. Against ordinary native Rust and Anchor
 it costs less in every row.
+
+"Bare Rust" is a control: the same programs with no framework, only the syscalls, by the author of the other
+versions. It costs about what Pinocchio does, so Pinocchio is a fair measure of what Rust can reach here. Where Blood is
+ahead of both, in the token transfers, the reason is how the SDK writes a call's records, which Rust could copy.
 
 Read two things with the table. Most of what a program that makes calls costs is the runtime's fixed
 price: a vault deposit runs 135 instructions of its own out of 2,731 units. And `escrow`, `amm` and vault
@@ -107,6 +113,7 @@ To deploy to a validator on your own machine, call the programs there and compar
 | `blood-solana test [PROGRAM]...` | Runs Blood's tests, then every case in `cases.toml` in LiteSVM |
 | `blood-solana benchmark [GROUP]...` | Measures every implementation in `bench/suite.toml` |
 | `blood-solana benchmark --check` | Fails if a Blood program's compute units or size differ from the published results |
+| `blood-solana compare [GROUP]...` | Runs random instructions on every implementation of a program, and fails if two differ |
 | `blood-solana verify PROGRAM` | Builds twice and compares bytes, or compares with a file you give |
 | `blood-solana idl PROGRAM` | Writes the interface of a program with declared accounts, for clients |
 | `blood-solana deploy PROGRAM --url URL` | Deploys with the Solana CLI, reads the program back and compares it. Refuses anything but a test network |
@@ -158,10 +165,10 @@ is lost.
   `declared_counter` and `declared_escrow` to compare declared accounts with hand-written checks
 - `programs/blood/{escrow_app,amm_app,lending_app}/`: an escrow, a pool and a lending market that can be set up and used
   from start to finish, built on the programs above
-- `programs/{pinocchio,native,anchor}/`: the same programs for comparison
+- `programs/{bare,pinocchio,native,anchor}/`: the same programs for comparison
 - `baseline/`: one scalar Blood function inside a Pinocchio program, kept as a regression test
 - `patches/`: a native sBPF target for the Blood compiler
-- `docs/`: [architecture](docs/architecture.md), [proposals](docs/proposals.md) and [research notes](docs/research/)
+- `docs/`: [architecture](docs/architecture.md), [what is checked and what that shows](docs/verification.md), [proposals](docs/proposals.md) and [research notes](docs/research/)
 
 ## License
 
