@@ -1,0 +1,98 @@
+/// Fixed-size records in account data: fields in declaration order, little-endian, without padding.
+/// This is also how Borsh writes fields of these types.
+namespace solana
+
+/// What `@solana.Layout(...)` on a field can say.
+@derive(Copy)
+pub struct LayoutAttrs {
+    /// The number in this field that says which kind of account this is. A `State` refuses data that
+    /// holds another one, and `write` always writes it. Give each kind of account of a program its own.
+    kind: u64 = 0
+}
+
+/// Where a layout keeps the number that says its kind. `size` is 0 when it has none.
+@derive(Copy, Eq)
+pub struct Marker { at: u64, size: u64, value: u64 }
+
+/// The layout of an account's data, from a struct of `u8`, `u16`, `u32`, `u64`, `i64`, `AddressRef`
+/// and `Address` fields:
+///
+/// ```blood
+/// @derive(solana.Layout)
+/// pub struct Pool { @solana.Layout(kind: 1) kind: u8, mint: solana.AddressRef, shares: u64, bump: u8 }
+/// ```
+///
+/// It also writes two functions. `Pool.read(data)` reads every field, and those that are not used cost
+/// nothing; an `AddressRef` is not copied, so it changes when the account's data does.
+/// `Pool.write(data, pool)` writes every field.
+@deriver(
+    solana.derive_layout,
+    attrs: solana.LayoutAttrs,
+    outputs: ["default", "fn {T}.read", "fn {T}.write"],
+    uses: [
+        solana.Data, solana.Vm, solana.Marker, solana.AddressRef.get,
+        solana.Data.u8, solana.Data.u16, solana.Data.u32, solana.Data.u64, solana.Data.i64, solana.Data.address,
+        solana.Data.set_u8, solana.Data.set_u16, solana.Data.set_u32, solana.Data.set_u64, solana.Data.set_i64, solana.Data.set_address,
+    ],
+)
+pub trait Layout {
+    /// The bytes the whole record takes.
+    fn size() -> u64
+    fn marker() -> Marker
+    /// The record as JSON, for tools. No program calls it, so it is not in any image.
+    fn describe() -> str
+}
+
+/// An account of this program that holds exactly one `T`, checked.
+@derive(Copy)
+pub struct State<T> { priv account: Account }
+
+/// Checks that `program` owns `a` and that it holds a `T`: its length, then its kind.
+@inline
+pub fn State.load<T: Layout>(a: Account, program: AddressRef) -> State<T> needs { Vm } fails { ProgramError } {
+    a.require_owner(program)?
+    let data = a.data_exact(T.size())?
+    let m = T.marker()
+    let same = if m.size == 1 { data.u8(m.at).to_u64() == m.value }
+        else if m.size == 2 { data.u16(m.at).to_u64() == m.value }
+        else if m.size == 4 { data.u32(m.at).to_u64() == m.value }
+        else if m.size == 8 { data.u64(m.at) == m.value }
+        else { true }
+    if !same { fail .InvalidAccountData }
+    State<T> { account: a }
+}
+
+@inline
+pub fn State.account<T>(s: State<T>) -> Account { s.account }
+@inline
+pub fn State.address<T>(s: State<T>) -> AddressRef { s.account.address() }
+
+/// The account's bytes. Their length is a constant, so checks at constant offsets disappear.
+@inline
+@overflow(wrap)
+pub fn State.data<T: Layout>(s: State<T>) -> Data { Data { at: s.account.at + 88, len: T.size() } }
+
+/// An account that nothing was created at yet, and that will hold a `T`.
+@derive(Copy)
+pub struct New<T> { priv account: Account }
+
+/// Checks that nothing was created at `a`. Lamports that someone sent there before do not count.
+@inline
+pub fn New.load<T: Layout>(a: Account) -> New<T> needs { Vm } fails { ProgramError } {
+    a.require_vacant()?
+    New<T> { account: a }
+}
+
+@inline
+pub fn New.account<T>(n: New<T>) -> Account { n.account }
+@inline
+pub fn New.address<T>(n: New<T>) -> AddressRef { n.account.address() }
+
+/// Creates the account for `program`, which must be the one that runs, at the address `seeds` give,
+/// rent-exempt and paid by `payer`. It holds zeroes: call `T.write` next, or its kind stays unset.
+@inline
+pub fn New.create<T: Layout>(n: New<T>, system: SystemProgram, payer: Account, program: AddressRef, seeds: Seeds) -> State<T> needs { Vm, Cpi, Sysvar } fails { ProgramError } {
+    system.create_signed(payer, n.account, rent_exempt(T.size())?, T.size(), program.get(), seeds)?
+    let _ = n.account.data_exact(T.size())?
+    State<T> { account: n.account }
+}

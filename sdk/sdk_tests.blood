@@ -100,3 +100,42 @@ test "checked_mul gives the product, or fails when it does not fit" (seed: u64, 
         }
     }
 }
+
+/// Where a pool keeps things.
+@derive(Copy, Layout)
+struct TestPool { @solana.Layout(kind: 7) kind: u8, vault: AddressRef, fee: u16, shares: u64, since: i64, bump: u8 }
+
+test "a layout knows its size and kind, and describes itself" {
+    assert TestPool.size() == 52
+    assert TestPool.marker() == Marker { at: 0, size: 1, value: 7 }
+    assert TestPool.describe() == """
+        {"name":"TestPool","docs":["Where a pool keeps things."],"fields":[{"name":"kind","type":"u8"},{"name":"vault","type":"pubkey"},{"name":"fee","type":"u16"},{"name":"shares","type":"u64"},{"name":"since","type":"i64"},{"name":"bump","type":"u8"}]}
+        """.trim_end()
+    // How `i64` fields are stored.
+    assert std.u64.MAX.to_i64() == -1 && (-1i64).to_u64() == std.u64.MAX
+}
+
+/// Takes what is "left", é included.
+@derive(Check)
+struct TestTake {
+    /// Who takes.
+    @solana.Check(signer) taker: Account
+    @solana.Check(writable, address: "pool.vault") vault: Account
+    @solana.Check(writable, seeds: "'po', taker, pool.shares, least", bump: "pool.bump") pool: State<TestPool>
+    system: SystemProgram
+    @solana.Check(of: "pool") seeds: Seeds
+    least: u64
+}
+
+@derive(Check)
+enum TestCall { @solana.Check(tag: 9) TakeAll(TestTake), Ping }
+
+/// What tools read. A change here is a change of the format in docs/architecture.md.
+const TAKE: str = r#""accounts":[{"name":"taker","docs":["Who takes."],"writable":false,"signer":true,"checks":{"kind":"account"}},{"name":"vault","writable":true,"signer":false,"relations":["pool"],"checks":{"kind":"account","address":"pool.vault"}},{"name":"pool","writable":true,"signer":false,"pda":{"seeds":[{"kind":"const","value":[112,111]},{"kind":"account","path":"taker"},{"kind":"account","path":"pool.shares","account":"TestPool"},{"kind":"arg","path":"least"}]},"checks":{"kind":"state","type":"TestPool","bump":"pool.bump"}},{"name":"system","writable":false,"signer":false,"address":"11111111111111111111111111111111","checks":{"kind":"program"}}],"args":[{"name":"least","type":"u64"}],"types":["#
+
+test "declared accounts describe themselves" {
+    let types = "${TestPool.describe()}]}]}"
+    assert TestTake.describe() == r#"{"instructions":[{"name":"test_take","discriminator":[],"docs":["Takes what is \"left\", é included."],"#.concat(TAKE).concat(types)
+    let first = r#"{"instructions":[{"name":"take_all","discriminator":[9],"docs":["Takes what is \"left\", é included."],"#.concat(TAKE).concat(TestPool.describe())
+    assert TestCall.describe() == first.concat(r#"]},{"name":"ping","discriminator":[1],"accounts":[],"args":[],"types":[]}]}"#)
+}

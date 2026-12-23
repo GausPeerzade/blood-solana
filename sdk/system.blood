@@ -3,6 +3,29 @@ namespace solana
 
 pub const SYSTEM_PROGRAM: Address = Address { a: 0, b: 0, c: 0, d: 0 }
 
+/// The system program, once its address was checked. Its calls do not check it again.
+@derive(Copy)
+pub struct SystemProgram { priv account: Account }
+
+@inline
+pub fn SystemProgram.load(a: Account) -> SystemProgram needs { Vm } fails { ProgramError } {
+    a.require_program(SYSTEM_PROGRAM)?
+    SystemProgram { account: a }
+}
+
+@inline
+pub fn SystemProgram.account(p: SystemProgram) -> Account { p.account }
+
+@inline
+priv fn system_transfer_call(program: Account, from: Account, to: Account, lamports: u64) -> Invoke needs { Vm } {
+    let c = Invoke.new(program)
+    invoke_account(mut c, from, .WriteSign)
+    invoke_account(mut c, to, .Write)
+    invoke_u32(mut c, 2)
+    invoke_u64(mut c, lamports)
+    c
+}
+
 @inline
 priv fn system_transfer(program: Account, from: Account, to: Account, lamports: u64) -> Invoke needs { Vm } fails { ProgramError } {
     if !program.address().is(SYSTEM_PROGRAM) { fail .IncorrectProgramId }
@@ -16,41 +39,58 @@ priv fn system_transfer(program: Account, from: Account, to: Account, lamports: 
 
 /// Moves lamports from a system account that signed the transaction.
 @inline
+pub fn SystemProgram.transfer(p: SystemProgram, from: Account, to: Account, lamports: u64) needs { Vm, Cpi } {
+    system_transfer_call(p.account, from, to, lamports).call()
+}
+
+/// Moves lamports from a system-owned address that `seeds` give under this program.
+@inline
+pub fn SystemProgram.transfer_signed(p: SystemProgram, from: Account, to: Account, lamports: u64, seeds: Seeds) needs { Vm, Cpi } {
+    system_transfer_call(p.account, from, to, lamports).call_signed(seeds)
+}
+
+/// `SystemProgram.transfer`, for a program that was not checked yet.
+@inline
 pub fn transfer(program: Account, from: Account, to: Account, lamports: u64) needs { Vm, Cpi } fails { ProgramError } {
     system_transfer(program, from, to, lamports)?.call()
 }
 
-/// Moves lamports from a system-owned address that `seeds` give under this program.
+/// `SystemProgram.transfer_signed`, for a program that was not checked yet.
 @inline
 pub fn transfer_signed(program: Account, from: Account, to: Account, lamports: u64, seeds: Seeds) needs { Vm, Cpi } fails { ProgramError } {
     system_transfer(program, from, to, lamports)?.call_signed(seeds)
 }
 
+/// `SystemProgram.create_signed`, for a program that was not checked yet.
+@inline
+pub fn create_account_signed(program: Account, payer: Account, account: Account, lamports: u64, space: u64, owner: Address, seeds: Seeds) needs { Vm, Cpi } fails { ProgramError } {
+    SystemProgram.load(program)?.create_signed(payer, account, lamports, space, owner, seeds)?
+}
+
 /// Creates the account at the address `seeds` give, owned by `owner`, and brings it to at least
 /// `lamports` from `payer`.
 @inline
-pub fn create_account_signed(program: Account, payer: Account, account: Account, lamports: u64, space: u64, owner: Address, seeds: Seeds) needs { Vm, Cpi } fails { ProgramError } {
-    if !program.address().is(SYSTEM_PROGRAM) { fail .IncorrectProgramId }
+pub fn SystemProgram.create_signed(p: SystemProgram, payer: Account, account: Account, lamports: u64, space: u64, owner: Address, seeds: Seeds) needs { Vm, Cpi } fails { ProgramError } {
     // Anyone can send lamports to an address before it exists. `CreateAccount` then refuses it, which
     // would let a stranger block a program for good, so take the same steps one at a time.
     let held = account.lamports()
     if held != 0 {
         // `CreateAccount` insists on this. Here nothing would, when there is nothing left to pay.
         payer.require_signer()?
-        if held < lamports { transfer(program, payer, account, lamports - held)? }
-        let allocate = Invoke.new(program)
+        if held < lamports { p.transfer(payer, account, lamports - held) }
+        let allocate = Invoke.new(p.account)
         invoke_account(mut allocate, account, .WriteSign)
         invoke_u32(mut allocate, 8)
         invoke_u64(mut allocate, space)
         allocate.call_signed(seeds)
-        let assign = Invoke.new(program)
+        let assign = Invoke.new(p.account)
         invoke_account(mut assign, account, .WriteSign)
         invoke_u32(mut assign, 1)
         invoke_address(mut assign, owner)
         assign.call_signed(seeds)
         return ()
     }
-    let c = Invoke.new(program)
+    let c = Invoke.new(p.account)
     invoke_account(mut c, payer, .WriteSign)
     invoke_account(mut c, account, .WriteSign)
     invoke_u32(mut c, 0)

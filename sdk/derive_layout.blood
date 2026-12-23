@@ -1,0 +1,170 @@
+/// The deriver of `Layout`, and what it shares with the deriver of `Check`. This runs while a program
+/// compiles and is never part of one.
+namespace solana
+
+/// One field with a fixed place. `how` names the `Data` method that reads it. An address by value is
+/// `copied` out of the data.
+priv struct WireField { priv name: str, priv at: u64, priv size: u64, priv how: str, priv copied: bool }
+
+/// The type's name in an interface description.
+priv fn wire_spell(w: WireField) -> str { if w.how == "address" { "pubkey" } else { w.how.clone() } }
+
+/// The size and `how` of a field's type, and whether it is copied; `None` when it has no fixed layout.
+priv fn wire_type(s: std.meta.Schema, ty: std.meta.Ty) -> Option<(u64, str, bool)> {
+    match std.meta.ty_node(s, ty) {
+        std.meta.TyNode.Scalar { kind } => match kind {
+            .U8 => .Some((1, "u8", false))
+            .U16 => .Some((2, "u16", false))
+            .U32 => .Some((4, "u32", false))
+            .U64 => .Some((8, "u64", false))
+            .I64 => .Some((8, "i64", false))
+            _ => .None
+        }
+        std.meta.TyNode.Named { def, .. } => {
+            let path = std.meta.def_info(s, def).path
+            if path == "solana.AddressRef" { .Some((32, "address", false)) }
+            else if path == "solana.Address" { .Some((32, "address", true)) }
+            else { .None }
+        }
+        _ => .None
+    }
+}
+
+priv fn refused(field: str, reason: str) -> std.meta.Refused { std.meta.Refused { field: field.clone(), reason: reason.clone() } }
+
+/// The fields of a layout with their places.
+priv fn wire_fields(s: std.meta.Schema, fields: Vec<std.meta.Field>) -> Vec<WireField> fails { std.meta.Refused } {
+    let out: Vec<WireField> = []
+    let at: u64 = 0
+    for f in fields {
+        let .Some((size, how, copied)) = wire_type(s, f.ty) else {
+            fail refused(f.name, "a layout's field must be u8, u16, u32, u64, i64, solana.AddressRef or solana.Address")
+        }
+        if f.refined is .Some(_) { fail refused(f.name, "a layout's field cannot have a refined type: stored bytes could break its rule") }
+        out.push(WireField { name: f.name.clone(), at, size, how, copied })
+        at += size
+    }
+    out
+}
+
+/// `text` as a JSON string.
+priv fn json_text(text: str) -> str {
+    let out: str = "\""
+    let from: u64 = 0
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if c >= 32 && c != '"' && c != '\\' { continue }
+        out.push(text[from..i])
+        out.push(if c == '"' { "\\\"" } else if c == '\\' { "\\\\" } else { " " })
+        from = i + 1
+    }
+    out.push(text[from..text.len()])
+    out.push("\"")
+    out
+}
+
+/// `"docs":[..],`, or nothing when there are none.
+priv fn json_docs(doc: str) -> str {
+    if doc.len() == 0 { return "" }
+    let lines: Vec<str> = []
+    for line in std.text.split(doc, "\n") { lines.push(json_text(std.text.trim(line))) }
+    "\"docs\":[${std.text.join(lines, ",")}],"
+}
+
+priv fn json_wire(w: WireField) -> str { "{\"name\":${json_text(w.name)},\"type\":\"${wire_spell(w)}\"}" }
+
+priv fn json_layout(name: str, doc: str, fields: Vec<WireField>) -> str {
+    let rows: Vec<str> = [json_wire(f) for f in fields]
+    "{\"name\":${json_text(name)},${json_docs(doc)}\"fields\":[${std.text.join(rows, ",")}]}"
+}
+
+priv fn pure_fn(name: str, body: std.meta.Expr) -> std.meta.ImplFn {
+    std.meta.ImplFn { name: name.clone(), overflow: std.meta.OverflowMode.Default, body, always_inline: true }
+}
+
+priv fn named_ty(mut b: std.meta.Builder, def: std.meta.Def) -> std.meta.Ty { std.meta.push_ty(mut b, std.meta.TyNode.Named { def, args: [] }) }
+
+priv fn read_param(name: str, ty: std.meta.Ty) -> std.meta.ParamSig {
+    std.meta.ParamSig { name: name.clone(), ty, convention: .Read, attrs: [], refined: .None }
+}
+
+/// A call of the function at `path`, which the trait's `uses` must list.
+priv fn call(mut b: std.meta.Builder, s: std.meta.Schema, path: str, args: Vec<std.meta.Expr>) -> std.meta.Expr fails { std.meta.Refused } {
+    let f = std.meta.declared_use(s, path)?
+    std.meta.fn_call(mut b, f, [std.meta.read_arg(a) for a in args])
+}
+
+/// Reads one field of `data` at its constant offset.
+priv fn wire_read(mut b: std.meta.Builder, s: std.meta.Schema, w: WireField, data: std.meta.Expr) -> std.meta.Expr fails { std.meta.Refused } {
+    let at = std.meta.u64_lit(mut b, w.at)
+    let read = call(mut b, s, "solana.Data.${w.how}", [data, at])?
+    if w.copied { call(mut b, s, "solana.AddressRef.get", [read])? } else { read }
+}
+
+priv fn wire_write(mut b: std.meta.Builder, s: std.meta.Schema, w: WireField, data: std.meta.Expr, value: std.meta.Expr) -> std.meta.Expr fails { std.meta.Refused } {
+    let at = std.meta.u64_lit(mut b, w.at)
+    let whole = if w.how == "address" && !w.copied { call(mut b, s, "solana.AddressRef.get", [value])? } else { value }
+    call(mut b, s, "solana.Data.set_${w.how}", [data, at, whole])?
+}
+
+priv fn layout_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let info = std.meta.def_info(s, s.target)
+    let std.meta.DefShape.Struct { linear: false, fields } = info.shape else { fail refused("", "solana.Layout is for a struct") }
+    if fields.len() == 0 { fail refused("", "a layout needs at least one field") }
+    if info.type_args.len() != 0 || info.generic_path.len() != 0 { fail refused("", "a layout cannot be generic") }
+    let wires = wire_fields(s, fields)?
+    let marker_def = std.meta.declared_use(s, "solana.Marker")?
+    let b = std.meta.builder(s)
+    let data_ty = named_ty(mut b, std.meta.declared_use(s, "solana.Data")?)
+    let vm_ty = named_ty(mut b, std.meta.declared_use(s, "solana.Vm")?)
+    let self_ty = named_ty(mut b, s.target)
+    let unit_ty = std.meta.push_ty(mut b, std.meta.TyNode.Unit)
+    let data = std.meta.param(mut b, 0)
+    let value = std.meta.param(mut b, 1)
+    let reads: Vec<std.meta.FieldInit> = []
+    let writes: Vec<std.meta.Expr> = []
+    let size: u64 = 0
+    let marker: Option<u64> = .None
+    let kind: u64 = 0
+    for i in 0..fields.len() {
+        let f = fields[i].clone()
+        let w = wires[i]
+        size = w.at + w.size
+        reads.push(std.meta.FieldInit { name: f.name.clone(), value: wire_read(mut b, s, w, data)? })
+        if std.meta.has_attr(f.attrs, "kind")? {
+            if marker is .Some(_) { fail refused(f.name, "a layout has one `kind`") }
+            if w.how == "address" || w.how == "i64" { fail refused(f.name, "`kind` is for an unsigned integer field") }
+            kind = std.meta.attr_int(f.attrs, "kind", 0)?.to_u64()
+            if kind == 0 { fail refused(f.name, "`kind` cannot be 0: an account that was just created holds zeroes") }
+            if w.size < 8 && kind >> (w.size * 8) != 0 { fail refused(f.name, "`kind: $kind` does not fit in ${wire_spell(w)}") }
+            marker = .Some(i)
+            let lit = std.meta.push_expr(mut b, std.meta.ExprNode.Lit { lit: match w.size {
+                1 => std.meta.Literal.U8 { value: kind.to_u8() }
+                2 => std.meta.Literal.U16 { value: kind.to_u16() }
+                4 => std.meta.Literal.U32 { value: kind.to_u32() }
+                _ => std.meta.Literal.U64 { value: kind }
+            } })
+            writes.push(wire_write(mut b, s, w, data, lit)?)
+        } else {
+            writes.push(wire_write(mut b, s, w, data, quote { $value.$(f.name) })?)
+        }
+    }
+    let size_lit = std.meta.u64_lit(mut b, size)
+    let (m_at, m_size): (u64, u64) = match marker { .Some(i) => (wires[i].at, wires[i].size), .None => (0, 0) }
+    let mark = quote { $marker_def { at: $m_at, size: $m_size, value: $kind } }
+    let target = s.target
+    let read = quote { $target { ..$reads } }
+    let write = std.meta.block_stmts(mut b, writes)
+    let text = std.meta.str_lit(mut b, json_layout(info.name, info.doc, wires))
+    let trap = std.meta.OverflowMode.Default
+    std.meta.items(b, [
+        std.meta.Item.Impl { trait_def: s.trait_def, self_type: self_ty, fns: [pure_fn("size", size_lit), pure_fn("marker", mark), pure_fn("describe", text)] },
+        std.meta.Item.Fn { name: "${info.name}.read", params: [read_param("data", data_ty)], return_type: self_ty, needs: [vm_ty], overflow: trap, body: read },
+        std.meta.Item.Fn { name: "${info.name}.write", params: [read_param("data", data_ty), read_param("value", self_ty)], return_type: unit_ty, needs: [vm_ty], overflow: trap, body: write },
+    ])
+}
+
+@budget(max_steps: 2000000)
+pub fn derive_layout(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { layout_plan(s)? } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
+}

@@ -1,0 +1,123 @@
+/// Declared accounts: one struct names what an instruction is given, and what must be true of it.
+///
+/// ```blood
+/// @derive(Copy, solana.Check)
+/// pub struct Withdraw {
+///     @solana.Check(signer, writable) owner: solana.Account
+///     @solana.Check(writable, seeds: "'vault', owner", bump: "vault.bump") vault: solana.State<Vault>
+///     system: solana.SystemProgram
+///     amount: u64
+/// }
+/// ```
+///
+/// The derive writes `Withdraw.load(context, data)`, which runs every check and gives the struct, or fails
+/// with the error that a hand-written check gives.
+///
+/// ## Fields
+///
+/// The fields are the instruction's accounts, in order, then its data:
+///
+/// | Type | What it is |
+/// |---|---|
+/// | `Account` | An account of which only what its attribute says was checked |
+/// | `State<T>` | An account of this program that holds exactly one `T`, a `Layout` |
+/// | `New<T>` | An account that does not exist yet and will hold a `T` |
+/// | `TokenAccount`, `Mint` | An initialized account of the SPL Token program |
+/// | `SystemProgram`, `TokenProgram` | That program, with its calls |
+/// | `u8`, `u16`, `u32`, `u64`, `i64`, `AddressRef`, `Address` | Instruction data, little-endian, without padding |
+/// | `Seeds` | Not from the caller: the seeds of the account that `of` names, ready to sign with |
+///
+/// Accounts after the declared ones are allowed and ignored. One account can stand for several fields
+/// unless `distinct` forbids it, so say that wherever two fields are written. Data must have exactly the declared length;
+/// a struct without data fields does not look at the data.
+///
+/// ## Order
+///
+/// 1. That there are enough accounts (`NotEnoughAccountKeys`), then the data's length (`InvalidInstructionData`).
+/// 2. What concerns one account alone, account by account in declaration order: `signer`, `writable`,
+///    `program`, `init`, `owner`, `len`, then what its type says.
+/// 3. What relates two, again in declaration order: `address`, `distinct`, `mint`, `authority`. The
+///    stored bytes they compare belong to accounts that passed step 2.
+/// 4. `seeds`, in declaration order. They come last because each costs at least 1,500 units.
+///
+/// ## Places
+///
+/// `owner`, `address`, `mint` and `authority` name an address, and `seeds` a list of byte strings:
+///
+/// - `maker`: the address of that account, or the data field of that name
+/// - `escrow.maker`: that field of a `State`'s layout, or `mint` and `authority` of a `TokenAccount`
+/// - `other[8..40]`, `other[8]`: bytes of an `Account` that has both `owner` and `len`
+/// - `THIS_PROGRAM`, `SYSTEM_PROGRAM`, `TOKEN_PROGRAM`, or an address in base58
+/// - `'text'`: that text, in `seeds` only
+namespace solana
+
+/// What `@solana.Check(...)` can say. A misspelled or contradictory declaration stops the build.
+pub struct CheckAttrs {
+    /// The account signed (`MissingRequiredSignature`).
+    signer: bool = false
+    /// The account may change (`InvalidArgument`).
+    writable: bool = false
+    /// The account is this program (`IncorrectProgramId`).
+    program: str = ""
+    /// Nothing was created at this address yet (`AccountAlreadyInitialized`). Lamports do not count.
+    init: bool = false
+    /// The program that owns the account (`InvalidAccountOwner`).
+    owner: str = ""
+    /// The exact length of its data (`InvalidAccountData`).
+    len: u64 = 0
+    /// The account's own address. A stored one fails with `InvalidAccountData`, another account's or a
+    /// constant one with `InvalidArgument`.
+    address: str = ""
+    /// Accounts that this one must not be, separated by commas (`InvalidArgument`).
+    distinct: str = ""
+    /// The mint of a `TokenAccount` (`InvalidAccountData`).
+    mint: str = ""
+    /// Who may move a `TokenAccount`'s tokens, or mint a `Mint`'s (`InvalidAccountOwner`).
+    authority: str = ""
+    /// The account is at the address these give under this program (`InvalidSeeds`).
+    seeds: str = ""
+    /// Where the last seed, the bump, is stored: one byte. Without it the largest bump that works is
+    /// searched for, at 1,500 units a try: right when the account is created, a waste later. A data
+    /// field works too, but then the caller chooses among all bumps that give an address, so use that
+    /// only when another one would do no harm.
+    bump: str = ""
+    /// On a `Seeds` field: the account whose seeds these are. Free for the last one with `seeds`.
+    of: str = ""
+    /// On a variant: the first byte of the instruction's data. By default the variant's place, from 0.
+    tag: u64 = 0
+}
+
+/// Derive it on a struct to get `T.load(context, data)`, as described at the top of this file.
+///
+/// Derive it on an enum to dispatch: each variant is one instruction and holds its struct, or nothing.
+/// `T.load(context)` reads the first data byte, and gives the variant with that tag, its struct loaded
+/// from the rest of the data. Another tag, or no data, is `InvalidInstructionData`.
+@deriver(
+    solana.derive_check,
+    attrs: solana.CheckAttrs,
+    outputs: ["default", "fn {T}.load"],
+    uses: [
+        solana.Vm, solana.Pda, solana.ProgramError, solana.Address, solana.AddressRef.get, solana.AddressRef.is, solana.AddressRef.same
+        solana.Context, solana.Context.first, solana.Context.table, solana.Context.program, solana.Context.data
+        solana.AccountTable, solana.AccountTable.get
+        solana.Account, solana.Account.address, solana.Account.owner, solana.Account.is_signer, solana.Account.is_writable, solana.Account.same
+        solana.Account.data_exact, solana.Account.require_vacant
+        solana.State.load, solana.State.data, solana.New.load, solana.TokenProgram.load, solana.SystemProgram.load
+        solana.TokenAccount.load, solana.TokenAccount.mint, solana.TokenAccount.owner, solana.Mint.load, solana.Mint.require_authority
+        solana.Data, solana.Data.exact, solana.Data.len, solana.Data.after, solana.Data.u8, solana.Data.u16, solana.Data.u32, solana.Data.u64
+        solana.Data.i64, solana.Data.address
+        solana.Seeds, solana.Seeds.new, solana.Seeds.bytes, solana.Seeds.address, solana.Seeds.data, solana.Seeds.byte, solana.Seeds.bump
+        solana.Seeds.require, solana.Seeds.require_found
+        solana.Layout, solana.describe_parts
+    ],
+)
+pub trait Check {
+    /// The instructions as JSON, for tools (docs/architecture.md has the format). No program calls it, so
+    /// it is not in any image. A program shows it to them as `pub fn describe() -> str` in its namespace.
+    fn describe() -> str
+    /// What `describe` says of one instruction, without its name and discriminator. Empty for an enum.
+    fn members() -> str
+}
+
+/// For derived code only: joins texts.
+pub fn describe_parts(parts: Vec<str>) -> str { std.text.join(parts, "") }
