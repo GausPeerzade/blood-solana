@@ -46,8 +46,10 @@ priv fn work_folder(out: str, name: str) -> str needs { std.sys.Fs, std.sys.Proc
 
 priv fn build_in(tools: Toolchain, root: str, name: str, out: str, options: sbpf.retarget.Options, work: str) -> Build needs { std.sys.Fs, std.sys.Process } fails { Error } {
     let ir = "$work/blood-ir"
+    // With a store of its own, `blood` does not depend on what else was built or tested in the workspace: it
+    // is then faster than with a store that also holds tests, and builds side by side share nothing.
     let compiled = run(Job {
-        argv: [tools.blood.clone(), "build", "--release", "--emit", "ir", "--target", "linux-arm64", "-o", ir.clone(), "$name.main"]
+        argv: [tools.blood.clone(), "--db", "$work/store", "build", "--release", "--emit", "ir", "--target", "linux-arm64", "-o", ir.clone(), "$name.main"]
         folder: root.clone()
         env: .Some(tools.blood_env.clone())
     }) catch { e => fail Error { message: e.message.replace(tools.blood, "blood") } }
@@ -112,6 +114,8 @@ priv fn link(tools: Toolchain, ir: str, work: str, object: str, program: str, op
 
     let jobs: Vec<Job> = []
     for u in units { jobs.push(clang(tools, ["-flto", "-Xclang", "-disable-llvm-passes"], "$u.ll", "$u.bc")) }
+    let support = "$work/libcalls.o"
+    jobs.push(clang(tools, ["-ffunction-sections"], "$work/libcalls.ll", support))
     for ran in run_all(jobs, tools.width)? { silent("clang", ran)? }
 
     // LLD's own LTO output for v3 has a machine number the loader refuses, so stop at bitcode and
@@ -124,8 +128,6 @@ priv fn link(tools: Toolchain, ir: str, work: str, object: str, program: str, op
     for u in units { merge.argv.push("$u.bc") }
     silent("ld.lld", run(merge)?)?
     explained("clang", run(clang(tools, ["-ffunction-sections", "-fdata-sections", "-fstack-size-section"], merged, object))?)?
-    let support = "$work/libcalls.o"
-    silent("clang", run(clang(tools, ["-ffunction-sections"], "$work/libcalls.ll", support))?)?
     let last = lld(tools, work, program)
     for word in ["-Bsymbolic", "--no-undefined", "--gc-sections", "-s", object.clone(), support.clone()] { last.argv.push(word.clone()) }
     explained("ld.lld", run(last)?)?
