@@ -90,18 +90,19 @@ describe("Anchor's library reads the same IDL", () => {
   test("lending_app: an instruction, and an account with a negative number", async () => {
     const programAddress = await someone();
     const { methods, coder } = program("lending_app", programAddress);
-    const [market, oracle] = [await someone(), await generateKeyPairSigner()];
+    const [market, collateralPrice, loanPrice] = [await someone(), await someone(), await someone()];
     same(
-      await methods.setPrice!(new BN(5)).accounts({ oracle: key(oracle.address), market: key(market) }).instruction(),
-      lending.getSetPriceInstruction({ oracle, market, price: 5 }, { programAddress }),
+      await methods.refreshPrice!().accounts({ market: key(market), collateralPrice: key(collateralPrice), loanPrice: key(loanPrice) }).instruction(),
+      lending.getRefreshPriceInstruction({ market, collateralPrice, loanPrice }, { programAddress }),
     );
+    const [pyth, collateralFeed, loanFeed] = [await someone(), await someone(), await someone()];
     const [creator, loanMint, collateralMint, loanVault, collateralVault] = [await someone(), await someone(), await someone(), await someone(), await someone()];
     const bytes = lending.getMarketEncoder().encode({
-      bump: 11, cash: 1, supplyShares: 2, debtShares: 3, index: 4, updated: -5, price: 6, priced: 7,
-      creator, id: 12, loanMint, collateralMint, loanVault, collateralVault, oracle: oracle.address, priceUnit: 13, priceLasts: 14,
+      bump: 11, cash: 1, supplyShares: 2, debtShares: 3, index: 4, updated: -5, price: 6, collateralPriced: 7, loanPriced: 8,
+      creator, id: 12, loanMint, collateralMint, loanVault, collateralVault, pyth, collateralFeed, loanFeed, collateralDecimals: 9, loanDecimals: 6, priceUnit: 13, priceLasts: 14, priceSpread: 22,
       baseRate: 15, slopeBelow: 16, slopeAbove: 17, kink: 18, loanToValue: 19, liquidationThreshold: 20, liquidationBonus: 21,
     });
     const read = coder.accounts.decode("market", Buffer.from(bytes));
-    assert.deepEqual([read.cash.toNumber(), read.updated.toNumber(), read.oracle.toBase58(), read.liquidationBonus.toNumber()], [1, -5, oracle.address, 21]);
+    assert.deepEqual([read.cash.toNumber(), read.updated.toNumber(), read.loanFeed.toBase58(), read.liquidationBonus.toNumber()], [1, -5, loanFeed, 21]);
   });
 });

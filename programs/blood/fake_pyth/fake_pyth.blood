@@ -1,0 +1,26 @@
+/// Stands in for Pyth's receiver program on a validator on this machine, where `scripts/clients.sh` puts it at Pyth's address.
+/// Never deploy it: whatever anyone sends becomes a "price", without a signature. It has nothing of Pyth's in it.
+///
+/// Accounts: `[price (writable), of this program]`. Data: all the bytes that the account will hold, as Pyth's program would write them.
+namespace fake_pyth
+
+fn process(c: solana.Context) needs { solana.Vm } fails { solana.ProgramError } {
+    let price = c.first()?
+    price.require_writable()?
+    price.require_owner(c.program())?
+    let bytes = c.data()
+    let to = price.data_exact(bytes.len())?
+    for i in 0..bytes.len() { to.set_u8(i, bytes.u8(i)) }
+}
+
+@export("entrypoint")
+pub fn entrypoint(input: u64, ix: u64) -> u64 {
+    provide { solana.Sys, std.Unsafe } {
+        provide { solana.Live } {
+            solana.status(try process(solana.Context.new(input, ix)))
+        }
+    }
+}
+
+/// Keeps `entrypoint` reachable: Blood 0.0.19 emits only what `main` reaches.
+pub fn main() -> u8 { entrypoint(0, 0).to_u8() }

@@ -64,6 +64,9 @@ url=http://127.0.0.1:$port
 features=
 for f in $(build/bin/blood-solana-vm --inactive-features); do features="$features --deactivate-feature $f"; done
 
+# Prices are Pyth's, and a program that stands in for Pyth's is at its address, on this validator only.
+build/bin/blood-solana build fake_pyth >/dev/null
+
 # A home of its own, so that the user's Solana configuration and keys are neither read nor changed.
 key=$work/home/.config/solana/id.json
 run() { HOME=$work/home BLOOD_SOLANA_HOME=$home "$@"; }
@@ -71,6 +74,7 @@ run "$bin/solana-keygen" new --no-bip39-passphrase --silent --outfile "$key" >/d
 # shellcheck disable=SC2086 # one word for each feature
 HOME=$work/home "$bin/solana-test-validator" --ledger "$work/ledger" --mint "$("$bin/solana-keygen" pubkey "$key")" \
   --bind-address 127.0.0.1 --rpc-port "$port" --faucet-port $((port + 2)) --gossip-port $((port + 3)) --quiet $features \
+  --bpf-program rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ build/fake_pyth.so \
   >"$work/validator.log" 2>&1 &
 validator=$!
 tries=0

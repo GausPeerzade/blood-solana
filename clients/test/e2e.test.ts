@@ -9,7 +9,7 @@ import { fetchEncodedAccount, address, type Address, type KeyPairSigner } from "
 import * as amm from "../src/amm_app/index.ts";
 import * as escrow from "../src/escrow_app/index.ts";
 import * as lending from "../src/lending_app/index.ts";
-import { Chain } from "./chain.ts";
+import { Chain, PYTH, SOL_USD, USDC_USD } from "./chain.ts";
 import { idl } from "./idl.ts";
 
 const url = process.env.VALIDATOR ?? "";
@@ -129,25 +129,25 @@ test("amm_app: create, add, swap, remove", async () => {
 /** Terms of a market in which whole tokens of the collateral, with 6 decimals, have a price: 75% to borrow, 80% to be liquidated at. */
 const one = 1_000_000_000n;
 const terms = {
-  priceUnit: 1_000_000n, priceLasts: 600n, baseRate: one, slopeBelow: one, slopeAbove: 8n * one, kink: (one * 8n) / 10n,
+  pyth: PYTH, collateralFeed: SOL_USD, loanFeed: USDC_USD, priceUnit: 1_000_000n, priceLasts: 600n, priceSpread: one / 50n, baseRate: one, slopeBelow: one, slopeAbove: 8n * one, kink: (one * 8n) / 10n,
   loanToValue: (one * 75n) / 100n, liquidationThreshold: (one * 80n) / 100n, liquidationBonus: (one * 5n) / 100n,
 };
 
 test("lending_app: lend, borrow, earn interest, repay, leave, and a liquidation with a loss", async () => {
   const app = at("lending_app");
   const token = 1_000_000n;
-  const [creator, oracle, lender, borrower, liquidator] = await Promise.all([1, 2, 3, 4, 5].map(() => chain.signer())) as [KeyPairSigner, KeyPairSigner, KeyPairSigner, KeyPairSigner, KeyPairSigner];
+  const [creator, lender, borrower, liquidator] = await Promise.all([1, 2, 3, 4].map(() => chain.signer())) as [KeyPairSigner, KeyPairSigner, KeyPairSigner, KeyPairSigner];
   const [loanMint, collateralMint] = [await chain.mint(), await chain.mint()];
   const id = 7;
-  await chain.send(await lending.getCreateMarketInstructionAsync({ creator, id, loanMint, collateralMint, oracle: oracle.address, ...terms }, app));
+  await chain.send(await lending.getCreateMarketInstructionAsync({ creator, id, loanMint, collateralMint, ...terms }, app));
 
   const [market, bump] = await lending.findMarketPda({ creator: creator.address, id }, app);
   const [[loanVault], [collateralVault]] = await Promise.all([lending.findLoanVaultPda({ market }, app), lending.findCollateralVaultPda({ market }, app)]);
   const books = async () => (await lending.fetchMarket(chain.rpc, market, fresh)).data;
   const start = await books();
   assert.deepEqual({ ...start, discriminator: [...start.discriminator] }, {
-    discriminator: [1], bump, cash: 0n, supplyShares: 0n, debtShares: 0n, index: 1_000_000_000_000n, updated: start.updated, price: 0n, priced: 0n,
-    creator: creator.address, id: 7n, loanMint, collateralMint, loanVault, collateralVault, oracle: oracle.address, ...terms,
+    discriminator: [1], bump, cash: 0n, supplyShares: 0n, debtShares: 0n, index: 1_000_000_000_000n, updated: start.updated, price: 0n, collateralPriced: 0n, loanPriced: 0n,
+    creator: creator.address, id: 7n, loanMint, collateralMint, loanVault, collateralVault, collateralDecimals: 6, loanDecimals: 6, ...terms,
   });
 
   const lenderLoan = await chain.tokens(loanMint, lender.address, 1_000_000n * token);
@@ -166,16 +166,23 @@ test("lending_app: lend, borrow, earn interest, repay, leave, and a liquidation 
   const locking = { owner: borrower, market, position: owes, collateralVault, ownerCollateral: borrowerCollateral };
   await chain.send(lending.getAddCollateralInstruction({ ...locking, amount: 40_000n * token }, app));
 
-  // Nothing can be borrowed before there is a price, and only the oracle gives one.
+  // Nothing can be borrowed before there is a price, and only an account of Pyth's gives one.
   const borrow = (amount: bigint) => lending.getBorrowInstruction({ owner: borrower, market, position: owes, loanVault, ownerLoan: borrowerLoan, amount }, app);
   assert.equal(await chain.refusal(app.programAddress, borrow(1n)), lending.LENDING_APP_ERROR__PRICE_IS_OLD);
-  const report = (signer: KeyPairSigner, price: bigint) => lending.getSetPriceInstruction({ oracle: signer, market, price }, app);
-  assert.match(String(await chain.refusal(app.programAddress, report(creator, 25n * token))), /InvalidAccountData|invalid account data/i);
-  await chain.send(report(oracle, 25n * token));
+  const dollar = 100_000_000n;
+  const refresh = (collateralPrice: Address, loanPrice: Address) => lending.getRefreshPriceInstruction({ market, collateralPrice, loanPrice }, app);
+  const opened = await chain.clock();
+  const [sol, usdc, wild] = [await chain.price(SOL_USD, 25n * dollar, dollar / 100n, opened), await chain.price(USDC_USD, dollar, 1n, opened), await chain.price(SOL_USD, 25n * dollar, dollar, opened)];
+  assert.match(String(await chain.refusal(app.programAddress, refresh(lenderLoan, usdc))), /InvalidAccountOwner|invalid account owner/i);
+  assert.equal(await chain.refusal(app.programAddress, refresh(usdc, sol)), lending.LENDING_APP_ERROR__OTHER_FEED);
+  assert.equal(await chain.refusal(app.programAddress, refresh(wild, usdc)), lending.LENDING_APP_ERROR__PRICE_IS_UNCERTAIN);
+  assert.equal(await chain.refusal(app.programAddress, refresh(await chain.price(SOL_USD, 25n * dollar, 1n, opened - 601n), usdc), borrow(1n)), lending.LENDING_APP_ERROR__PRICE_IS_OLD);
 
   // 40,000 at 25 are worth a million, of which 75% can be borrowed.
-  assert.equal(await chain.refusal(app.programAddress, borrow(750_001n * token)), lending.LENDING_APP_ERROR__LOAN_TOO_LARGE);
-  await chain.send(borrow(700_000n * token));
+  assert.equal(await chain.refusal(app.programAddress, refresh(sol, usdc), borrow(750_001n * token)), lending.LENDING_APP_ERROR__LOAN_TOO_LARGE);
+  // The price and the loan in one transaction.
+  await chain.send(refresh(sol, usdc), borrow(700_000n * token));
+  assert.equal((await books()).price, 25n * token);
   assert.deepEqual(await chain.held(loanVault, borrowerLoan, collateralVault), [200_000n * token, 700_100n * token, 40_000n * token]);
   const leaving = { ...lends, shares: 900_000n * token, least: 0 };
   assert.equal(await chain.refusal(app.programAddress, lending.getWithdrawInstruction(leaving, app)), lending.LENDING_APP_ERROR__ALL_LENT_OUT);
@@ -195,7 +202,11 @@ test("lending_app: lend, borrow, earn interest, repay, leave, and a liquidation 
   assert.equal((await chain.held(loanVault))[0], after.cash);
 
   // The price falls to 15, so 600,000 are worth less than what is owed: all of the collateral goes, and the lender loses the rest.
-  await chain.send(report(oracle, 15n * token));
+  const later = await chain.clock();
+  await chain.send(refresh(await chain.price(SOL_USD, 15n * dollar, 1n, later), await chain.price(USDC_USD, dollar, 1n, later)));
+  // The higher price of before is still Pyth's, but nobody can bring it back.
+  await chain.send(refresh(sol, usdc));
+  assert.equal((await books()).price, 15n * token);
   assert.equal(await chain.refusal(app.programAddress, liquidate(100_000n * token)), lending.LENDING_APP_ERROR__BUY_ALL_COLLATERAL);
   await chain.send(liquidate(1_000_000n * token, 40_000n * token));
   const lost = await books();
@@ -223,8 +234,8 @@ test("Anchor's library uses a program by the same IDL", async () => {
 
   // Anchor finds the market, its vaults, the owner and the programs by itself, and later what the market says.
   const [loanMint, collateralMint] = [await chain.mint(), await chain.mint()];
-  const numbers = Object.values(terms).map((n) => new BN(n.toString()));
-  await methods.createMarket!(new BN(8), wallet.publicKey, ...numbers).accounts({ loanMint: key(loanMint), collateralMint: key(collateralMint) }).rpc();
+  const numbers = Object.values(terms).map((n) => (typeof n === "bigint" ? new BN(n.toString()) : key(n)));
+  await methods.createMarket!(new BN(8), ...numbers).accounts({ loanMint: key(loanMint), collateralMint: key(collateralMint) }).rpc();
   const seeds = [Buffer.from("market"), wallet.publicKey.toBuffer(), new BN(8).toArrayLike(Buffer, "le", 8)];
   const [market] = web3.PublicKey.findProgramAddressSync(seeds, programId);
   const [position] = web3.PublicKey.findProgramAddressSync([Buffer.from("position"), market.toBuffer(), wallet.publicKey.toBuffer()], programId);

@@ -1,0 +1,11 @@
+[[case]]
+name = "writes what it is given"
+data = ["u64:1", "u8:2"]
+accounts = [{ name = "price", writable = true, owner = "program", data = ["zero:9"] }]
+after.price = { data = ["u64:1", "u8:2"] }
+
+[[case]]
+name = "refuses an account of another length"
+data = ["u64:1"]
+expect = "InvalidAccountData"
+accounts = [{ name = "price", writable = true, owner = "program", data = ["zero:9"] }]
