@@ -1,0 +1,2 @@
+/// The host tools, apart from the programs: they run on your machine and may use all of Blood.
+Workspace { members: ["cli"], toolchain: "0.0.19" }

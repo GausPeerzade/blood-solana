@@ -1,0 +1,2 @@
+namespace cli
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out("hello\n")? }
