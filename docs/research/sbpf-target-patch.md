@@ -1,7 +1,7 @@
 # Blood 0.0.19: a native `sbpf-solana-solana` target
 
 Patch: `blood-0.0.19-sbpf-target.patch` (three commits on tag `v0.0.19`; `git apply --check` passes on a clean tree).
-Local branch: `sbpf-target` in `$WORK/blood-sbpf`. Nothing was pushed.
+It is not part of Blood, and was not offered to it.
 
 ## Use
 
@@ -76,7 +76,9 @@ Run with released 0.0.19 on the modified tree and on an untouched `v0.0.19` tree
 9. **The project's CLI does not use this yet.** `blood-solana build` still runs its text pass on 0.0.19 output.
 10. **Bootstrapping from the pinned 0.0.18 seed was not tried**, and the first two commits were not built on their own.
 
-## Bugs found in the current `blood-solana` pipeline (not changed)
+## Bugs found in the `blood-solana` pipeline of that time
+
+Both were fixed the same day, in the Rust pipeline that `tools/sbpf` has replaced since.
 
 1. `crates/sbpf-build/src/runtime.rs`: `__multi3` compiles to a call to itself. LLVM recognises the 128-bit multiply and lowers it back to `__multi3`; `build/counter.main.work/libcalls.o` shows the relocation. Any program that reaches it recurses until it fails. The patch hides one partial product behind an empty `asm`.
 2. The linker script gives `.text` no `SUBALIGN(8)`. Blood puts `align 64` on functions with loops, and the zero padding decodes as an invalid instruction. The native target hit this as `unknown eBPF opcode 0x0`; it was not reproduced on the text-pass pipeline.

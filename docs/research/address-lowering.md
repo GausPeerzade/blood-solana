@@ -1,6 +1,6 @@
 # Addresses of locals, by the compiler
 
-Notes from 2026-12-23. An earlier prototype of this project, `blood-solana-sdk`, tried another way to build the records of a call,
+Notes from 2026-12-23. An earlier prototype of this project, which is not in this repository, tried another way to build the records of a call,
 and these are its results. They were read and not measured again here. Its numbers belong to its own programs and cannot be compared with
 the ones in `bench/`.
 

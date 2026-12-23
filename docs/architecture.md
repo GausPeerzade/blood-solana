@@ -15,9 +15,10 @@ LLVM (Anza platform-tools) has an sBPF backend. So the question is only how to j
 | 3. Rewriting the IR Blood already emits | Works with the released compiler | Depends on one Blood version's text; must be re-checked for each release | **Default today** |
 | 4. A direct sBPF backend | Control over instruction selection | A second backend for over 100 operations, without LLVM's optimizer | Not justified |
 
-Options 1 and 3 are both built, and the counter and no-op come out with identical code bytes from
-each. That is the reason to start with 3 and move to 1: nothing in the SDK, the tests or the programs
-changes when the pipeline under them does. Option 3 is the default because it runs on the compiler
+Options 1 and 3 are both built, and the counter and no-op of that time came out with identical code bytes from
+each. That is the reason to start with 3 and move to 1: the programs stay as they are when the pipeline under them
+changes. The SDK has since come to use small helpers of our linking step (`__bls_slot*`) that the patch does not have, so
+programs that derive addresses or call others need those added to the patch first. It was not tried again since. Option 3 is the default because it runs on the compiler
 everyone can download. `patches/blood-0.0.19-sbpf-target.patch` is option 1.
 
 ## Pipeline
@@ -142,8 +143,8 @@ order.
   `T.write`) next to its trait. The deriver of an enum writes the checks of each struct again, because it
   cannot name a function that another derive wrote.
 - **Cost.** `declared_counter` and `declared_escrow` are `counter` and `escrow` with declarations, and run the
-  same cases. The counter takes 29 units against 28. The escrow takes 3,761 units against 3,725 and
-  4,416 bytes against 4,768, and also checks six `writable` flags. The enum disappears: the optimizer jumps from
+  same cases. The counter takes 29 units against 28. The escrow takes 3,751 units against 3,725 and
+  4,224 bytes against 4,768, and also checks six `writable` flags. The enum disappears: the optimizer jumps from
   the tag to the code of its variant.
 - **What can still cost.** A `seeds` without `bump` searches, at 1,500 units a try. With `bump`, a `State` takes about
   145 units, because this program owns it, and any other account 1,500. `of` naming another account
@@ -217,7 +218,7 @@ length of its layout, so `identify..Account` checks that and the kind. `decode..
 Codama client. Codama derives no address from stored fields, such as `pool.mint_a`: pass that account, or find it with the client's
 `find..Pda`, which exists when some instruction names the address by accounts and arguments alone.
 
-The IDLs in `clients/idl/` are committed, so a change of an interface shows in review. The clients are not: they are 6,400
+The IDLs in `clients/idl/` are committed, so a change of an interface shows in review. The clients are not: they are about 10,000
 lines that follow from the IDLs and the lockfile. `scripts/clients.sh check` fails when an IDL is not what its program says
 today, and generates the clients anew each time, so neither can be stale.
 
@@ -231,6 +232,10 @@ today, and generates the clients anew each time, so neither can be stale.
   requires that there is neither. An account the program created with the SDK has none, and gets none unless the
   program signs for it.
 - It accepts one account listed twice. Use `distinct`, or `require_distinct`, where two writes must not meet.
+- Anyone can create an account that your program owns, of any length and full of zeroes. Give each layout a `kind`, which is never 0, or
+  check the account's address.
+- Creating an account signs with seeds, and does not check that the account is at the address they give. Declared accounts must say where a new
+  account is; code that is written out has to call `Seeds.require_found`.
 - It cannot check that `require_owned_or_signed` is used where it is safe.
 - A bump from instruction data may be one of several valid ones. Store the one `find` gave.
 - It needs the features above, which mainnet has. On a cluster without the pointer table a program
@@ -255,7 +260,7 @@ a day after interest was last added, unless there is none to add:
 
 | Instruction | CU | Instruction | CU |
 |---|---:|---|---:|
-| create market | 19,633 | add collateral | 1,611 |
+| create market | 19,691 | add collateral | 1,611 |
 | refresh price | 508 | remove collateral | 2,501 |
 | open position | 4,521 | borrow | 2,809 |
 | deposit | 2,847 | repay | 2,542 |
@@ -263,7 +268,7 @@ a day after interest was last added, unless there is none to add:
 | | | close position | 104 |
 
 Creating an account searches for its address, so those two depend on the keys. There is no such program in Pinocchio to
-compare with, so these are not benchmarks; the program is 59,792 bytes.
+compare with, so these are not benchmarks; the program is 60,256 bytes.
 
 What they do about hostile input, each with a case that fails without it:
 
@@ -325,6 +330,7 @@ before it must have left, while the script checks that nothing is made, lost or 
 Blood's own `test` blocks check pure functions with random inputs. `programs/blood/guards` holds misuse
 and hostile accounts, and `probe` the operations the pipeline must translate.
 
+`scripts/stories.sh` makes new stories, and `scripts/hostile.sh` swaps in accounts that an attacker would.
 `blood-solana compare` runs random instructions on every implementation, `scripts/prove.py` proves claims about the money
 formulas, and a test compares the offsets in `sdk/abi.blood` with Solana's own code. [verification.md](verification.md) says what each
 shows and what it does not.
@@ -341,7 +347,7 @@ instruction to their last, on accounts that only their own instructions made.
   their source, and test signatures. Never with an account of a public network.
 - "Verified in full" is what Pyth's programs call it. In their source of December 2026 that is more than half of the guardians, 10 of 19, and not
   two thirds.
-- Tested in LiteSVM 0.18.5 and on a local Solana 4.3.2 validator, on Linux x86-64. Never on a public
+- Tested in LiteSVM 0.18.5 and on a local Solana 4.3.2 validator, on Linux x86-64. On macOS only building and LiteSVM were tried. Never on a public
   network, and not audited.
 - One Blood version. The rewrite refuses IR with another data layout or triple, but a new release could
   change the text in ways it does not see. The tests are what would catch that.

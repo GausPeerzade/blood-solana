@@ -1,7 +1,6 @@
 # Proposals
 
-**Nothing on this page is built**, unless a line says so. It records what was looked at and what a first
-version should be.
+What was considered for this project beyond its first version. Each part says what is built by now and **what is not**.
 
 ## Interface description (IDL) and TypeScript clients
 
@@ -27,7 +26,8 @@ whether the wrappers cost units.
 Built for pure functions: `mul_div`, the swap's product, split swaps and the interest curve. Built for single random
 instructions: `blood-solana compare` runs them on every implementation of a program. Built for random uses of the three applications:
 `scripts/stories.sh` runs them in LiteSVM, and a model of the specification says what each step must leave and that nothing is made or lost.
-Proposed: the same with accounts and data that an attacker would choose.
+Built for single instructions with an attacker's accounts:
+`scripts/hostile.sh`. Proposed: several such instructions in a row, and in one transaction.
 
 ## Formal verification of financial invariants
 

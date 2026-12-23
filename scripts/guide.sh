@@ -47,6 +47,8 @@ cd tally
 blood-solana test
 mv ../count.ts .
 ln -s "$root/clients/node_modules" node_modules
+npm init -y >/dev/null
+npm pkg set type=module
 client() { blood-solana idl tally "$@" --out tally.json && node "$root/clients/generate.ts" tally.json clients; }
 if [ "$what" = check ]; then
   client

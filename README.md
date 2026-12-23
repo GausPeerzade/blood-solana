@@ -3,7 +3,7 @@
 [![ci](https://github.com/GausPeerzade/blood-solana/actions/workflows/ci.yml/badge.svg)](https://github.com/GausPeerzade/blood-solana/actions/workflows/ci.yml)
 
 Solana programs written entirely in [Blood](https://github.com/anomalyco/blood). You declare accounts and their checks, as in
-[Anchor](https://github.com/solana-foundation/anchor), and pay compute units close to those of hand-tuned
+[Anchor](https://github.com/solana-foundation/anchor), and pay compute units close to those of optimized
 [Pinocchio](https://github.com/anza-xyz/pinocchio). There is no Rust on chain, and nothing is allocated.
 
 ```blood
@@ -26,13 +26,15 @@ fn add(a: Add) needs { solana.Vm } fails { solana.ProgramError } {
 - **Checks are declared.** Every check that a struct names runs before your code. A declaration that is misspelled, contradicts itself or
   trusts unchecked bytes stops the build.
 - **Effects are typed.** `needs` lists what a function can reach. `add` can change accounts, and could not call another program without saying so.
-- **Costs are measured.** Each of the twelve benchmark programs is also written in bare Rust, Pinocchio, native Rust and Anchor, and runs the same tests.
+- **Costs are measured.** Each of the twelve benchmark programs is also written in bare Rust, Pinocchio, native Rust and Anchor, and runs the
+  same tests, but for a few error codes that Anchor cannot give.
 - **The tools are Blood too:** the build pipeline, the command, the test runner and the IDL generator. Only the helper that runs Solana's own VM is Rust.
 
 ## Status: pre-alpha, do not use it with real funds
 
-- It runs in LiteSVM and on a local Solana 4.3.2 validator. **It was never deployed to a public network**, devnet included.
-- **It is not audited.** [PROGRESS.md](PROGRESS.md) lists six reviews and what they found. The reviewers were AI agents, not an outside firm.
+- It runs in LiteSVM and on a local Solana 4.3.2 validator, on Linux. On macOS only building and testing in LiteSVM were tried. **It was never deployed to a public network**, devnet included.
+- **It is not audited.** Most of the code, the Rust versions that Blood is compared with included, was written by AI agents under the direction of
+  the repository's owner. [PROGRESS.md](PROGRESS.md) lists seven reviews and what they found, and those reviewers were AI agents too.
 - [docs/verification.md](docs/verification.md) says what each check in this repository shows, and what it cannot.
 - It works with exactly one version of Blood, 0.0.19, which is itself young.
 - `blood-solana deploy` refuses mainnet.
@@ -41,7 +43,7 @@ PROGRESS.md also says what is finished, and [ROADMAP.md](ROADMAP.md) what is not
 
 ## Try it
 
-On Linux x86-64 or macOS on Apple silicon, with [rustup](https://rustup.rs) and clang 16 or later:
+On Linux x86-64 or macOS on Apple silicon, with git, curl, bzip2, [rustup](https://rustup.rs) and clang 16 or later:
 
 ```sh
 git clone https://github.com/GausPeerzade/blood-solana && cd blood-solana
@@ -59,8 +61,8 @@ to call it from TypeScript.
 
 ## Results
 
-The declared checks cost about the same as checks by hand, where both were measured: a counter takes 29 units against 28, and the escrow 3,761
-against 3,725, with six more checks. The rows below are the versions by hand.
+The declared checks cost about the same as checks that are written out, where both were measured: a counter takes 29 units against 28, and the
+escrow 3,751 against 3,725, with six more checks. The rows below are the versions with checks written out.
 
 Compute units for one successful instruction, measured in LiteSVM 0.18.5 with the same accounts and the
 same test cases for every implementation. All rows, sizes, memory and build times are in
@@ -88,10 +90,10 @@ same test cases for every implementation. All rows, sizes, memory and build time
 | lending | a day below the kink | 789 | 745 | 748 | 3,051 | 3,288 | +5.5% | 6,376 | 6,488 | 6,576 |
 | lending | a week above the kink | 801 | 751 | 752 | 3,216 | 3,454 | +6.5% | 6,376 | 6,488 | 6,576 |
 
-Against hand-tuned Pinocchio, Blood is within 2.5% wherever a program calls another or derives an address,
+Against optimized Pinocchio, Blood is within 2.5% wherever a program calls another or derives an address,
 level on the plain transfer and slightly ahead on the token transfer. It costs 4 to 14% more where the
 program's own instructions dominate. Five of the twelve programs are larger than Pinocchio's, by up to 16%,
-and seven are the same size or smaller. They take longer to rebuild. Against ordinary native Rust and Anchor
+and seven are the same size or smaller. They take longer to rebuild, about a second against 0.1 to 0.3. Against ordinary native Rust and Anchor
 it costs less in every row.
 
 "Bare Rust" is a control: the same programs with no framework, only the syscalls, by the author of the other
@@ -99,7 +101,8 @@ versions. It costs about what Pinocchio does, so Pinocchio is a fair measure of 
 ahead of both, in the token transfers, the reason is how the SDK writes a call's records, which Rust could copy.
 
 Read two things with the table. Most of what a program that makes calls costs is the runtime's fixed
-price: a vault deposit runs 135 instructions of its own out of 2,731 units. And `escrow`, `amm` and vault
+price: a vault deposit runs 135 instructions of its own out of 2,731 units, and Pinocchio's 115. Counting only those, Blood takes from 13% fewer
+(`token_checked`) to 32% more (`pda`) than Pinocchio. And `escrow`, `amm` and vault
 withdrawals check an address by its hash in the Blood and Pinocchio versions, which saves about 1,350 units
 that the native and Anchor versions still pay. [bench/README.md](bench/README.md) says when that is safe.
 
@@ -110,7 +113,7 @@ that the native and Anchor versions still pay. [bench/README.md](bench/README.md
 | `blood-solana init NAME` | Starts a workspace with the SDK, one program and its tests |
 | `blood-solana build [PROGRAM]...` | Compiles to `build/PROGRAM.so` and checks it with the Solana loader |
 | `blood-solana test [PROGRAM]...` | Runs Blood's tests, then every case in `cases.toml` in LiteSVM |
-| `blood-solana benchmark [GROUP]...` | Measures every implementation in `bench/suite.toml` |
+| `blood-solana benchmark [GROUP]...` | Measures every implementation in `bench/suite.toml`. This and `compare` are for this repository |
 | `blood-solana benchmark --check` | Fails if a Blood program's compute units or size differ from the published results |
 | `blood-solana compare [GROUP]...` | Runs random instructions on every implementation of a program, and fails if two differ |
 | `blood-solana verify PROGRAM` | Builds twice and compares bytes, or compares with a file you give |
@@ -121,9 +124,10 @@ Scripts in this repository do the larger checks:
 
 | Script | What it does |
 |---|---|
-| `scripts/localnet.sh` | Deploys the programs to a validator on this machine, calls them, and compares the costs. Needs `scripts/setup.sh --with-solana` |
-| `scripts/clients.sh` | Uses every instruction of the three applications from TypeScript, on such a validator |
-| `scripts/stories.sh` | Runs new random uses of the three applications, step by step, against their specification |
+| `scripts/localnet.sh` | Deploys programs to a validator on this machine, calls the seven whose accounts a client can make, and compares the costs. Needs `scripts/setup.sh --with-solana` |
+| `scripts/clients.sh` | Uses every instruction of the three applications from TypeScript, on such a validator. Needs Node too |
+| `scripts/stories.sh` | Runs new random uses of the three applications, step by step, against their specification. Needs Python 3 |
+| `scripts/hostile.sh` | Looks for accounts that the three applications should not accept: what succeeds must take nothing from who did not sign. Needs Python 3 |
 | `scripts/devnet.sh` | Tries the lending market on devnet with real prices of Pyth's |
 
 **Nobody has run `scripts/devnet.sh` on devnet yet.** It was rehearsed on a local validator with Pyth's own two programs, built from their
@@ -174,10 +178,12 @@ is lost.
 - `tools/idl/`: writes a program's interface as an Anchor IDL
 - `clients/`: the applications' IDLs, the generator of TypeScript clients, and their tests
 - `programs/blood/`: programs in Blood. `starter` is what `init` gives, and twelve are the ones in the table above. `declared_counter` and
-  `declared_escrow` compare declared accounts with checks by hand. `guards`, `declared`, `probe` and `fake_pyth` are for tests only
+  `declared_escrow` compare declared accounts with checks that are written out. `guards`, `declared`, `probe` and `fake_pyth` are for tests only
 - `programs/blood/{escrow_app,amm_app,lending_app}/`: an escrow, a pool and a lending market that can be set up and used
   from start to finish, built on the programs above
 - `programs/{bare,pinocchio,native,anchor}/`: the same programs for comparison
+- `bench/`: what is measured, how, and the results
+- `scripts/`: setup and the larger checks
 - `baseline/`: one scalar Blood function inside a Pinocchio program, kept as a regression test
 - `patches/`: a native sBPF target for the Blood compiler
 - `docs/`: [guide](docs/guide.md), [architecture](docs/architecture.md), [what is checked and what that shows](docs/verification.md), [proposals](docs/proposals.md) and [research notes](docs/research/)

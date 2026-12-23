@@ -1,4 +1,4 @@
-/// `counter` with its account declared. It runs the same cases, and costs the same.
+/// `counter` with its account declared. It runs the same cases, for one unit more.
 namespace declared_counter
 
 /// What the account holds.

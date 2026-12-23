@@ -1,9 +1,9 @@
 # Your first program
 
-From nothing to a program that a TypeScript client calls on a validator on your machine. `scripts/guide.sh` runs this page, so what it says works.
+From nothing to a program that a TypeScript client calls on a validator on your machine. `scripts/guide.sh` does these steps in this order, on Linux.
 
-You need Linux on x86-64 or a Mac with Apple silicon, [rustup](https://rustup.rs) for the test helper, and clang 16 or later. For the last two
-sections also Node 22.18 or later.
+You need Linux on x86-64 or a Mac with Apple silicon, git, curl, bzip2, [rustup](https://rustup.rs) for the test helper, and clang 16 or later. For the
+last section also Node 22.18 or later. On a Mac, sections 5 and 6 were not tried yet.
 
 ## 1. Install
 
@@ -139,22 +139,29 @@ Functions that touch no account can also have Blood's own `test` and `prop` bloc
 
 ## 5. Run it on a validator
 
-In another terminal, a validator on your machine:
+First a key that pays, if you have none yet. The validator gives SOL to the key that it finds when it starts:
 
 ```sh
+solana-keygen new
+```
+
+In another terminal, a validator on your machine. Its ports can be reached from outside your machine too, so mind your firewall:
+
+```sh
+export PATH="$HOME/.cache/blood-solana/solana/bin:$PATH"
 solana-test-validator
 ```
 
 And in the project:
 
 ```sh
-solana-keygen new                              # only if you have no key yet
+solana airdrop 10 --url localhost              # only if the validator is older than your key
 blood-solana deploy tally --url localhost      # prints the program's address
 ```
 
 `deploy` builds twice, compares the two, runs Solana's own checks, deploys, reads the program back and compares it again. Each time it takes a new address. To
 upgrade a program, make its key first with `solana-keygen new --outfile tally-key.json` and add `--program-id tally-key.json` each time. It
-refuses mainnet: this project is pre-alpha.
+refuses mainnet, by address and by asking the node: this project is pre-alpha.
 
 ## 6. Call it from TypeScript
 
@@ -162,7 +169,8 @@ refuses mainnet: this project is pre-alpha.
 $REPO/scripts/clients.sh tool                                  # once: what the generator needs
 blood-solana idl tally --address ADDRESS --out tally.json      # the address that deploy printed
 node $REPO/clients/generate.ts tally.json clients              # writes clients/tally/
-npm install @solana/kit
+npm init -y && npm pkg set type=module                         # a package.json, if the project has none
+npm install @solana/kit@8.7.0                                  # the version that the generator is tested with
 ```
 
 The client knows the accounts, derives the counter's address, and gives your errors their names. In `count.ts`:

@@ -3,7 +3,7 @@
 The first step of this project, kept for regression testing: one scalar Blood function linked into a
 Pinocchio program whose account handling is Rust.
 
-This is a **reconstruction**. The original proof of concept was not available, so it was rewritten
+This is a **reconstruction**. The code of the experiment that started this project was not kept, so it was rewritten
 from its description: Blood 0.0.19 IR, platform-tools v1.59 clang, `sbpf-solana-solana` (sBPF v0),
 Pinocchio 0.12.0, LiteSVM. The original reported 49 CU inline, 50 CU external Rust and 50 CU external
 Blood. Its account handler is not known, so those figures cannot be compared with the ones here. What

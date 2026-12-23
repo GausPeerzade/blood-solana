@@ -7,15 +7,15 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 - [x] Blood 0.0.19 from source to IR, and sBPF from ELF to compute units (`docs/research/`)
 - [x] Four strategies compared and one recommended (`docs/architecture.md`)
 - [x] Default pipeline on the released compiler: rewrites its IR, links, checks the image
-- [x] Native sBPF target as a patch to the compiler: the counter's code is byte-identical to the default
-      pipeline's. Its test suite was only run partly, and not with clang 23
+- [x] Native sBPF target as a patch to the compiler: the code of the counter of that time was byte-identical to the default
+      pipeline's. The SDK has since come to need helpers that the patch lacks (ROADMAP.md). Its test suite was only run partly, and not with clang 23
 
 ## Phase 2: native programs
 
 - [x] First milestone: a counter with no Rust on chain, running in LiteSVM, 28 CU
 - [x] Entrypoint, account access, owner, writable and signer checks, checked arithmetic, errors
 - [x] Scalar baseline kept as a regression test. It is a reconstruction: 43 CU inline and 50 external
-      here, 49 and 50 in the original, whose account handler was not available
+      here, 49 and 50 in the experiment that started this project, whose account handler was not kept
 
 ## Phase 3: SDK
 
@@ -23,8 +23,8 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
       close, system calls, clock and rent, zero-copy data, exact 128-bit `mul_div`
 - [x] No allocation anywhere
 - [x] Declared accounts and layouts (`@derive(solana.Check)`, `@derive(solana.Layout)`), dispatch on an enum, and
-      a description of both for tools. The counter costs 29 CU against 28 by hand, and the escrow 3,761
-      against 3,725, with six more checks. 92 on-chain cases: removing any one of the declared checks fails a case or stops the build. 90 wrong
+      a description of both for tools. The counter costs 29 CU against 28 by hand, and the escrow 3,751
+      against 3,725, with six more checks. 94 on-chain cases: removing any one of the declared checks fails a case or stops the build. 92 wrong
       declarations are refused (`scripts/refusals.py`)
 
 ## Applications
@@ -58,7 +58,7 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 - [x] `init`, `build`, `test`, `benchmark`, `verify`
 - [x] A program to start from (`programs/blood/starter`) and [a guide](docs/guide.md) from an empty folder to a TypeScript client. `scripts/guide.sh` runs it
 - [x] The command and the build pipeline written in Blood (`tools/`), in place of the Rust ones. Compared with them before
-      those were removed: identical bytes for all 19 programs, also with `--null-checks`; the same report for all 917 cases;
+      those were removed: identical bytes for all 19 programs of that time, also with `--null-checks`; the same report for all 917 cases;
       the same `init`; the same numbers from a full `benchmark`, apart from rebuild times; and the same words for 98 kinds of
       wrong input. Seven more, all broken TOML, are refused in other words. Solana's VM and loader stay Rust, in a helper
       process (`crates/vm`)
@@ -75,6 +75,9 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
       (`scripts/prove.py`), the SDK's offsets compared with Solana's own code, and the committed bytes of every program built
       again (`scripts/reproduce.sh`). [docs/verification.md](docs/verification.md) says what each shows and what it does not
 - [ ] Formal verification of the compiled programs: nothing here does that
+
+- [x] A search for hostile accounts that the three applications would accept (`scripts/hostile.sh`). Every account of a prepared world in every
+      place, and 20,000 random instructions for each program: CI runs that on every push. A longer search is in the seventh review below
 
 ## Review
 
@@ -93,8 +96,8 @@ checked the fixes. What they found and what was done:
 | Without null checks, LLVM could treat a load from address 0 as impossible | High | Declared as defined behaviour |
 | Comparing slices of unknown length crashed the backend | High | Uses `sol_memcmp_` |
 | `deploy` could be pointed at mainnet with a crafted URL | High | Stricter parsing, with tests |
-| Escrow: the taker had no minimum, and could be made to pay nothing to the maker | Medium | Both refused, in all four implementations |
-| Lending with an empty reserve, swap with an empty side | Medium | Both refused, in all four implementations |
+| Escrow: the taker had no minimum, and could be made to pay nothing to the maker | Medium | Both refused, in all implementations |
+| Lending with an empty reserve, swap with an empty side | Medium | Both refused, in all implementations |
 | Benchmark notes were not re-checked; cases could say things that were ignored | Medium | Fixed, with tests |
 | Parallel builds shared files | Medium | Each has its own folder. Eight at once were tried by hand; there is no automatic test. Once, Blood itself stopped with "superseded by a newer owner" when two of its commands ran together; running again worked |
 
@@ -198,3 +201,23 @@ stayed lost at most 0.07%.
 | 5 kinds of changes to the code went unnoticed | Tests | A case for each |
 
 In four crashes of the test cases, two lenders who put in the same end with the same, but for units that are rounded. By the rule before, the fast one of them kept 88% and left 47% in the hardest.
+
+### Seventh review: before the first release
+
+Two agents who had not written it reviewed commit `28db218` on 2026-12-23. One followed the documentation as a stranger and checked its numbers, and the other
+attacked the three applications with 1.32 million instructions whose accounts, flags and numbers were changed. 31,731 of those succeeded, and
+none took anything from someone who had not signed or broke the books. The search is now `scripts/hostile/`.
+
+| Finding | Severity | Result |
+|---|---|---|
+| `T.write` stored an address twice when it was given addresses read from the same account, in other places | Medium | All addresses are read before the first write. No application did this. Creating a market costs 58 units more |
+| A new account without `seeds` compiled, so the caller could have it created at any address, their own wallet's among them. The comments of `create_signed` promised a check that nobody made | Medium | Refused, unless the account has `seeds`, `address` or `signer`, and the comments say what is not checked. All applications had `seeds` |
+| A layout without a `kind` takes a stranger's account full of zeroes | Low to medium | Documented |
+| `scripts/devnet.sh` took a URL of another host for a validator on this machine, went on when a balance could not be read, and left Pyth's key in the environment of what it starts | Low to medium | Fixed |
+| `deploy` believed the name `localhost`, which can lead to mainnet through a tunnel | Low | It asks the node which network it is |
+| `verify --against` could compare a build with itself | Low | It reads the file first |
+| The local validators answer from outside the machine, and the scripts said they do not | Low | The scripts and the guide say so. The validator has no option for it |
+| Ctrl-C left a validator and temporary files behind | Low | Fixed |
+| The guide started the validator before the key that it funds | Documentation | Fixed |
+| The declared escrow's cost was out of date, and nothing checked it | Documentation | Corrected, and measured with the others |
+| Claims about the compiler patch, macOS and `benchmark --check` said more than was so | Documentation | Corrected |

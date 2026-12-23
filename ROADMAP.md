@@ -14,6 +14,7 @@ the order it should happen in.
 
 ## 2. The compiler target
 
+- [ ] Add the helpers that the SDK has come to need since (`__bls_slot*` in `tools/sbpf/runtime.blood`), and run all programs through it.
 - [ ] Run Blood's own test suite on the patch with clang 23, which it requires.
 - [ ] Offer the patch to the Blood project.
 - [ ] Give Solana an OS tag of its own, and leave Blood's hosted runtime out of the output.
@@ -40,7 +41,7 @@ the order it should happen in.
 
 - [ ] Comments on data and on fields of layouts in a program's description, for its clients.
 - [ ] Declared accounts: optional accounts, lists of unknown length, and creating accounts by declaration.
-- [ ] Random sequences of instructions with hostile accounts against the three applications. `scripts/stories.sh` runs random uses of them, in which every
-      account is the right one, and `blood-solana compare` changes accounts too, but only for single instructions of programs that have several implementations.
+- [ ] Sequences of instructions with hostile accounts against the three applications, also in one transaction. `scripts/stories.sh` runs long uses in which
+      every account is the right one, and `scripts/hostile.sh` single instructions with wrong ones.
 
 [docs/proposals.md](docs/proposals.md) has the reasoning for most of these.

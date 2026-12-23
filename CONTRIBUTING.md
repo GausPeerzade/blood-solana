@@ -22,7 +22,7 @@ fit together.
 | `sdk/` | also `scripts/refusals.py`, `cargo test --release`, `blood-solana compare` and `blood-solana benchmark --check` |
 | `tools/` | also `(cd tools && blood check && blood test)` and `scripts/reproduce.sh`: the pipeline must give the same bytes unless that is the point |
 | `sdk/math.blood` or a formula | also `scripts/prove.py`, which needs Z3 4.15.3 in `Z3` or on the path |
-| `escrow_app`, `amm_app`, `lending_app` | also `scripts/stories.sh` and `scripts/clients.sh` |
+| `escrow_app`, `amm_app`, `lending_app` | also `scripts/stories.sh`, `scripts/hostile.sh` and `scripts/clients.sh`. A new instruction needs its honest use in `scripts/hostile/worlds.py` |
 | `starter` or `docs/guide.md` | also `scripts/guide.sh` |
 
 CI runs all of these on every push, apart from the parts that need a validator (`scripts/clients.sh all`, `scripts/guide.sh all`, `scripts/localnet.sh`). Say in the

@@ -15,7 +15,7 @@ the table's notes show what the program really answered, and the run fails if on
 |---|---|---|
 | Blood | 0.0.19 | This repository's SDK, as the examples use it |
 | Bare Rust | `solana-define-syscall` 5.4.0 | A control: no framework, only syscalls and pointers. The formulas are the same file as Pinocchio's |
-| Pinocchio | 0.12.0 | Hand-tuned: `program_entrypoint_with_r2!`, no allocator, unsafe zero-copy reads |
+| Pinocchio | 0.12.0 | Optimized: `program_entrypoint_with_r2!`, no allocator, unsafe zero-copy reads |
 | Native Rust | `solana-program` 6.0.0 | Ordinary: the standard entrypoint, checked parsing, `invoke` |
 | Anchor | 1.2.2 | Ordinary: constraints in `#[derive(Accounts)]`, no type tags so that data is the same |
 
@@ -42,7 +42,8 @@ repeats the first proof of concept, on sBPF v0.
 
 ## Reading it fairly
 
-- Pinocchio is ahead of Blood in most rows. Its versions were tuned by hand and read account data through
+- All versions, in every language, were written by the same AI agents, and nobody who knows Pinocchio or Anchor well has looked at them yet.
+- Pinocchio is ahead of Blood in most rows. Its versions were optimized with care and read account data through
   unsafe casts. Blood's checks each access and each reuse of a CPI record.
 - Native Rust and Anchor are written the usual way. Someone could tune them closer to Pinocchio.
 - `arithmetic` depends on one trick. sBPF v3 has no instruction for the high half of a product, so an
@@ -58,5 +59,4 @@ repeats the first proof of concept, on sBPF v0.
   callee uses, the same for all. The difference between rows is the program.
 - Bare Rust shows how much of a difference is Pinocchio and not Rust: nearly none in units. It is behind Blood in the three groups
   that make one plain call, because the SDK writes the records of a call in an order chosen for sBPF. Rust could do that too.
-- Pinocchio's and the bare versions were written by the same author as Blood's, and reviewed only here. Corrections
-  from people who know these frameworks well are welcome.
+- Corrections from people who know these frameworks well are welcome.
