@@ -1,0 +1,56 @@
+# Progress
+
+Updated 2026-12-23. A box is ticked only if the thing was built and its check was run.
+
+## Phase 1: compiler research
+
+- [x] Blood 0.0.19 from source to IR, and sBPF from ELF to compute units (`docs/research/`)
+- [x] Four strategies compared and one recommended (`docs/architecture.md`)
+- [x] Default pipeline on the released compiler: rewrites its IR, links, checks the image
+- [x] Native sBPF target as a patch to the compiler: the counter's code is byte-identical to the default
+      pipeline's. Its test suite was only run partly, and not with clang 23
+
+## Phase 2: native programs
+
+- [x] First milestone: a counter with no Rust on chain, running in LiteSVM, 29 CU
+- [x] Entrypoint, account access, owner, writable and signer checks, checked arithmetic, errors
+- [x] Scalar baseline kept as a regression test. It is a reconstruction: 43 CU inline and 50 external
+      here, 49 and 50 in the original, whose account handler was not available
+
+## Phase 3: SDK
+
+- [x] Addresses, accounts, instruction data, errors, logs, syscalls, PDAs, CPI, SPL Token transfer and
+      close, system calls, clock and rent, zero-copy data, exact 128-bit `mul_div`
+- [x] No allocation anywhere
+
+## Phase 4: benchmarks
+
+- [x] Eleven programs in Blood, Pinocchio, native Rust and Anchor, on the same cases
+- [x] Compute units, size, instructions, memory written, rebuild time
+
+## Phase 5: tools
+
+- [x] `init`, `build`, `test`, `benchmark`, `verify`
+- [x] `deploy` refuses anything but a test network. Its hand-over to the Solana CLI was **not** run
+- [ ] Interface descriptions, clients, declarative constraints, formal verification: looked at only
+      (`docs/proposals.md`)
+
+## Review
+
+Two reviewers who had not written the code tested the SDK and the build pipeline. What they found and
+what was done:
+
+| Finding | Severity | Now |
+|---|---|---|
+| After an account was resized, the next one could be read from attacker-written bytes | Critical | Accounts come from the loader's pointer table. `guards` repeats the attack, and the old code fails it |
+| A second live `Seeds` or `Invoke` silently replaced the first | High | The older one traps |
+| Sending lamports to an address first blocked its creation | High | Topped up, allocated and assigned instead |
+| Without null checks, LLVM could treat a load from address 0 as impossible | High | Declared as defined behaviour |
+| Comparing slices of unknown length crashed the backend | High | Uses `sol_memcmp_` |
+| `deploy` could be pointed at mainnet with a crafted URL | High | Stricter parsing, with tests |
+| Escrow: the taker had no minimum, and could be made to pay nothing to the maker | Medium | Both refused, in all four implementations |
+| Lending with an empty reserve, swap with an empty side | Medium | Both refused, in all four implementations |
+| Parallel builds shared files; benchmark notes were not re-checked; cases could say things that were ignored | Medium | Fixed, with tests |
+
+The syscall list was also wrong: it offered three syscalls mainnet does not register, and lacked three
+that it does. A test now compares it with agave's.
