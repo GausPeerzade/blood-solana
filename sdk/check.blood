@@ -66,7 +66,7 @@ pub struct CheckAttrs {
     /// The account is this program (`IncorrectProgramId`).
     program: str = ""
     /// Nothing was created at this address yet (`AccountAlreadyInitialized`). Lamports do not count. An account that is created needs
-    /// `seeds`, `address` or `signer`, or the caller could choose where. With `signer`, make it `distinct` from the payer.
+    /// `seeds`, or the caller could choose where. The SDK does not create accounts that have a key of their own.
     init: bool = false
     /// The program that owns the account (`InvalidAccountOwner`). When it is another account or a data field, the
     /// caller chooses it, so the account's bytes cannot be named then.

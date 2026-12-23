@@ -171,7 +171,7 @@ pub fn TokenProgram.burn(p: TokenProgram, from: Account, mint: Account, authorit
     c.call()
 }
 
-/// Creates a token account that signs with `seeds`, for tokens of `mint` that `authority` may move. As in `SystemProgram.create_signed`,
+/// Creates a token account, signing for it with `seeds`, for tokens of `mint` that `authority` may move. As in `SystemProgram.create_signed`,
 /// whether `account` is at the address that `seeds` give must have been checked before.
 /// The token program checks that `mint` is a mint.
 @inline
@@ -185,7 +185,7 @@ pub fn TokenProgram.create_account_signed(p: TokenProgram, system: SystemProgram
     c.call()
 }
 
-/// Creates a mint that signs with `seeds`. `authority` may mint, and nobody may freeze. As in `SystemProgram.create_signed`, whether `mint`
+/// Creates a mint, signing for it with `seeds`. `authority` may mint, and nobody may freeze. As in `SystemProgram.create_signed`, whether `mint`
 /// is at the address that `seeds` give must have been checked before.
 @inline
 pub fn TokenProgram.create_mint_signed(p: TokenProgram, system: SystemProgram, payer: Account, mint: Account, decimals: u8, authority: Address, seeds: Seeds) needs { Vm, Cpi, Sysvar } fails { ProgramError } {
