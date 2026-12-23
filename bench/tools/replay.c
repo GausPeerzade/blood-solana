@@ -5,6 +5,10 @@
  *   clang ... -o FILE              copies the recorded FILE; the same for ld.lld
  *   anything --version             prints what the real one printed
  *
+ * As `replay --time COMMAND...` it runs COMMAND and prints its wall time and CPU time in ms and the
+ * peak memory in KB of its largest process. (Started from Python, a command's peak is at least
+ * Python's own.)
+ *
  * $REPLAY holds the recordings: `blood.version`, `clang.version`, and a folder for each program with the
  * files of its build. The folder is named by the start of the output's folder, up to `.`. */
 #include <dirent.h>
@@ -12,7 +16,10 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static void copy(const char *from, const char *to) {
@@ -25,9 +32,30 @@ static void copy(const char *from, const char *to) {
   close(out);
 }
 
+static int measure(char **command) {
+  struct timespec a, b;
+  struct rusage use;
+  int status;
+  clock_gettime(CLOCK_MONOTONIC, &a);
+  pid_t child = fork();
+  if (child == 0) {
+    int null = open("/dev/null", O_RDWR);
+    for (int fd = 0; fd < 3; fd++) dup2(null, fd);
+    execv(command[0], command);
+    _exit(127);
+  }
+  if (child < 0 || wait4(child, &status, 0, &use) < 0) return 1;
+  clock_gettime(CLOCK_MONOTONIC, &b);
+  if (status) return 1;
+  double cpu = (use.ru_utime.tv_sec + use.ru_stime.tv_sec) * 1e3 + (use.ru_utime.tv_usec + use.ru_stime.tv_usec) / 1e3;
+  printf("%.4f %.4f %ld\n", (b.tv_sec - a.tv_sec) * 1e3 + (b.tv_nsec - a.tv_nsec) / 1e6, cpu, use.ru_maxrss);
+  return 0;
+}
+
 int main(int argc, char **argv) {
   const char *top = getenv("REPLAY"), *name = strrchr(argv[0], '/'), *out = 0;
   char from[4096], to[4096], program[256] = "";
+  if (argc > 2 && !strcmp(argv[1], "--time")) return measure(argv + 2);
   name = name ? name + 1 : argv[0];
   if (!top) return 1;
   if (argc == 2 && !strcmp(argv[1], "--version")) {
