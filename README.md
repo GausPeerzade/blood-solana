@@ -4,8 +4,8 @@ Solana programs written entirely in [Blood](https://github.com/anomalyco/blood):
 allocations, and compute costs near those of hand-tuned
 [Pinocchio](https://github.com/anza-xyz/pinocchio).
 
-**Status: pre-alpha.** It runs in LiteSVM only. Nothing here was deployed or audited. Do not use it with
-real funds. [PROGRESS.md](PROGRESS.md) says what is finished and [ROADMAP.md](ROADMAP.md) what is not.
+**Status: pre-alpha.** It runs in LiteSVM and on a local Solana 4.3.2 validator. It was never deployed to a
+public network and is not audited. Do not use it with real funds. [PROGRESS.md](PROGRESS.md) says what is finished and [ROADMAP.md](ROADMAP.md) what is not.
 
 ```blood
 fn process(c: solana.Context) needs { solana.Vm } fails { solana.ProgramError } {
@@ -66,6 +66,9 @@ cd tally
 blood-solana test
 ```
 
+To deploy to a validator on your own machine, call the programs there and compare the costs, run
+`scripts/setup.sh --with-solana` and then `scripts/localnet.sh`.
+
 | Command | What it does |
 |---|---|
 | `blood-solana init NAME` | Starts a workspace with the SDK and one program |
@@ -73,7 +76,7 @@ blood-solana test
 | `blood-solana test [PROGRAM]...` | Runs Blood's tests, then every case in `cases.toml` in LiteSVM |
 | `blood-solana benchmark [GROUP]...` | Measures every implementation in `bench/suite.toml` |
 | `blood-solana verify PROGRAM` | Builds twice and compares bytes, or compares with a file you give |
-| `blood-solana deploy PROGRAM --url URL` | Hands over to the Solana CLI; refuses anything but a test network. Not tried against a network yet |
+| `blood-solana deploy PROGRAM --url URL` | Deploys with the Solana CLI, reads the program back and compares it. Refuses anything but a test network |
 
 ## Layout
 

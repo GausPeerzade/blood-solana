@@ -31,7 +31,11 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 ## Phase 5: tools
 
 - [x] `init`, `build`, `test`, `benchmark`, `verify`
-- [x] `deploy` refuses anything but a test network. Its hand-over to the Solana CLI was **not** run
+- [x] `deploy` with the Solana CLI, read back and compared; refuses anything but a test network
+- [x] Local validator test (`scripts/localnet.sh`, Solana 4.3.2 with mainnet's active features): all eleven
+      programs deployed and one upgraded. Seven were called, and every case that is also in the results
+      table cost the same units as in LiteSVM. `accounts`, `escrow`, `amm` and `lending` were deployed there
+      but not called
 - [ ] Interface descriptions, clients, declarative constraints, formal verification: looked at only
       (`docs/proposals.md`)
 

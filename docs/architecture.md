@@ -113,9 +113,14 @@ computes it from the specification with Python's unbounded integers, never from 
 Blood's own `test` blocks check pure functions with random inputs. `programs/blood/guards` holds misuse
 and hostile accounts, and `probe` the operations the pipeline must translate.
 
+`scripts/localnet.sh` deploys through the real loader to a validator on this machine, with mainnet's
+active features, calls the programs whose accounts a client can create, and requires the same results and
+compute units as LiteSVM.
+
 ## Known limits
 
-- Tested only in LiteSVM 0.18.5, on Linux x86-64. Never deployed, and not audited.
+- Tested in LiteSVM 0.18.5 and on a local Solana 4.3.2 validator, on Linux x86-64. Never on a public
+  network, and not audited.
 - One Blood version. The rewrite refuses IR with another data layout or triple, but a new release could
   change the text in ways it does not see. The tests are what would catch that.
 - Blood's ownership checker is not a security boundary, by its own documentation.

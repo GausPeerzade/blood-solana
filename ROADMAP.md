@@ -5,8 +5,10 @@ the order it should happen in.
 
 ## 1. Before anyone else relies on it
 
-- [ ] Deploy to a local validator and then devnet, through the real loader instructions. So far every
-      program ran in LiteSVM only.
+- [ ] Deploy to devnet. **Needs the owner's yes**, because it is a public network. On a local validator it
+      works.
+- [ ] Instructions that set up an escrow, a pool and a reserve, so that a client can use those programs
+      outside the test runner.
 - [ ] A security review by someone who did not work on it, starting with `sdk/` and `retarget.rs`.
 - [ ] Continuous integration: `cargo test`, `blood-solana test`, and a check that compute units did not
       rise without the results file changing.
