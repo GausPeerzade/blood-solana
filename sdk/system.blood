@@ -61,14 +61,15 @@ pub fn transfer_signed(program: Account, from: Account, to: Account, lamports: u
     system_transfer(program, from, to, lamports)?.call_signed(seeds)
 }
 
-/// `SystemProgram.create_signed`, for a program that was not checked yet.
+/// `SystemProgram.create_signed`, for a program that was not checked yet. It does not check the account's address either.
 @inline
 pub fn create_account_signed(program: Account, payer: Account, account: Account, lamports: u64, space: u64, owner: Address, seeds: Seeds) needs { Vm, Cpi } fails { ProgramError } {
     SystemProgram.load(program)?.create_signed(payer, account, lamports, space, owner, seeds)?
 }
 
-/// Creates the account at the address `seeds` give, owned by `owner`, and brings it to at least
-/// `lamports` from `payer`.
+/// Creates the account, owned by `owner`, and brings it to at least `lamports` from `payer`. The program signs for the address that `seeds`
+/// give, but **this does not check that `account` is at that address**: an account whose own key signed the transaction is accepted too, the
+/// payer's among them. Declare the account with `seeds:`, or call `Seeds.require_found` first.
 @inline
 pub fn SystemProgram.create_signed(p: SystemProgram, payer: Account, account: Account, lamports: u64, space: u64, owner: Address, seeds: Seeds) needs { Vm, Cpi } fails { ProgramError } {
     // Anyone can send lamports to an address before it exists. `CreateAccount` then refuses it, which

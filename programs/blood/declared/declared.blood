@@ -78,7 +78,14 @@ pub struct Create {
 }
 
 @derive(Copy, solana.Check)
-pub struct Vacant { @solana.Check(init, writable) new: solana.Account }
+pub struct Vacant { @solana.Check(init, writable, seeds: "'vacant'") new: solana.Account }
+
+/// Three addresses that each move one place, in one write.
+@derive(Copy, solana.Layout)
+pub struct Ring { @solana.Layout(kind: 9) kind: u16, a: solana.AddressRef, b: solana.AddressRef, c: solana.AddressRef }
+
+@derive(Copy, solana.Check)
+pub struct Turn { @solana.Check(writable) ring: solana.State<Ring> }
 
 /// One of each type that instruction data can hold.
 @derive(Copy, solana.Check)
@@ -90,6 +97,7 @@ pub enum Instruction {
     @solana.Check(tag: 200) Data(Data)
     /// Neither accounts nor data.
     Ping
+    @solana.Check(tag: 201) Turn(Turn)
 }
 
 fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi, solana.Sysvar, solana.Output } fails { solana.ProgramError } {
@@ -108,6 +116,10 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi, solana.
             solana.return_u64(a.a.to_u64() + a.b.to_u64() + a.c.to_u64() + a.d)
         }
         .Ping => solana.return_u64(1)
+        .Turn(a) => {
+            let ring = Ring.read(a.ring.data())
+            Ring.write(a.ring.data(), Ring { a: ring.b, b: ring.c, c: ring.a, ..ring })
+        }
     }
 }
 

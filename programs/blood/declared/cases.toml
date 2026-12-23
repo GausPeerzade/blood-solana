@@ -893,7 +893,7 @@ after.payer = { lamports = 10000000000 }
 name = "vacancy"
 data = ["u8:8"]
 accounts = [
-  { name = "new", writable = true, missing = true },
+  { name = "new", writable = true, missing = true, pda = ["str:vacant"] },
 ]
 
 [[case]]
@@ -901,7 +901,7 @@ name = "vacancy: refuses an account with data"
 data = ["u8:8"]
 expect = "AccountAlreadyInitialized"
 accounts = [
-  { name = "new", writable = true, missing = false, data = ["u8:0"] },
+  { name = "new", writable = true, missing = false, pda = ["str:vacant"], data = ["u8:0"] },
 ]
 
 [[case]]
@@ -909,7 +909,7 @@ name = "vacancy: refuses another program's account"
 data = ["u8:8"]
 expect = "AccountAlreadyInitialized"
 accounts = [
-  { name = "new", writable = true, missing = false, owner = "token", lamports = 5000000 },
+  { name = "new", writable = true, missing = false, pda = ["str:vacant"], owner = "token", lamports = 5000000 },
 ]
 
 [[case]]
@@ -917,7 +917,15 @@ name = "vacancy: refuses a read-only account"
 data = ["u8:8"]
 expect = "InvalidArgument"
 accounts = [
-  { name = "new", writable = false, missing = true },
+  { name = "new", writable = false, missing = true, pda = ["str:vacant"] },
+]
+
+[[case]]
+name = "vacancy: refuses another address"
+data = ["u8:8"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "new", writable = true, missing = true, pda = ["str:other"] },
 ]
 
 [[case]]
@@ -964,6 +972,14 @@ return_data = ["u64:1"]
 name = "an instruction without data fields ignores what follows its tag"
 data = ["u8:10", "u8:9"]
 return_data = ["u64:1"]
+
+[[case]]
+name = "addresses that change places in one write"
+data = ["u8:201"]
+accounts = [
+  { name = "ring", writable = true, owner = "program", data = ["u16:9", "key:token", "key:system", "key:program"] },
+]
+after.ring = { data = ["u16:9", "key:system", "key:program", "key:token"] }
 
 [[case]]
 name = "refuses no data"

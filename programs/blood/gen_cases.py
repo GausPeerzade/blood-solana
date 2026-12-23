@@ -583,10 +583,11 @@ def declared():
         sent_rows = rows | {"note": {**new, "missing": False, "lamports": sent}}
         out.append(case(f"creation: works when someone sent {sent} lamports first", data=make, accounts=[{"name": k, **r} for k, r in sent_rows.items()],
                         after={"note": {**made, "lamports": max(sent, cost)}, "payer": {"lamports": 10**10 - max(cost - sent, 0)}}))
-    group("vacancy", ["u8:8"], {"new": {"writable": True, "missing": True}}, {}, [
+    group("vacancy", ["u8:8"], {"new": {"writable": True, "missing": True, "pda": ["str:vacant"]}}, {}, [
         ("an account with data", "AccountAlreadyInitialized", {"new": {"missing": False, "data": ["u8:0"]}}),
         ("another program's account", "AccountAlreadyInitialized", {"new": {"missing": False, "owner": "token", **plain}}),
         ("a read-only account", "InvalidArgument", {"new": {"writable": False}}),
+        ("another address", "InvalidSeeds", {"new": {"pda": ["str:other"]}}),
     ])
     fields = ["u8:200", "u8:255", "u16:65535", "u32:4294967295", "u64:9", "i64:-5", "key:token", "key:token"]
     group("data", fields, {}, {"return_data": u64s(255 + 65535 + 4294967295 + 9)}, [
@@ -598,6 +599,8 @@ def declared():
     out += [
         case("neither accounts nor data", data=["u8:10"], return_data=u64s(1)),
         case("an instruction without data fields ignores what follows its tag", data=["u8:10", "u8:9"], return_data=u64s(1)),
+        case("addresses that change places in one write", data=["u8:201"], accounts=[{"name": "ring", "writable": True, "owner": "program", "data": ["u16:9", "key:token", "key:system", "key:program"]}],
+             after={"ring": {"data": ["u16:9", "key:system", "key:program", "key:token"]}}),
         case("refuses no data", expect="InvalidInstructionData"),
         case("refuses the place of a variant that has its own tag", expect="InvalidInstructionData", data=["u8:9"]),
         case("refuses an unknown tag", expect="InvalidInstructionData", data=["u8:11"]),

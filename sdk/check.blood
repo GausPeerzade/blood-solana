@@ -20,7 +20,7 @@
 /// | Type | What it is |
 /// |---|---|
 /// | `Account` | An account of which only what its attribute says was checked |
-/// | `State<T>` | An account of this program that holds exactly one `T`, a `Layout` |
+/// | `State<T>` | An account of this program that holds exactly one `T`, a `Layout`. See below when `T` has no `kind` |
 /// | `New<T>` | An account that does not exist yet and will hold a `T` |
 /// | `TokenAccount`, `Mint` | An initialized account of the SPL Token program |
 /// | `SystemProgram`, `TokenProgram` | That program, with its calls |
@@ -30,6 +30,10 @@
 /// Accounts after the declared ones are allowed and ignored. One account can stand for several fields
 /// unless `distinct` forbids it, so say that wherever two fields are written. Data must have exactly the declared length;
 /// a struct without data fields does not look at the data.
+///
+/// Anyone can create an account that your program owns, of any length and full of zeroes. A layout with a `kind`, which is never 0, tells such
+/// an account from one that the program wrote. So a `State<T>` without a `kind`, and an `Account` with `owner` and `len`, need `seeds` or a
+/// stored `address` wherever zeroes would do harm.
 ///
 /// ## Order
 ///
@@ -61,7 +65,8 @@ pub struct CheckAttrs {
     writable: bool = false
     /// The account is this program (`IncorrectProgramId`).
     program: str = ""
-    /// Nothing was created at this address yet (`AccountAlreadyInitialized`). Lamports do not count.
+    /// Nothing was created at this address yet (`AccountAlreadyInitialized`). Lamports do not count. An account that is created needs
+    /// `seeds`, `address` or `signer`, or the caller could choose where. With `signer`, make it `distinct` from the payer.
     init: bool = false
     /// The program that owns the account (`InvalidAccountOwner`). When it is another account or a data field, the
     /// caller chooses it, so the account's bytes cannot be named then.

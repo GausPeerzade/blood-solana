@@ -103,8 +103,7 @@ priv fn wire_read(mut b: std.meta.Builder, s: std.meta.Schema, w: WireField, dat
 
 priv fn wire_write(mut b: std.meta.Builder, s: std.meta.Schema, w: WireField, data: std.meta.Expr, value: std.meta.Expr) -> std.meta.Expr fails { std.meta.Refused } {
     let at = std.meta.u64_lit(mut b, w.at)
-    let whole = if w.how == "address" && !w.copied { call(mut b, s, "solana.AddressRef.get", [value])? } else { value }
-    call(mut b, s, "solana.Data.set_${w.how}", [data, at, whole])?
+    call(mut b, s, "solana.Data.set_${w.how}", [data, at, value])?
 }
 
 priv fn layout_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
@@ -123,7 +122,10 @@ priv fn layout_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
     let data = std.meta.param(mut b, 0)
     let value = std.meta.param(mut b, 1)
     let reads: Vec<std.meta.FieldInit> = []
-    let writes: Vec<std.meta.Expr> = []
+    let writes: Vec<std.meta.Step> = []
+    // An `AddressRef` can point into the account that is written, so all of them are read before the first write.
+    let first: Vec<std.meta.Step> = []
+    let address_ty = named_ty(mut b, std.meta.declared_use(s, "solana.Address")?)
     let size: u64 = 0
     let marker: Option<u64> = .None
     let kind: u64 = 0
@@ -146,9 +148,15 @@ priv fn layout_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
                 4 => std.meta.Literal.U32 { value: kind.to_u32() }
                 _ => std.meta.Literal.U64 { value: kind }
             } })
-            writes.push(wire_write(mut b, s, w, data, lit)?)
+            writes.push(std.meta.Step.Do { expr: wire_write(mut b, s, w, data, lit)? })
         } else {
-            writes.push(wire_write(mut b, s, w, data, quote { $value.$(f.name) })?)
+            let field = quote { $value.$(f.name) }
+            let whole = if w.how == "address" && !w.copied {
+                let name = "address_".concat(f.name)
+                first.push(std.meta.Step.Let { name: name.clone(), ty: address_ty, value: call(mut b, s, "solana.AddressRef.get", [field])? })
+                std.meta.local(mut b, name)
+            } else { field }
+            writes.push(std.meta.Step.Do { expr: wire_write(mut b, s, w, data, whole)? })
         }
     }
     let size_lit = std.meta.u64_lit(mut b, size)
@@ -156,7 +164,9 @@ priv fn layout_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
     let mark = quote { $marker_def { at: $m_at, size: $m_size, value: $kind } }
     let target = s.target
     let read = quote { $target { ..$reads } }
-    let write = std.meta.block_stmts(mut b, writes)
+    for w in move writes { first.push(w) }
+    let done = std.meta.unit(mut b)
+    let write = std.meta.seq(mut b, first, done)
     let text = std.meta.str_lit(mut b, json_layout(info.name, info.doc, wires))
     let trap = std.meta.OverflowMode.Default
     std.meta.items(b, [

@@ -2,7 +2,7 @@
 """Checks that wrong declarations stop the build, each with the message that explains it.
 
 Every declaration below goes into one throwaway package, `blood check` runs once, and each must be
-refused for its own reason. Needs `blood` on the path, or BLOOD set to it."""
+refused for its own reason. Uses the `blood` in BLOOD, or the one that scripts/setup.sh installed, or the one on the path."""
 import os
 import re
 import shutil
@@ -12,6 +12,8 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+SET_UP = Path(os.environ.get("BLOOD_SOLANA_HOME", Path.home() / ".cache/blood-solana")) / "blood/bin/blood"
+BLOOD = os.environ.get("BLOOD") or (str(SET_UP) if SET_UP.exists() else shutil.which("blood")) or sys.exit("refusals: run scripts/setup.sh first")
 
 GOOD = """
 @derive(solana.Layout)
@@ -38,7 +40,7 @@ pub struct Apart { one: solana.State<Kind33>, two: solana.State<Two33>, more: so
 @derive(solana.Check)
 pub struct TakesPlain { a: solana.State<Plain33> }
 @derive(solana.Check)
-pub struct MakesOther { @solana.Check(writable) a: solana.New<Other33> }
+pub struct MakesOther { @solana.Check(writable, seeds: "'x'") a: solana.New<Other33> }
 @derive(solana.Check)
 pub enum Either { A(Apart), B(Fine) }
 """
@@ -72,7 +74,7 @@ WRONG = [
     ("a range without its end", [check('owner: "THIS_PROGRAM", len: 40', "b"), check('address: "b[0..32"')], "misses a `]`"),
     ("a range of words", [check('owner: "THIS_PROGRAM", len: 40', "b"), check('address: "b[x..y]"')], "needs numbers"),
     ("a state's bytes by position", ["pool: " + POOL, check('address: "pool[1..33]"')], "name the field instead"),
-    ("bytes of an account that does not exist yet", [check("writable", "pool", "solana.New<Pool>"), check('address: "pool.vault"')], "`pool` does not exist yet"),
+    ("bytes of an account that does not exist yet", [check("writable, seeds: \"'pool'\"", "pool", "solana.New<Pool>"), check('address: "pool.vault"')], "`pool` does not exist yet"),
     ("an owner read from stored bytes", ["pool: " + POOL, check('owner: "pool.vault"')], "`owner` is checked before stored bytes can be trusted"),
     ("itself as its address", [check('address: "a"')], "`address` names the field itself"),
     ("itself as distinct", [check('distinct: "a"')], "`distinct` names the field itself"),
@@ -92,6 +94,8 @@ WRONG = [
     ("a constant authority", [check('authority: "SYSTEM_PROGRAM"', ty=TOKENS)], "`authority` cannot be a constant"),
     ("a new account that is read-only", [check("init")], "must be `writable`"),
     ("a `New` that is read-only", ["a: solana.New<Pool>"], "must be `writable`"),
+    ("a new account that could be anywhere", [check("init, writable")], "nothing says where this account must be"),
+    ("a `New` that could be anywhere", [check("writable", ty="solana.New<Pool>")], "nothing says where this account must be"),
     ("a new account with an owner", [check('init, writable, owner: "THIS_PROGRAM"')], "has no `owner` or `len`"),
     ("a new account with a chosen bump", [check('init, writable, seeds: "\'x\'", bump: "bump"'), "bump: u8"], "leave `bump` out"),
     ("a bump without seeds", [check('bump: "bump"'), "bump: u8"], "`bump` needs `seeds`"),
@@ -154,7 +158,7 @@ def run(body):
         (top / "workspace.blood").write_text(f'Workspace {{ members: ["sdk", "p"], toolchain: "{version}" }}\n')
         (top / "p/package.blood").write_text('Package { name: "p", src: ".", caps: [], deps: [Dep { name: "solana", allow_ffi: true }] }\n')
         (top / "p/p.blood").write_text("namespace p\n" + GOOD + body)
-        out = subprocess.run([os.environ.get("BLOOD", "blood"), "check", "--all-errors"], cwd=top, env={**os.environ, "BLOOD_TOOLCHAIN": "local"}, capture_output=True, text=True)
+        out = subprocess.run([BLOOD, "check", "--all-errors"], cwd=top, env={**os.environ, "BLOOD_TOOLCHAIN": "local"}, capture_output=True, text=True)
         return out.returncode, out.stdout + out.stderr
 
 

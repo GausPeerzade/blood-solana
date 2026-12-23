@@ -11,6 +11,16 @@ accounts = [
 after.counter = { owner = "program", data = ["u8:1", "bump:counter", "u64:0"] }
 
 [[case]]
+name = "create: works when someone sent lamports to the address first"
+data = ["u8:0"]
+accounts = [
+  { name = "user", signer = true, writable = true, lamports = 10000000 },
+  { name = "counter", writable = true, lamports = 1, pda = ["str:counter", "key:user"] },
+  { name = "system" },
+]
+after.counter = { owner = "program", data = ["u8:1", "bump:counter", "u64:0"] }
+
+[[case]]
 name = "create: refuses a second one"
 expect = "AccountAlreadyInitialized"
 data = ["u8:0"]
@@ -38,6 +48,45 @@ accounts = [
   { name = "user", writable = true, lamports = 10000000 },
   { name = "counter", writable = true, missing = true, pda = ["str:counter", "key:user"] },
   { name = "system" },
+]
+
+[[case]]
+name = "create: refuses a read-only user, who has to pay"
+expect = "InvalidArgument"
+data = ["u8:0"]
+accounts = [
+  { name = "user", signer = true, lamports = 10000000 },
+  { name = "counter", writable = true, missing = true, pda = ["str:counter", "key:user"] },
+  { name = "system" },
+]
+
+[[case]]
+name = "create: refuses a read-only counter"
+expect = "InvalidArgument"
+data = ["u8:0"]
+accounts = [
+  { name = "user", signer = true, writable = true, lamports = 10000000 },
+  { name = "counter", missing = true, pda = ["str:counter", "key:user"] },
+  { name = "system" },
+]
+
+[[case]]
+name = "create: refuses a fake system program"
+expect = "IncorrectProgramId"
+data = ["u8:0"]
+accounts = [
+  { name = "user", signer = true, writable = true, lamports = 10000000 },
+  { name = "counter", writable = true, missing = true, pda = ["str:counter", "key:user"] },
+  { name = "token" },
+]
+
+[[case]]
+name = "create: refuses too few accounts"
+expect = "NotEnoughAccountKeys"
+data = ["u8:0"]
+accounts = [
+  { name = "user", signer = true, writable = true, lamports = 10000000 },
+  { name = "counter", writable = true, missing = true, pda = ["str:counter", "key:user"] },
 ]
 
 [[case]]
@@ -84,6 +133,24 @@ expect = "MissingRequiredSignature"
 data = ["u8:1", "u64:5"]
 accounts = [
   { name = "user" },
+  { name = "counter", writable = true, owner = "program", data = ["u8:1", "bump:counter", "u64:37"], pda = ["str:counter", "key:user"] },
+]
+
+[[case]]
+name = "add: refuses a read-only counter"
+expect = "InvalidArgument"
+data = ["u8:1", "u64:5"]
+accounts = [
+  { name = "user", signer = true },
+  { name = "counter", owner = "program", data = ["u8:1", "bump:counter", "u64:37"], pda = ["str:counter", "key:user"] },
+]
+
+[[case]]
+name = "add: refuses data that is too short"
+expect = "InvalidInstructionData"
+data = ["u8:1", "u32:5"]
+accounts = [
+  { name = "user", signer = true },
   { name = "counter", writable = true, owner = "program", data = ["u8:1", "bump:counter", "u64:37"], pda = ["str:counter", "key:user"] },
 ]
 

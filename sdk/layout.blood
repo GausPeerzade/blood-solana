@@ -26,7 +26,9 @@ pub struct Marker { at: u64, size: u64, value: u64 }
 ///
 /// It also writes two functions. `Pool.read(data)` reads every field, and those that are not used cost
 /// nothing; an `AddressRef` is not copied, so it changes when the account's data does.
-/// `Pool.write(data, pool)` writes every field.
+/// `Pool.write(data, pool)` writes every field. It reads all addresses first, so they can come from `Pool.read` of the same data, also
+/// in other places. After it, what an older `Pool.read` gave for them is what `write` put there: for the address that was there before,
+/// keep `pool.mint.get()`.
 @deriver(expand_derives: [solana.Record, solana.Unchecked], attrs: solana.LayoutAttrs)
 pub trait Layout {}
 
@@ -36,7 +38,7 @@ pub trait Layout {}
     attr_owner: solana.Layout,
     outputs: ["default", "fn {T}.read", "fn {T}.write"],
     uses: [
-        solana.Data, solana.Vm, solana.Marker, solana.AddressRef.get,
+        solana.Data, solana.Vm, solana.Marker, solana.Address, solana.AddressRef.get,
         solana.Data.u8, solana.Data.u16, solana.Data.u32, solana.Data.u64, solana.Data.i64, solana.Data.address,
         solana.Data.set_u8, solana.Data.set_u16, solana.Data.set_u32, solana.Data.set_u64, solana.Data.set_i64, solana.Data.set_address,
     ],
@@ -99,8 +101,9 @@ pub fn New.account<T>(n: New<T>) -> Account { n.account }
 @inline
 pub fn New.address<T>(n: New<T>) -> AddressRef { n.account.address() }
 
-/// Creates the account for `program`, which must be the one that runs, at the address `seeds` give,
-/// rent-exempt and paid by `payer`. It holds zeroes: call `T.write` next, or its kind stays unset.
+/// Creates the account for `program`, which must be the one that runs, signing with `seeds`, rent-exempt and paid by `payer`. This does not
+/// check that the account is at the address that `seeds` give: a declared account with `seeds:` was checked, and for others call
+/// `Seeds.require_found` first. It holds zeroes: call `T.write` next, or its kind stays unset.
 @inline
 pub fn New.create<T: Record>(n: New<T>, system: SystemProgram, payer: Account, program: AddressRef, seeds: Seeds) -> State<T> needs { Vm, Cpi, Sysvar } fails { ProgramError } {
     system.create_signed(payer, n.account, rent_exempt(T.size())?, T.size(), program.get(), seeds)?

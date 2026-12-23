@@ -259,6 +259,9 @@ priv fn slot_of(s: std.meta.Schema, f: std.meta.Field, role: Role) -> Slot fails
     }
     if slot.init && !slot.writable { fail refused(f.name, "an account that is created must be `writable`") }
     if slot.init && (slot.owner != "" || slot.len is .Some(_)) { fail refused(f.name, "an account that does not exist yet has no `owner` or `len`") }
+    if slot.init && slot.seeds.len() == 0 && slot.address == "" && !slot.signer {
+        fail refused(f.name, "nothing says where this account must be, so the caller could have it created at any address: add `seeds`, or `address`, or `signer` when it has a key of its own")
+    }
     if slot.seeds.len() == 0 && slot.bump != "" { fail refused(f.name, "`bump` needs `seeds`") }
     if slot.seeds.len() != 0 && slot.signer { fail refused(f.name, "an address from `seeds` has no key, so it cannot be a `signer`") }
     if slot.seeds.len() > 15 { fail refused(f.name, "an address has at most 15 seeds and a bump") }
