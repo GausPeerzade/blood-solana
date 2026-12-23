@@ -477,6 +477,54 @@ accounts = [
 ]
 
 [[case]]
+name = "refuses to trade against an empty vault"
+data = ["u64:500", "u64:0"]
+expect = "InsufficientFunds"
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:30", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,0"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1000000"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses short data"
+data = ["u64:500"]
+expect = "InvalidInstructionData"
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:30", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1000000"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1000000"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses long data"
+data = ["u64:500", "u64:0", "u64:0"]
+expect = "InvalidInstructionData"
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:30", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1000000"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1000000"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
 name = "refuses a vault the token program does not own"
 data = ["u64:500", "u64:0"]
 expect = "InvalidAccountOwner"

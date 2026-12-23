@@ -247,6 +247,24 @@ accounts = [
 ]
 
 [[case]]
+name = "refuses a reserve that was never set up"
+now = 0
+expect = "InvalidAccountData"
+data = ["u64:0", "u64:1000000000000000"]
+accounts = [
+  { name = "reserve", owner = "program", writable = true, data = ["u64:0", "u64:0", "u64:0", "u64:0", "u64:0", "u64:0", "u64:0", "u64:0", "u64:0", "u64:0"] },
+]
+
+[[case]]
+name = "refuses an index below 1"
+now = 1700000000
+expect = "InvalidAccountData"
+data = ["u64:10000000000", "u64:1"]
+accounts = [
+  { name = "reserve", owner = "program", writable = true, data = ["u64:600000000000", "u64:400000000000", "u64:999999999999", "u64:1700000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:25000000000"] },
+]
+
+[[case]]
 name = "refuses a kink of 100%"
 now = 1700000001
 expect = "InvalidAccountData"

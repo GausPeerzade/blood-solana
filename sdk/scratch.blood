@@ -27,3 +27,16 @@ priv const AT_DATA: u64 = 0x3_0000_1000
 priv const MAX_CPI_ACCOUNTS: u64 = 32
 priv const MAX_SEEDS: u64 = 16
 priv const MAX_DATA: u64 = 4096
+
+/// How many `Seeds`, then `Invoke`s, were started. Each remembers its turn, so one that a newer one
+/// has overwritten traps instead of using the newer one's bytes.
+priv const AT_SEEDS_TURN: u64 = 0x3_0000_0050
+priv const AT_INVOKE_TURN: u64 = 0x3_0000_0058
+
+@inline
+@overflow(wrap)
+priv fn turn_next(at: u64) -> u64 needs { Vm } {
+    let turn = Vm.load_u64(at) + 1
+    Vm.store_u64(at, turn)
+    turn
+}

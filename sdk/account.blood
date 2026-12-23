@@ -6,6 +6,9 @@ pub struct Account { priv at: u64 }
 
 /// An account's data with its length. Reads and writes outside `len` trap. When `len` came from
 /// `Account.data_exact`, it is a constant and the checks at constant offsets fold away.
+///
+/// Nothing marks which kind of account this is: when a program has several kinds of the same length,
+/// store and check a tag, as Anchor's discriminators do.
 @derive(Copy)
 pub struct Data { priv at: u64, priv len: u64 }
 
@@ -42,7 +45,8 @@ pub fn Account.set_lamports(a: Account, value: u64) needs { Vm } { Vm.store_u64(
 pub fn Account.data_len(a: Account) -> u64 needs { Vm } { Vm.load_u64(a.at + 80) }
 
 /// Empties the account: no lamports, no data, and the system program as its owner, so nothing can
-/// revive it with old contents in the same transaction. Move its lamports first.
+/// revive it with old contents in the same transaction. Move its lamports first. A `Data` taken
+/// earlier still reads the old bytes.
 @inline
 @overflow(wrap)
 pub fn Account.close(a: Account) needs { Vm } {
@@ -80,6 +84,14 @@ pub fn Account.require_writable(a: Account) needs { Vm } fails { ProgramError } 
 @inline
 pub fn Account.require_owner(a: Account, owner: AddressRef) needs { Vm } fails { ProgramError } {
     if !a.owner().same(owner) { fail .InvalidAccountOwner }
+}
+
+/// Fails when both are the same account. Listing one account twice is allowed, so code that writes two
+/// accounts must check, or the second write starts from the first one's result.
+@inline
+pub fn Account.require_distinct(a: Account, b: Account) fails { ProgramError } {
+    // The loader gives a repeated account the same header, so equal addresses are equal pointers.
+    if a.at == b.at { fail .InvalidArgument }
 }
 
 @inline

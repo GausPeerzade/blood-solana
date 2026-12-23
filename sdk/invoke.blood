@@ -14,22 +14,32 @@ pub layer Cpi.Live: Cpi needs { Sys } {
 @derive(Copy, Eq)
 pub enum Access { Read, Write, Sign, WriteSign }
 
-/// An instruction being built for another program. It lives in a fixed place, so finish one before
-/// starting the next.
-@derive(Copy)
-pub struct Invoke { priv program: AddressRef, priv count: u64, priv len: u64 }
+/// An instruction being built for another program. It lives in a fixed place: once a newer `Invoke`
+/// was started, using the older one traps.
+pub struct Invoke { priv base: u64, priv program: Account, priv count: u64, priv len: u64, priv turn: u64 }
 
-/// Starts a call of the program at `program`.
+/// Starts a call of `program`. Compare its address with the one you mean to call first.
 @inline
-pub fn Invoke.new(program: AddressRef) -> Invoke { Invoke { program, count: 0, len: 0 } }
+@overflow(wrap)
+pub fn Invoke.new(program: Account) -> Invoke needs { Vm } {
+    // Region 3, the heap, computed from an account, which always lies in region 4. LLVM would load
+    // each constant address anew; a base it cannot see through stays in one register.
+    let base = ((program.at >> 32) ^ 7) << 32
+    Invoke { base, program, count: 0, len: 0, turn: turn_next(base + (AT_INVOKE_TURN - AT_INSTRUCTION)) }
+}
+
+@inline
+@overflow(wrap)
+priv fn invoke_current(c: Invoke) needs { Vm } { assert Vm.load_u64(c.base + (AT_INVOKE_TURN - AT_INSTRUCTION)) == c.turn }
 
 /// Passes `a`, with the access the callee gets.
 @inline
 @overflow(wrap)
 pub fn Invoke.account(mut c: Invoke, a: Account, access: Access) needs { Vm } {
+    invoke_current(c)
     assert c.count < MAX_CPI_ACCOUNTS
-    let meta = AT_METAS + c.count * 16
-    let info = AT_INFOS + c.count * 56
+    let meta = c.base + (AT_METAS - AT_INSTRUCTION) + c.count * 16
+    let info = c.base + (AT_INFOS - AT_INSTRUCTION) + c.count * 56
     Vm.store_u64(meta, a.at + 8)
     // Two flags, writable then signer.
     Vm.store_u16(meta + 8, match access { .Read => 0, .Write => 0x0001, .Sign => 0x0100, .WriteSign => 0x0101 })
@@ -47,9 +57,10 @@ pub fn Invoke.account(mut c: Invoke, a: Account, access: Access) needs { Vm } {
 
 @inline
 @overflow(wrap)
-priv fn invoke_data_slot(mut c: Invoke, size: u64) -> u64 {
+priv fn invoke_data_slot(mut c: Invoke, size: u64) -> u64 needs { Vm } {
+    invoke_current(c)
     assert c.len <= MAX_DATA - size
-    let at = AT_DATA + c.len
+    let at = c.base + (AT_DATA - AT_INSTRUCTION) + c.len
     c.len = c.len + size
     at
 }
@@ -74,11 +85,12 @@ pub fn Invoke.address(mut c: Invoke, value: Address) needs { Vm } {
 @inline
 @overflow(wrap)
 priv fn invoke_instruction(c: Invoke) needs { Vm } {
-    Vm.store_u64(AT_INSTRUCTION, c.program.at)
-    Vm.store_u64(AT_INSTRUCTION + 8, AT_METAS)
-    Vm.store_u64(AT_INSTRUCTION + 16, c.count)
-    Vm.store_u64(AT_INSTRUCTION + 24, AT_DATA)
-    Vm.store_u64(AT_INSTRUCTION + 32, c.len)
+    invoke_current(c)
+    Vm.store_u64(c.base, c.program.at + 8)
+    Vm.store_u64(c.base + 8, c.base + (AT_METAS - AT_INSTRUCTION))
+    Vm.store_u64(c.base + 16, c.count)
+    Vm.store_u64(c.base + 24, c.base + (AT_DATA - AT_INSTRUCTION))
+    Vm.store_u64(c.base + 32, c.len)
 }
 
 /// Runs the call with the signatures the transaction already has. If the callee fails, so does
@@ -94,7 +106,8 @@ pub fn Invoke.call(c: Invoke) needs { Vm, Cpi } {
 @overflow(wrap)
 pub fn Invoke.call_signed(c: Invoke, seeds: Seeds) needs { Vm, Cpi } {
     invoke_instruction(c)
-    Vm.store_u64(AT_SIGNER, AT_SEEDS)
-    Vm.store_u64(AT_SIGNER + 8, seeds.count)
+    seeds_current(seeds)
+    Vm.store_u64(c.base + (AT_SIGNER - AT_INSTRUCTION), c.base + (AT_SEEDS - AT_INSTRUCTION))
+    Vm.store_u64(c.base + (AT_SIGNER - AT_INSTRUCTION) + 8, seeds.count)
     Cpi.call(c.count, 1)
 }

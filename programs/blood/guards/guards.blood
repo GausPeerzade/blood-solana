@@ -1,0 +1,140 @@
+/// SDK misuse and hostile accounts, one op per first instruction byte. Each op is something that went
+/// wrong once, or would if the SDK stopped refusing it. Not an example to copy.
+namespace guards
+
+const ADMIN: solana.Address = solana.Address {
+    a: 0xadad_adad_adad_adad, b: 0xadad_adad_adad_adad, c: 0xadad_adad_adad_adad, d: 0xadad_adad_adad_adad,
+}
+
+@inline(never)
+fn start_transfer(system: solana.Account, from: solana.Account, to: solana.Account) -> solana.Invoke needs { solana.Vm } {
+    let call = solana.Invoke.new(system)
+    call.account(from, .WriteSign)
+    call.account(to, .Write)
+    call.u32(2)
+    call
+}
+
+fn process(c: solana.Context) needs { solana.Vm, solana.Cpi, solana.Pda, solana.Sysvar, solana.Output } fails { solana.ProgramError } {
+    let accounts = c.accounts()
+    let data = c.data()
+    match data.u8(0) {
+        // Creates an account, then asks for the next ones. A walk that trusts data lengths would now
+        // land inside the note's data, where the caller wrote a signed header for ADMIN.
+        0 => {
+            let payer = accounts.next()?
+            let system = accounts.next()?
+            let record = accounts.next()?
+            let _ = accounts.next()?
+            let seeds = solana.Seeds.new()
+            seeds.bytes("record")
+            seeds.byte(data.u8(1))
+            solana.create_account_signed(system, payer, record, solana.rent_exempt(96)?, 96, c.program().get(), seeds)?
+            let admin = accounts.next()?
+            admin.require_signer()?
+            if !admin.address().is(ADMIN) { fail .IncorrectAuthority }
+        }
+        // Closes an account, then asks for a repeated one.
+        1 => {
+            let closing = accounts.next()?
+            let to = accounts.next()?
+            to.set_lamports(to.lamports() + closing.lamports())
+            closing.close()
+            let again = accounts.next()?
+            solana.return_u64(if again.address().same(to.address()) { 1 } else { 0 })
+        }
+        // Two calls at once: runs the older one.
+        2 => {
+            let payer = accounts.next()?
+            let system = accounts.next()?
+            let to = accounts.next()?
+            let old = start_transfer(system, payer, to)
+            old.u64(5)
+            let new = start_transfer(system, payer, to)
+            new.u64(70)
+            old.call()
+        }
+        // Two calls at once: adds to the older one, then runs the newer one.
+        3 => {
+            let payer = accounts.next()?
+            let system = accounts.next()?
+            let to = accounts.next()?
+            let old = start_transfer(system, payer, to)
+            let new = start_transfer(system, payer, to)
+            old.u64(5)
+            new.u64(70)
+            new.call()
+        }
+        // Two sets of seeds at once: checks the older one.
+        4 => {
+            let user = accounts.next()?
+            let old = solana.Seeds.new()
+            old.bytes("user")
+            old.byte(data.u8(1))
+            let new = solana.Seeds.new()
+            new.bytes("boss")
+            new.byte(data.u8(2))
+            old.require(c.program(), user)?
+        }
+        // Passes `n` accounts to one call.
+        5 => {
+            let payer = accounts.next()?
+            let system = accounts.next()?
+            let call = solana.Invoke.new(system)
+            for _ in 0..data.u8(1).to_u64() { call.account(payer, .WriteSign) }
+            call.u32(2)
+            call.u64(5)
+            call.call()
+        }
+        // Finds a bump for `n` seeds.
+        6 => {
+            let seeds = solana.Seeds.new()
+            for i in 0..data.u8(1).to_u64() { seeds.byte(i.to_u8()) }
+            let _ = seeds.find(c.program())?
+        }
+        // A seed of 33 bytes.
+        7 => {
+            let seeds = solana.Seeds.new()
+            seeds.bytes("123456789012345678901234567890123")
+        }
+        // Moves 10 between two accounts that must differ.
+        8 => {
+            let from = accounts.next()?
+            let to = accounts.next()?
+            from.require_distinct(to)?
+            let (a, b) = (from.data(), to.data())
+            a.set_u64(0, a.u64(0) - 10)
+            b.set_u64(0, b.u64(0) + 10)
+        }
+        // The last of many accounts.
+        9 => {
+            let last = accounts.next()?
+            for _ in 1..c.account_count() { last = accounts.next()? }
+            solana.return_u64(last.lamports())
+        }
+        // Reads at an offset where `offset + 8` wraps around.
+        10 => { solana.return_u64(data.u64(0xffff_ffff_ffff_fffc)) }
+        // Reads a token account.
+        11 => { solana.return_u64(solana.TokenAccount.load(accounts.next()?)?.amount()) }
+        // Compares data of a length known only at run time.
+        12 => {
+            let n = data.u8(1).to_u64()
+            let (a, b): ([u8; 80], [u8; 80]) = ([7; 80], [7; 80])
+            b[data.u8(2).to_u64()] = 8
+            solana.return_u64(if a[0..n].eq(b[0..n]) { 1 } else { 0 })
+        }
+        _ => fail .InvalidInstructionData
+    }
+}
+
+@export("entrypoint")
+pub fn entrypoint(input: u64, ix: u64) -> u64 {
+    provide { solana.Sys, std.Unsafe } {
+        provide { solana.Live } {
+            solana.status(try process(solana.Context.new(input, ix)))
+        }
+    }
+}
+
+/// Keeps `entrypoint` reachable: Blood 0.0.19 emits only what `main` reaches.
+pub fn main() -> u8 { entrypoint(0, 0).to_u8() }

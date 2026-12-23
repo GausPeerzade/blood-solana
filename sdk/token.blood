@@ -26,7 +26,7 @@ pub fn TokenAccount.amount(t: TokenAccount) -> u64 needs { Vm } { t.data.u64(64)
 @inline
 priv fn token_transfer(program: Account, from: Account, to: Account, authority: Account, amount: u64) -> Invoke needs { Vm } fails { ProgramError } {
     if !program.address().is(TOKEN_PROGRAM) { fail .IncorrectProgramId }
-    let c = Invoke.new(program.address())
+    let c = Invoke.new(program)
     c.account(from, .Write)
     c.account(to, .Write)
     c.account(authority, .Sign)
@@ -52,7 +52,7 @@ pub fn token_transfer_signed(program: Account, from: Account, to: Account, autho
 @inline
 pub fn token_close_signed(program: Account, account: Account, to: Account, authority: Account, seeds: Seeds) needs { Vm, Cpi } fails { ProgramError } {
     if !program.address().is(TOKEN_PROGRAM) { fail .IncorrectProgramId }
-    let c = Invoke.new(program.address())
+    let c = Invoke.new(program)
     c.account(account, .Write)
     c.account(to, .Write)
     c.account(authority, .Sign)

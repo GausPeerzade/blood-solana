@@ -118,7 +118,7 @@ def amm():
             "token": TOKEN,
         }
         for key, patch in change.items():
-            rows[key] = {**rows[key], **patch}
+            rows[key] = patch if patch.get("again") else {**rows[key], **patch}
         return hidden + list(rows.values())
 
     out = []
@@ -151,6 +151,9 @@ def amm():
     bad("refuses a fee of 100%", "InvalidAccountData", pool={"data": ["key:vault_a", "key:vault_b", "u16:10000", "bump:pool"]})
     bad("refuses a vault of another pool", "InvalidAccountData", vin={"name": "vault_x"}, pool={"data": ["key:pool", "key:vault_b", "u16:30", "bump:pool"]})
     bad("refuses a fake token program", "IncorrectProgramId", token={"name": "fake", "lamports": RENT})
+    bad("refuses to trade against an empty vault", "InsufficientFunds", vin=tokens("vault_a", "mint_a", "pool", 0))
+    bad("refuses short data", "InvalidInstructionData", data=u64s(500))
+    bad("refuses long data", "InvalidInstructionData", data=u64s(500, 0, 0))
     bad("refuses a vault the token program does not own", "InvalidAccountOwner", vin={"owner": "program"})
     write("amm", [c for c in out])
 
@@ -201,6 +204,8 @@ def lending():
     bad("refuses a clock that went back", "InvalidAccountData", now=start - 1)
     bad("refuses a forged reserve", "InvalidAccountOwner", owner="system")
     bad("refuses a read-only reserve", "InvalidArgument", writable=False)
+    bad("refuses a reserve that was never set up", "InvalidAccountData", s=(0,) * 10, now=0, data=u64s(0, 10**15))
+    bad("refuses an index below 1", "InvalidAccountData", s=fine[:2] + (INDEX_ONE - 1,) + fine[3:], now=start)
     bad("refuses a kink of 100%", "InvalidAccountData", s=fine[:7] + (ONE,) + fine[8:])
     bad("refuses a short reserve", "InvalidAccountData", s=fine[:9])
     bad("refuses totals that overflow", "ArithmeticOverflow", s=(TOP, TOP) + fine[2:])
@@ -214,7 +219,7 @@ def vault():
                 "vault": {"name": "vault", "pda": ["str:vault", "key:owner"], "writable": True, "lamports": held},
                 "system": {"name": "system"}}
         for key, patch in change.items():
-            rows[key] = {**rows[key], **patch}
+            rows[key] = patch if patch.get("again") else {**rows[key], **patch}
         return list(rows.values())
 
     def data(action, amount):
@@ -251,15 +256,15 @@ def escrow():
             "token": TOKEN,
         }
         for key, patch in change.items():
-            rows[key] = {**rows[key], **patch}
+            rows[key] = patch if patch.get("again") else {**rows[key], **patch}
         hidden = [{"name": m, "owner": "token", "data": ["mint:6"], "hidden": True} for m in ("wanted", "offered", "mallory")]
         return hidden + list(rows.values())
 
-    out = [case("settles", bench=True, accounts=accs(), after={
+    out = [case("settles", bench=True, data=["u64:900"], accounts=accs(), after={
         "taker_offered": {"tokens": 905}, "taker_wanted": {"tokens": 300}, "maker_wanted": {"tokens": 700},
-        "maker": {"lamports": RENT + 3 * 10**6 + RENT}, "escrow": {"lamports": 0, "data": []}, "vault": {"lamports": 0}})]
+        "maker": {"lamports": RENT + 3 * 10**6 + RENT}, "escrow": {"exists": False}, "vault": {"exists": False}})]
 
-    def bad(name, expect, data=(), **change):
+    def bad(name, expect, data=("u64:900",), **change):
         out.append(case(name, expect=expect, data=list(data), accounts=accs(**change)))
 
     bad("refuses an unsigned taker", "MissingRequiredSignature", taker={"signer": False})
@@ -272,7 +277,12 @@ def escrow():
     bad("refuses the wrong maker", "InvalidAccountData", escrow={"data": ["key:mallory", "key:wanted", "key:offered", "u64:700", "bump:escrow", "zero:8"]})
     bad("refuses a wrong bump", "InvalidSeeds", escrow={"data": ["key:maker", "key:wanted", "key:offered", "u64:700", "u8:0", "zero:8"]})
     bad("refuses a fake token program", "IncorrectProgramId", token={"name": "fake", "lamports": RENT})
-    bad("refuses instruction data", "InvalidInstructionData", data=["u8:0"])
+    bad("refuses no data", "InvalidInstructionData", data=[])
+    bad("refuses long data", "InvalidInstructionData", data=["u64:900", "u8:0"])
+    bad("refuses a vault that holds less than asked for", "InsufficientFunds", data=["u64:901"])
+    bad("refuses an empty vault", "InsufficientFunds", data=["u64:0"], vault=tokens("vault", "offered", "escrow", 0))
+    bad("refuses to pay the maker from the maker's account", "InvalidArgument", 
+        **{"from": tokens("maker_wanted", "wanted", "maker", 1000)}, paid={"name": "maker_wanted", "again": True, "writable": True})
     write("escrow", out)
 
 
@@ -305,10 +315,69 @@ def small():
         case("transfers", bench=True, data=u64s(400), accounts=names + move, after={"source": {"tokens": 600}, "target": {"tokens": 401}}),
         case("refuses more than the balance", expect="Custom(1)", data=u64s(1001), accounts=names + move),
         case("refuses an unsigned authority", expect="MissingRequiredSignature", data=u64s(1), accounts=names + move[:2] + [{**move[2], "signer": False}, TOKEN]),
+        case("refuses short data", expect="InvalidInstructionData", data=["u8:1"], accounts=names + move),
+        case("refuses long data", expect="InvalidInstructionData", data=u64s(1) + ["u8:0"], accounts=names + move),
         case("refuses a fake token program", expect="IncorrectProgramId", data=u64s(1), accounts=names + move[:3] + [{"name": "fake", "lamports": RENT}]),
     ])
 
 
+def guards():
+    payer = {"name": "payer", "signer": True, "writable": True, "lamports": 10**10}
+    system = {"name": "system"}
+    record = {"name": "record", "pda": ["str:record"], "writable": True}
+    make = ["u8:0", "bump:record"]
+    # An account header as the loader writes it, for a signer whose address is all 0xad. The first 8
+    # bytes are where a walk that adds up lengths lands once the record has grown by 96 bytes.
+    forged = "0x" + "00" * 8 + "ff010100" + "00000000" + "ad" * 32 + "00" * 32 + (5).to_bytes(8, "little").hex() + "00" * 8
+    note = {"name": "note", "data": [forged]}
+    new = {**record, "missing": True}
+    trap = "ProgramFailedToComplete"
+    out = [
+        case("a resized account cannot forge the next one", expect="IncorrectAuthority", data=make, accounts=[payer, system, new, note, {"name": "stranger", "signer": True, "lamports": RENT}]),
+        case("a forged header is not a signature", expect="MissingRequiredSignature", data=make, accounts=[payer, system, new, note, {"name": "note", "again": True}]),
+        case("creates an account that was sent lamports first", expect="IncorrectAuthority", data=make, accounts=[payer, system, {**record, "lamports": 1_000_000}, note, {"name": "stranger", "signer": True, "lamports": RENT}]),
+        case("refuses to create an account that exists", expect="Custom(0)", data=make, accounts=[payer, system, {**record, "lamports": RENT, "data": ["zero:96"], "owner": "program"}, note]),
+    ]
+    for size in (42, 4096):
+        out.append(case(f"finds a repeated account after closing {size} bytes", data=["u8:1"], return_data=u64s(1), accounts=[
+            {"name": "own", "owner": "program", "writable": True, "data": [f"zero:{size}"]}, {"name": "to", "writable": True, "lamports": 10**9}, {"name": "to", "again": True, "writable": True}]))
+    pay = [payer, system, {"name": "to", "writable": True, "lamports": 10**9}]
+    out += [
+        case("refuses to run an overwritten call", expect=trap, log="blood trap: assert", data=["u8:2"], accounts=pay),
+        case("refuses to add to an overwritten call", expect=trap, log="blood trap: assert", data=["u8:3"], accounts=pay),
+        case("refuses overwritten seeds", expect=trap, log="blood trap: assert", data=["u8:4", "bump:user", "bump:boss"], accounts=[
+            {"name": "user", "pda": ["str:user"], "hidden": True}, {"name": "boss", "pda": ["str:boss"]}]),
+        case("refuses a 33rd account in a call", expect=trap, log="blood trap: assert", data=["u8:5", "u8:33"], accounts=[payer, system]),
+        case("passes 32 accounts to a call", data=["u8:5", "u8:32"], accounts=[payer, system]),
+        case("finds a bump for 15 seeds", data=["u8:6", "u8:15"], accounts=[]),
+        case("refuses to find a bump for 16 seeds", expect=trap, log="blood trap: assert", data=["u8:6", "u8:16"], accounts=[]),
+        case("refuses a 17th seed", expect=trap, log="blood trap: assert", data=["u8:6", "u8:17"], accounts=[]),
+        case("refuses a seed of 33 bytes", expect=trap, log="blood trap: assert", data=["u8:7"], accounts=[]),
+    ]
+    a, b = [{"name": n, "owner": "program", "writable": True, "data": ["u64:42"]} for n in "ab"]
+    out += [
+        case("moves between two accounts", data=["u8:8"], accounts=[a, b], after={"a": {"data": ["u64:32"]}, "b": {"data": ["u64:52"]}}),
+        case("refuses to move from an account to itself", expect="InvalidArgument", data=["u8:8"], accounts=[a, {"name": "a", "again": True, "writable": True}]),
+        case("reads the last of 255 accounts", data=["u8:9"], return_data=u64s(123_456_789), accounts=[{"name": "own", "lamports": 123_456_789}, {"name": "to", "lamports": 10**9}]
+             + [{"name": "to", "again": True}] * 252 + [{"name": "own", "again": True}]),
+        case("refuses an offset that wraps around", expect=trap, log="blood trap: assert", data=["u8:10"], accounts=[]),
+    ]
+    good = tokens("t", "mint", "bob", 77)
+    raw = "00" * 64 + (77).to_bytes(8, "little").hex()
+    names = [{"name": n, "hidden": True, "lamports": RENT} for n in ("mint", "bob")]
+    out += [
+        case("reads a token account", data=["u8:11"], return_data=u64s(77), accounts=names + [good]),
+        case("refuses a token account that is too short", expect="InvalidAccountData", data=["u8:11"], accounts=names + [{**good, "data": ["zero:164"]}]),
+        case("refuses a token account that is too long", expect="InvalidAccountData", data=["u8:11"], accounts=names + [{**good, "data": [*good["data"], "zero:1"]}]),
+        case("refuses a mint as a token account", expect="InvalidAccountData", data=["u8:11"], accounts=names + [{**good, "data": ["mint:6"]}]),
+        case("refuses an uninitialized token account", expect="UninitializedAccount", data=["u8:11"], accounts=names + [{**good, "data": ["0x" + raw, "zero:93"]}]),
+    ]
+    for n, at in [(0, 0), (3, 2), (3, 3), (32, 31), (48, 47), (63, 70), (64, 63), (65, 64), (65, 65), (80, 0), (80, 79)]:
+        out.append(case(f"compares {n} bytes that differ at {at}", data=["u8:12", f"u8:{n}", f"u8:{at}"], return_data=u64s(int(at >= n)), accounts=[]))
+    out.append(case("refuses an unknown op", expect="InvalidInstructionData", data=["u8:13"]))
+    write("guards", out)
+
+
 if __name__ == "__main__":
-    for make in (arithmetic, accounts, amm, lending, vault, escrow, small):
+    for make in (arithmetic, accounts, amm, lending, vault, escrow, small, guards):
         make()

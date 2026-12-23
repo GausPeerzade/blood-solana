@@ -6,7 +6,7 @@ pub const SYSTEM_PROGRAM: Address = Address { a: 0, b: 0, c: 0, d: 0 }
 @inline
 priv fn system_transfer(program: Account, from: Account, to: Account, lamports: u64) -> Invoke needs { Vm } fails { ProgramError } {
     if !program.address().is(SYSTEM_PROGRAM) { fail .IncorrectProgramId }
-    let c = Invoke.new(program.address())
+    let c = Invoke.new(program)
     c.account(from, .WriteSign)
     c.account(to, .Write)
     c.u32(2)
@@ -26,11 +26,29 @@ pub fn transfer_signed(program: Account, from: Account, to: Account, lamports: u
     system_transfer(program, from, to, lamports)?.call_signed(seeds)
 }
 
-/// Creates the account at the address `seeds` give, owned by `owner`, paid for by `payer`.
+/// Creates the account at the address `seeds` give, owned by `owner`, and brings it to at least
+/// `lamports` from `payer`.
 @inline
 pub fn create_account_signed(program: Account, payer: Account, account: Account, lamports: u64, space: u64, owner: Address, seeds: Seeds) needs { Vm, Cpi } fails { ProgramError } {
     if !program.address().is(SYSTEM_PROGRAM) { fail .IncorrectProgramId }
-    let c = Invoke.new(program.address())
+    // Anyone can send lamports to an address before it exists. `CreateAccount` then refuses it, which
+    // would let a stranger block a program for good, so take the same steps one at a time.
+    let held = account.lamports()
+    if held != 0 {
+        if held < lamports { transfer(program, payer, account, lamports - held)? }
+        let allocate = Invoke.new(program)
+        allocate.account(account, .WriteSign)
+        allocate.u32(8)
+        allocate.u64(space)
+        allocate.call_signed(seeds)
+        let assign = Invoke.new(program)
+        assign.account(account, .WriteSign)
+        assign.u32(1)
+        assign.address(owner)
+        assign.call_signed(seeds)
+        return ()
+    }
+    let c = Invoke.new(program)
     c.account(payer, .WriteSign)
     c.account(account, .WriteSign)
     c.u32(0)

@@ -5,7 +5,7 @@
 /// a year), loan-to-value (1e9), collateral price (1e9 = 1 debt token)`.
 ///
 /// Accounts: `[reserve (writable)]`. Data: `collateral: u64, debt shares: u64`.
-/// Returns the debt in tokens, rounded up. `Custom(2)` means the loan is too large.
+/// The index never falls below 1. Returns the debt in tokens, rounded up. `Custom(2)` means the loan is too large.
 namespace lending
 
 const ONE: u64 = 1_000_000_000
@@ -44,12 +44,14 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Sysvar, solana.Output } 
         let utilization = solana.mul_div(borrowed, ONE, total)?
         let rate = borrow_rate(utilization, state.u64(32), state.u64(40), state.u64(48), state.u64(56))?
         // Interest for the elapsed part of a year, with 1e12 as 100%, rounded up for the lenders.
-        let growth = solana.mul_div_up(rate.checked_mul(1000) ?? fail .ArithmeticOverflow, now - last, YEAR)?
+        let growth = solana.mul_div_up(solana.checked_mul(rate, 1000)?, now - last, YEAR)?
         borrowed = sum(borrowed, solana.mul_div_up(borrowed, growth, INDEX_ONE)?)?
         index = sum(index, solana.mul_div_up(index, growth, INDEX_ONE)?)?
         state.set_u64(8, borrowed)
         state.set_u64(16, index)
     }
+    // A zeroed reserve would make every debt 0.
+    if index < INDEX_ONE { fail .InvalidAccountData }
     state.set_u64(24, now)
 
     let debt = solana.mul_div_up(data.u64(8), index, INDEX_ONE)?

@@ -13,7 +13,7 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Output } fails { solana.
     let rounds = data.u64(16)
     if rounds > 1000 { fail .InvalidArgument }
     for round in 0..rounds {
-        x = ((x % 1_000_003).checked_mul(factor) ?? fail .ArithmeticOverflow).checked_add(round) ?? fail .ArithmeticOverflow
+        x = solana.checked_mul(x % 1_000_003, factor)?.checked_add(round) ?? fail .ArithmeticOverflow
     }
     solana.return_u64(x)
 }

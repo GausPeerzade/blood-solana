@@ -6,7 +6,7 @@
 ///
 /// Accounts: `[taker (signer), maker (writable), escrow (writable), vault (writable),
 /// taker's offered tokens (writable), taker's wanted tokens (writable), maker's wanted tokens (writable),
-/// token program]`. Data: none.
+/// token program]`. Data: `least offered amount: u64`, below which the taker does not want to trade.
 namespace escrow
 
 @inline
@@ -20,7 +20,8 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi } fails 
     let taker_wanted = accounts.next()?
     let maker_wanted = accounts.next()?
     let token = accounts.next()?
-    if c.data().len() != 0 { fail .InvalidInstructionData }
+    let data = c.data()
+    if data.len() != 8 { fail .InvalidInstructionData }
 
     taker.require_signer()?
     escrow.require_owner(c.program())?
@@ -40,9 +41,13 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi } fails 
     let paid = solana.TokenAccount.load(maker_wanted)?
     if !paid.owner().same(maker.address()) { fail .InvalidAccountOwner }
     if !paid.mint().same(state.address(32)) { fail .InvalidAccountData }
+    // The payment must leave the taker, and something must come back.
+    taker_wanted.require_distinct(maker_wanted)?
+    let amount = held.amount()
+    if amount == 0 || amount < data.u64(0) { fail .InsufficientFunds }
 
     solana.token_transfer_from(token, taker_wanted, maker_wanted, taker, state.u64(96))?
-    solana.token_transfer_signed(token, vault, taker_offered, escrow, held.amount(), seeds)?
+    solana.token_transfer_signed(token, vault, taker_offered, escrow, amount, seeds)?
     solana.token_close_signed(token, vault, maker, escrow, seeds)?
 
     let refund = maker.lamports().checked_add(escrow.lamports()) ?? fail .ArithmeticOverflow

@@ -1,6 +1,15 @@
 /// Exact 128-bit intermediate arithmetic for prices, shares and interest.
 namespace solana
 
+/// `a * b`, or a failure when it does not fit in 64 bits. Two factors below 2^32 cannot overflow, and
+/// that test is cheaper than the high half of the product, which sBPF v3 has no instruction for.
+@inline
+@overflow(wrap)
+pub fn checked_mul(a: u64, b: u64) -> u64 fails { ProgramError } {
+    if (a | b) >> 32 != 0 && a.mul_hi(b) != 0 { fail .ArithmeticOverflow }
+    a * b
+}
+
 /// `floor(a * b / d)` without losing the high half of the product. Fails when `d` is 0 or the
 /// answer does not fit in 64 bits.
 @overflow(wrap)
@@ -32,6 +41,12 @@ pub fn mul_div_up(a: u64, b: u64, d: u64) -> u64 fails { ProgramError } {
 /// 32-bit digits, so two or three hardware divisions in place of a loop over 64 bits.
 @overflow(wrap)
 priv fn wide_div(hi: u64, lo: u64, d: u64) -> (u64, u64) {
+    if d >> 32 == 0 {
+        // Long division by a one-digit divisor: `hi < d < 2^32`, so both dividends fit in 64 bits.
+        let first = (hi << 32) | (lo >> 32)
+        let second = ((first % d) << 32) | (lo & 0xffff_ffff)
+        return (((first / d) << 32) | (second / d), second % d)
+    }
     let shift = d.leading_zeros()
     let v = d << shift
     let v1 = v >> 32

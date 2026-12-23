@@ -1,0 +1,569 @@
+# Written by programs/blood/gen_cases.py. Do not edit.
+
+[[case]]
+name = "a resized account cannot forge the next one"
+expect = "IncorrectAuthority"
+data = ["u8:0", "bump:record"]
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "system" },
+  { name = "record", pda = ["str:record"], writable = true, missing = true },
+  { name = "note", data = ["0x0000000000000000ff01010000000000adadadadadadadadadadadadadadadadadadadadadadadadadadadadadadadad000000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000"] },
+  { name = "stranger", signer = true, lamports = 5000000 },
+]
+
+[[case]]
+name = "a forged header is not a signature"
+expect = "MissingRequiredSignature"
+data = ["u8:0", "bump:record"]
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "system" },
+  { name = "record", pda = ["str:record"], writable = true, missing = true },
+  { name = "note", data = ["0x0000000000000000ff01010000000000adadadadadadadadadadadadadadadadadadadadadadadadadadadadadadadad000000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000"] },
+  { name = "note", again = true },
+]
+
+[[case]]
+name = "creates an account that was sent lamports first"
+expect = "IncorrectAuthority"
+data = ["u8:0", "bump:record"]
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "system" },
+  { name = "record", pda = ["str:record"], writable = true, lamports = 1000000 },
+  { name = "note", data = ["0x0000000000000000ff01010000000000adadadadadadadadadadadadadadadadadadadadadadadadadadadadadadadad000000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000"] },
+  { name = "stranger", signer = true, lamports = 5000000 },
+]
+
+[[case]]
+name = "refuses to create an account that exists"
+expect = "Custom(0)"
+data = ["u8:0", "bump:record"]
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "system" },
+  { name = "record", pda = ["str:record"], writable = true, lamports = 5000000, data = ["zero:96"], owner = "program" },
+  { name = "note", data = ["0x0000000000000000ff01010000000000adadadadadadadadadadadadadadadadadadadadadadadadadadadadadadadad000000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000"] },
+]
+
+[[case]]
+name = "finds a repeated account after closing 42 bytes"
+data = ["u8:1"]
+return_data = ["u64:1"]
+accounts = [
+  { name = "own", owner = "program", writable = true, data = ["zero:42"] },
+  { name = "to", writable = true, lamports = 1000000000 },
+  { name = "to", again = true, writable = true },
+]
+
+[[case]]
+name = "finds a repeated account after closing 4096 bytes"
+data = ["u8:1"]
+return_data = ["u64:1"]
+accounts = [
+  { name = "own", owner = "program", writable = true, data = ["zero:4096"] },
+  { name = "to", writable = true, lamports = 1000000000 },
+  { name = "to", again = true, writable = true },
+]
+
+[[case]]
+name = "refuses to run an overwritten call"
+expect = "ProgramFailedToComplete"
+log = "blood trap: assert"
+data = ["u8:2"]
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "system" },
+  { name = "to", writable = true, lamports = 1000000000 },
+]
+
+[[case]]
+name = "refuses to add to an overwritten call"
+expect = "ProgramFailedToComplete"
+log = "blood trap: assert"
+data = ["u8:3"]
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "system" },
+  { name = "to", writable = true, lamports = 1000000000 },
+]
+
+[[case]]
+name = "refuses overwritten seeds"
+expect = "ProgramFailedToComplete"
+log = "blood trap: assert"
+data = ["u8:4", "bump:user", "bump:boss"]
+accounts = [
+  { name = "user", pda = ["str:user"], hidden = true },
+  { name = "boss", pda = ["str:boss"] },
+]
+
+[[case]]
+name = "refuses a 33rd account in a call"
+expect = "ProgramFailedToComplete"
+log = "blood trap: assert"
+data = ["u8:5", "u8:33"]
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "passes 32 accounts to a call"
+data = ["u8:5", "u8:32"]
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "finds a bump for 15 seeds"
+data = ["u8:6", "u8:15"]
+accounts = [
+]
+
+[[case]]
+name = "refuses to find a bump for 16 seeds"
+expect = "ProgramFailedToComplete"
+log = "blood trap: assert"
+data = ["u8:6", "u8:16"]
+accounts = [
+]
+
+[[case]]
+name = "refuses a 17th seed"
+expect = "ProgramFailedToComplete"
+log = "blood trap: assert"
+data = ["u8:6", "u8:17"]
+accounts = [
+]
+
+[[case]]
+name = "refuses a seed of 33 bytes"
+expect = "ProgramFailedToComplete"
+log = "blood trap: assert"
+data = ["u8:7"]
+accounts = [
+]
+
+[[case]]
+name = "moves between two accounts"
+data = ["u8:8"]
+accounts = [
+  { name = "a", owner = "program", writable = true, data = ["u64:42"] },
+  { name = "b", owner = "program", writable = true, data = ["u64:42"] },
+]
+after.a = { data = ["u64:32"] }
+after.b = { data = ["u64:52"] }
+
+[[case]]
+name = "refuses to move from an account to itself"
+expect = "InvalidArgument"
+data = ["u8:8"]
+accounts = [
+  { name = "a", owner = "program", writable = true, data = ["u64:42"] },
+  { name = "a", again = true, writable = true },
+]
+
+[[case]]
+name = "reads the last of 255 accounts"
+data = ["u8:9"]
+return_data = ["u64:123456789"]
+accounts = [
+  { name = "own", lamports = 123456789 },
+  { name = "to", lamports = 1000000000 },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "to", again = true },
+  { name = "own", again = true },
+]
+
+[[case]]
+name = "refuses an offset that wraps around"
+expect = "ProgramFailedToComplete"
+log = "blood trap: assert"
+data = ["u8:10"]
+accounts = [
+]
+
+[[case]]
+name = "reads a token account"
+data = ["u8:11"]
+return_data = ["u64:77"]
+accounts = [
+  { name = "mint", hidden = true, lamports = 5000000 },
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "t", owner = "token", lamports = 5000000, data = ["tokens:mint,bob,77"], writable = true },
+]
+
+[[case]]
+name = "refuses a token account that is too short"
+expect = "InvalidAccountData"
+data = ["u8:11"]
+accounts = [
+  { name = "mint", hidden = true, lamports = 5000000 },
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "t", owner = "token", lamports = 5000000, data = ["zero:164"], writable = true },
+]
+
+[[case]]
+name = "refuses a token account that is too long"
+expect = "InvalidAccountData"
+data = ["u8:11"]
+accounts = [
+  { name = "mint", hidden = true, lamports = 5000000 },
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "t", owner = "token", lamports = 5000000, data = ["tokens:mint,bob,77", "zero:1"], writable = true },
+]
+
+[[case]]
+name = "refuses a mint as a token account"
+expect = "InvalidAccountData"
+data = ["u8:11"]
+accounts = [
+  { name = "mint", hidden = true, lamports = 5000000 },
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "t", owner = "token", lamports = 5000000, data = ["mint:6"], writable = true },
+]
+
+[[case]]
+name = "refuses an uninitialized token account"
+expect = "UninitializedAccount"
+data = ["u8:11"]
+accounts = [
+  { name = "mint", hidden = true, lamports = 5000000 },
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "t", owner = "token", lamports = 5000000, data = ["0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004d00000000000000", "zero:93"], writable = true },
+]
+
+[[case]]
+name = "compares 0 bytes that differ at 0"
+data = ["u8:12", "u8:0", "u8:0"]
+return_data = ["u64:1"]
+accounts = [
+]
+
+[[case]]
+name = "compares 3 bytes that differ at 2"
+data = ["u8:12", "u8:3", "u8:2"]
+return_data = ["u64:0"]
+accounts = [
+]
+
+[[case]]
+name = "compares 3 bytes that differ at 3"
+data = ["u8:12", "u8:3", "u8:3"]
+return_data = ["u64:1"]
+accounts = [
+]
+
+[[case]]
+name = "compares 32 bytes that differ at 31"
+data = ["u8:12", "u8:32", "u8:31"]
+return_data = ["u64:0"]
+accounts = [
+]
+
+[[case]]
+name = "compares 48 bytes that differ at 47"
+data = ["u8:12", "u8:48", "u8:47"]
+return_data = ["u64:0"]
+accounts = [
+]
+
+[[case]]
+name = "compares 63 bytes that differ at 70"
+data = ["u8:12", "u8:63", "u8:70"]
+return_data = ["u64:1"]
+accounts = [
+]
+
+[[case]]
+name = "compares 64 bytes that differ at 63"
+data = ["u8:12", "u8:64", "u8:63"]
+return_data = ["u64:0"]
+accounts = [
+]
+
+[[case]]
+name = "compares 65 bytes that differ at 64"
+data = ["u8:12", "u8:65", "u8:64"]
+return_data = ["u64:0"]
+accounts = [
+]
+
+[[case]]
+name = "compares 65 bytes that differ at 65"
+data = ["u8:12", "u8:65", "u8:65"]
+return_data = ["u64:1"]
+accounts = [
+]
+
+[[case]]
+name = "compares 80 bytes that differ at 0"
+data = ["u8:12", "u8:80", "u8:0"]
+return_data = ["u64:0"]
+accounts = [
+]
+
+[[case]]
+name = "compares 80 bytes that differ at 79"
+data = ["u8:12", "u8:80", "u8:79"]
+return_data = ["u64:0"]
+accounts = [
+]
+
+[[case]]
+name = "refuses an unknown op"
+expect = "InvalidInstructionData"
+data = ["u8:13"]
