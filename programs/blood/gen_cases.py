@@ -479,6 +479,10 @@ def declared():
     def held(mint="mint", owner="who"):
         return {"owner": "token", "data": [f"tokens:{mint},{owner},77"]}
 
+    def shared(delegate=0, allowed=0, closer=0):
+        """`held` with others who have a right to it, spelled out byte by byte."""
+        return {"owner": "token", "data": ["key:mint", "key:who", "u64:77", f"u32:{delegate}", "key:mallory", "u8:1", "zero:12", f"u64:{allowed}", f"u32:{closer}", "key:mallory"]}
+
     group("tokens", ["u8:5"], {"mallory": plain | {"hidden": True}, "who": plain, "mint": {"owner": "token", "data": mint()}, "held": held(), "more": held(), "again": {"name": "who", "again": True}},
           {"return_data": u64s(1077)}, [
         ("a mint the token program does not own", "InvalidAccountOwner", {"mint": {"owner": "program"}}),
@@ -493,8 +497,14 @@ def declared():
         ("someone else's tokens", "InvalidAccountOwner", {"held": held(owner="mallory"), "more": held(owner="mallory"), "again": {"name": "mallory", "again": True}}),
         ("tokens of another mint than the first ones", "InvalidAccountData", {"more": held("mallory")}),
         ("tokens of another holder than the first ones", "InvalidAccountOwner", {"more": held(owner="mallory")}),
+        ("tokens that a delegate may move", "InvalidAccountOwner", {"more": shared(delegate=1, allowed=77)}),
+        ("a delegate who may move nothing yet", "InvalidAccountOwner", {"more": shared(delegate=1)}),
+        ("tokens whose account someone else may close", "InvalidAccountOwner", {"more": shared(closer=1)}),
         ("an account that is not the holder", "InvalidAccountData", {"again": plain | {"name": "stranger"}}),
     ])
+    # Without `exclusive` the other two are accepted, and so is an address that was left behind by a right that ended.
+    rights = {"mallory": plain | {"hidden": True}, "who": plain, "mint": {"owner": "token", "data": mint()}, "held": shared(1, 77, 1), "more": shared(), "again": {"name": "who", "again": True}}
+    out.append(case("tokens: `authority` alone allows a delegate and a close authority", data=["u8:5"], accounts=[{"name": k, **r} for k, r in rights.items()], return_data=u64s(1077)))
     pda = {"pda": ["str:note", "key:holder", "u64:5"], "owner": "program", "data": note(bump="bump:note")}
     raw = {"owner": "program", "data": ["u64:5", "bump:note"]}
     twice = {"name": "note", "again": True}

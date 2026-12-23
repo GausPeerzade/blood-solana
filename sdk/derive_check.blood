@@ -9,7 +9,7 @@ priv struct Slot {
     priv name: str, priv doc: str, priv role: Role, priv ty: std.meta.Ty
     /// The `T` of a `State<T>` or `New<T>`, its name and its fields.
     priv layout: Option<std.meta.Ty>, priv layout_name: str, priv wires: Vec<WireField>
-    priv signer: bool, priv writable: bool, priv init: bool, priv len: Option<u64>
+    priv signer: bool, priv writable: bool, priv init: bool, priv exclusive: bool, priv len: Option<u64>
     priv program: str, priv owner: str, priv address: str, priv distinct: Vec<str>
     priv mint: str, priv authority: str, priv seeds: Vec<str>, priv bump: str
 }
@@ -227,7 +227,7 @@ priv fn slot_of(s: std.meta.Schema, f: std.meta.Field, role: Role) -> Slot fails
     let slot = Slot {
         name: f.name.clone(), doc: f.doc.clone(), role, ty: f.ty, layout, layout_name, wires
         signer: std.meta.attr_bool(a, "signer")?, writable: std.meta.attr_bool(a, "writable")?
-        init: role == .New || std.meta.attr_bool(a, "init")?
+        init: role == .New || std.meta.attr_bool(a, "init")?, exclusive: std.meta.attr_bool(a, "exclusive")?
         len: if std.meta.has_attr(a, "len")? { .Some(std.meta.attr_int(a, "len", 0)?.to_u64()) } else { .None }
         program: std.meta.attr_str(a, "program", "")?, owner: std.meta.attr_str(a, "owner", "")?, address: std.meta.attr_str(a, "address", "")?
         distinct: list(f.name, "distinct", std.meta.attr_str(a, "distinct", "")?)?
@@ -241,15 +241,15 @@ priv fn slot_of(s: std.meta.Schema, f: std.meta.Field, role: Role) -> Slot fails
     for arg in a {
         let key = arg.key
         let fits = match role {
-            .Plain => key != "mint" && key != "authority" && key != "of"
-            .State | .New => key != "mint" && key != "authority" && key != "of" && key != "owner" && key != "len" && key != "program" && key != "init"
+            .Plain => key != "mint" && key != "authority" && key != "exclusive" && key != "of"
+            .State | .New => key != "mint" && key != "authority" && key != "exclusive" && key != "of" && key != "owner" && key != "len" && key != "program" && key != "init"
             .Tokens => key != "of" && key != "owner" && key != "len" && key != "program" && key != "init"
-            .Mint => key != "mint" && key != "of" && key != "owner" && key != "len" && key != "program" && key != "init"
+            .Mint => key != "mint" && key != "exclusive" && key != "of" && key != "owner" && key != "len" && key != "program" && key != "init"
             .TokenProgram | .SystemProgram => false
         }
         if !fits {
             fail refused(f.name, if key == "of" { "`of` is for a solana.Seeds or solana.Bump field" }
-                else if role == .Plain { "`$key` is for a solana.TokenAccount${if key == "authority" { " or a solana.Mint" } else { "" }}" }
+                else if role == .Plain || key == "exclusive" && !is_program { "`$key` is for a solana.TokenAccount${if key == "authority" { " or a solana.Mint" } else { "" }}" }
                 else if is_program { "`$key` has no meaning here: the type already says which program this is" }
                 else { "`$key` contradicts the field's type, which already says it" })
         }
@@ -505,7 +505,8 @@ priv fn load_body(mut b: std.meta.Builder, s: std.meta.Schema, d: Declared, cont
                 _ => "solana.SystemProgram.load"
             }, [account])?
         }
-        let _ = bind(mut b, mut steps, "checked_".concat(slot.name), slot.ty, quote { $loaded? })
+        let checked = bind(mut b, mut steps, "checked_".concat(slot.name), slot.ty, quote { $loaded? })
+        if slot.exclusive { step(mut b, mut steps, s, "solana.TokenAccount.require_exclusive", [checked])? }
     }
 
     // 3. What relates two accounts.
@@ -676,6 +677,7 @@ priv fn json_slot(d: Declared, slot: Slot) -> str fails { std.meta.Refused } {
     let checks: Vec<str> = ["\"kind\":\"$kind\""]
     if slot.layout is .Some(_) { checks.push("\"type\":${json_text(slot.layout_name)}") }
     if slot.init { checks.push("\"init\":true") }
+    if slot.exclusive { checks.push("\"exclusive\":true") }
     if slot.len is .Some(len) { checks.push("\"len\":$len") }
     json_member(mut checks, "program", slot.program)
     json_member(mut checks, "owner", slot.owner)

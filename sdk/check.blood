@@ -35,7 +35,7 @@
 ///
 /// 1. That there are enough accounts (`NotEnoughAccountKeys`), then the data's length (`InvalidInstructionData`).
 /// 2. What concerns one account alone, account by account in declaration order: `signer`, `writable`,
-///    `program`, `init`, `owner`, `len`, then what its type says.
+///    `program`, `init`, `owner`, `len`, then what its type says, then `exclusive`.
 /// 3. What relates two, again in declaration order: `address`, `distinct`, `mint`, `authority`. The
 ///    stored bytes they compare belong to accounts that passed step 2.
 /// 4. `seeds`, in declaration order. They come last because they cost most: about 145 units for a `State` with
@@ -75,8 +75,16 @@ pub struct CheckAttrs {
     distinct: str = ""
     /// The mint of a `TokenAccount` (`InvalidAccountData`).
     mint: str = ""
-    /// Who may move a `TokenAccount`'s tokens, or mint a `Mint`'s (`InvalidAccountOwner`).
+    /// The owner stored in a `TokenAccount`, who may move its tokens, or the address that may mint a `Mint`'s
+    /// (`InvalidAccountOwner`). Others may have rights beside a `TokenAccount`'s owner: see `exclusive`.
     authority: str = ""
+    /// Nobody but the owner has a right to this `TokenAccount`: it has no delegate, who could move tokens, and
+    /// no close authority, who could close it while it is empty (`InvalidAccountOwner`).
+    ///
+    /// Say it when the program will hold tokens in an account that someone else made. Handing an account to a
+    /// new owner ends its delegate but not its close authority, and whoever closes an account and has its
+    /// key can make another at the same address. An account from `create_account_signed` has neither.
+    exclusive: bool = false
     /// The account is at the address these give under this program (`InvalidSeeds`).
     seeds: str = ""
     /// Where the last seed, the bump, is stored: one byte. Without it the largest bump that works is
@@ -114,7 +122,7 @@ pub trait Check {}
         solana.Account, solana.Account.address, solana.Account.owner, solana.Account.is_signer, solana.Account.is_writable, solana.Account.same
         solana.Account.data_exact, solana.Account.require_vacant
         solana.State.load, solana.State.data, solana.New.load, solana.TokenProgram.load, solana.SystemProgram.load
-        solana.TokenAccount.load, solana.TokenAccount.mint, solana.TokenAccount.owner, solana.Mint.load, solana.Mint.require_authority
+        solana.TokenAccount.load, solana.TokenAccount.mint, solana.TokenAccount.owner, solana.TokenAccount.require_exclusive, solana.Mint.load, solana.Mint.require_authority
         solana.Data, solana.Data.exact, solana.Data.len, solana.Data.after, solana.Data.u8, solana.Data.u16, solana.Data.u32, solana.Data.u64
         solana.Data.i64, solana.Data.address
         solana.Seeds, solana.Seeds.new, solana.Seeds.bytes, solana.Seeds.address, solana.Seeds.data, solana.Seeds.byte, solana.Seeds.bump, solana.Bump

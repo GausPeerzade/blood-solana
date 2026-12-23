@@ -527,6 +527,45 @@ accounts = [
 ]
 
 [[case]]
+name = "tokens: refuses tokens that a delegate may move"
+data = ["u8:5"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "who", lamports = 5000000 },
+  { name = "mint", owner = "token", data = ["u32:1", "key:who", "u64:1000", "u8:6", "u8:1", "zero:36"] },
+  { name = "held", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "more", owner = "token", data = ["key:mint", "key:who", "u64:77", "u32:1", "key:mallory", "u8:1", "zero:12", "u64:77", "u32:0", "key:mallory"] },
+  { name = "who", again = true },
+]
+
+[[case]]
+name = "tokens: refuses a delegate who may move nothing yet"
+data = ["u8:5"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "who", lamports = 5000000 },
+  { name = "mint", owner = "token", data = ["u32:1", "key:who", "u64:1000", "u8:6", "u8:1", "zero:36"] },
+  { name = "held", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "more", owner = "token", data = ["key:mint", "key:who", "u64:77", "u32:1", "key:mallory", "u8:1", "zero:12", "u64:0", "u32:0", "key:mallory"] },
+  { name = "who", again = true },
+]
+
+[[case]]
+name = "tokens: refuses tokens whose account someone else may close"
+data = ["u8:5"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "who", lamports = 5000000 },
+  { name = "mint", owner = "token", data = ["u32:1", "key:who", "u64:1000", "u8:6", "u8:1", "zero:36"] },
+  { name = "held", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "more", owner = "token", data = ["key:mint", "key:who", "u64:77", "u32:0", "key:mallory", "u8:1", "zero:12", "u64:0", "u32:1", "key:mallory"] },
+  { name = "who", again = true },
+]
+
+[[case]]
 name = "tokens: refuses an account that is not the holder"
 data = ["u8:5"]
 expect = "InvalidAccountData"
@@ -538,6 +577,19 @@ accounts = [
   { name = "more", owner = "token", data = ["tokens:mint,who,77"] },
   { name = "stranger", lamports = 5000000 },
 ]
+
+[[case]]
+name = "tokens: `authority` alone allows a delegate and a close authority"
+data = ["u8:5"]
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "who", lamports = 5000000 },
+  { name = "mint", owner = "token", data = ["u32:1", "key:who", "u64:1000", "u8:6", "u8:1", "zero:36"] },
+  { name = "held", owner = "token", data = ["key:mint", "key:who", "u64:77", "u32:1", "key:mallory", "u8:1", "zero:12", "u64:77", "u32:1", "key:mallory"] },
+  { name = "more", owner = "token", data = ["key:mint", "key:who", "u64:77", "u32:0", "key:mallory", "u8:1", "zero:12", "u64:0", "u32:0", "key:mallory"] },
+  { name = "who", again = true },
+]
+return_data = ["u64:1077"]
 
 [[case]]
 name = "addresses"

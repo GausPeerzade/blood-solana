@@ -26,13 +26,13 @@ Accounts and checks can also be declared, as in Anchor:
 
 ```blood
 @derive(Copy, solana.Layout)
-pub struct Escrow { maker: solana.AddressRef, mint: solana.AddressRef, amount: u64, bump: u8 }
+pub struct Escrow { maker: solana.AddressRef, vault: solana.AddressRef, amount: u64, bump: u8 }
 
 @derive(Copy, solana.Check)
 pub struct Cancel {
     @solana.Check(signer, writable) maker: solana.Account
     @solana.Check(writable, seeds: "'escrow', maker", bump: "escrow.bump") escrow: solana.State<Escrow>
-    @solana.Check(writable, mint: "escrow.mint", authority: "escrow") vault: solana.TokenAccount
+    @solana.Check(writable, address: "escrow.vault") vault: solana.TokenAccount
     token: solana.TokenProgram
 }
 

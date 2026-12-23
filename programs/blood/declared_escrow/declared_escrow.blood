@@ -1,4 +1,7 @@
-/// `escrow` with declared accounts.
+/// `escrow` with declared accounts, to compare the two. Not an example to copy: like the benchmark, it takes any
+/// token account of the right mint that the escrow owns for the vault. Anyone can make such an account, and
+/// settling with it closes the escrow while its tokens stay in the real vault, out of reach. The benchmark
+/// leaves setting up out, so there is no real vault here. `escrow_app` stores the vault's address and checks it.
 namespace declared_escrow
 
 @derive(Copy, solana.Layout)

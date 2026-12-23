@@ -7,6 +7,9 @@
 /// Accounts: `[taker (signer), maker (writable), escrow (writable), vault (writable),
 /// taker's offered tokens (writable), taker's wanted tokens (writable), maker's wanted tokens (writable),
 /// token program]`. Data: `least offered amount: u64`, below which the taker does not want to trade.
+///
+/// The vault is any token account of the offered mint that the escrow owns. A real escrow must store its vault's
+/// address and check it, as `escrow_app` does: anyone can make a second such account and settle with that.
 namespace escrow
 
 @inline

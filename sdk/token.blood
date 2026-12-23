@@ -20,6 +20,12 @@ pub fn TokenAccount.load(a: Account) -> TokenAccount needs { Vm } fails { Progra
 pub fn TokenAccount.mint(t: TokenAccount) -> AddressRef { t.data.address(0) }
 @inline
 pub fn TokenAccount.owner(t: TokenAccount) -> AddressRef { t.data.address(32) }
+/// Fails when anyone but the owner has a right to the account: a delegate, even for an amount of 0, or a
+/// close authority. An owner that is not a program can give either later.
+@inline
+pub fn TokenAccount.require_exclusive(t: TokenAccount) needs { Vm } fails { ProgramError } {
+    if t.data.u32(72) != 0 || t.data.u32(129) != 0 { fail .InvalidAccountOwner }
+}
 /// The balance now: a call that moves tokens changes it.
 @inline
 pub fn TokenAccount.amount(t: TokenAccount) -> u64 needs { Vm } { t.data.u64(64) }

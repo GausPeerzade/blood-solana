@@ -49,7 +49,7 @@ pub struct Tokens {
     who: solana.Account
     @solana.Check(authority: "who") mint: solana.Mint
     @solana.Check(mint: "mint", authority: "who") held: solana.TokenAccount
-    @solana.Check(mint: "held.mint", authority: "held.authority") more: solana.TokenAccount
+    @solana.Check(mint: "held.mint", authority: "held.authority", exclusive) more: solana.TokenAccount
     @solana.Check(address: "held.authority") again: solana.Account
 }
 

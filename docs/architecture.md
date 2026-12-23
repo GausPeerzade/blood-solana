@@ -121,8 +121,14 @@ order.
   than the last one with `seeds` builds the seeds twice. A field that is not used costs nothing, but its
   checks run.
 - **Refusals.** What contradicts itself or cannot be trusted stops the build: bytes of an account whose owner
-  is not checked, a chosen bump for an account that is created, a name that is no field.
-  `scripts/refusals.py` holds one wrong declaration for each.
+  is not checked, or is chosen by the caller; a chosen bump for an account that is created; a name that is no
+  field; an attribute where nothing reads it. `scripts/refusals.py` holds one wrong declaration for each.
+- **Kinds of accounts.** A layout's `kind` is its first field. All layouts that one derive sees must differ in
+  size or `kind`, or it is refused, so an enum of all instructions covers a program. Two enums, a hand-written
+  check, or a plain `Account` with `owner` and `len` are not compared with the rest.
+- **Two derives in one.** A Blood deriver is shown the attributes of one trait. So `Check` is `Checked`, which writes the
+  code, and `Distinct`, which sees `@solana.Layout` and only refuses. `Layout` is `Record` and `Unchecked` in the same
+  way. An attribute on a struct that derives neither is still ignored in silence, because no deriver runs.
 - **Tests.** `programs/blood/declared` has one case for each check that fails when only that check is removed.
 
 `T.describe()` gives the same declaration to tools as JSON. It runs on the host only: nothing on chain calls
@@ -142,7 +148,7 @@ read it, a tool needs a small hosted Blood program that depends on the package a
         "relations"?: [name],            as in Anchor: these accounts store this one's address under its name
         "checks": {                      everything declared, for tools that want more than Anchor's format has
             "kind": "account" | "state" | "token_account" | "mint" | "program",
-            "type"?: layout name, "init"?: true, "len"?: int, "distinct"?: [name],
+            "type"?: layout name, "init"?: true, "exclusive"?: true, "len"?: int, "distinct"?: [name],
             "program"?, "owner"?, "address"?, "mint"?, "authority"?, "bump"?: the text as declared
         } } ],
     "args": [ { "name", "type": "u8" | "u16" | "u32" | "u64" | "i64" | "pubkey" } ],
@@ -163,8 +169,13 @@ several instructions.
 
 ### What the SDK does not do for you
 
-- It does not know which kind of account it is given. Give each `Layout` a `kind`, or store and check a tag,
-  when a program has several kinds of the same length.
+- Hand-written checks do not know which kind of account they are given. Give each `Layout` a `kind`, or store and
+  check a tag, when a program has several kinds of the same length.
+- `authority` on a `TokenAccount` compares its owner and nothing else. Someone else can have a right to it: a
+  delegate, who may move tokens, or a close authority, who may close it while it is empty. When an account is
+  handed to a new owner the token program ends the delegate's right and keeps the close authority's. `exclusive`
+  requires that there is neither. An account the program created with the SDK has none, and gets none unless the
+  program signs for it.
 - It accepts one account listed twice. Use `distinct`, or `require_distinct`, where two writes must not meet.
 - It cannot check that `require_owned_or_signed` is used where it is safe.
 - A bump from instruction data may be one of several valid ones. Store the one `find` gave.
