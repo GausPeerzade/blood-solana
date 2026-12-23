@@ -1,0 +1,8 @@
+namespace scalar
+
+/// The one computation the baseline moves out of Rust.
+@export("counter_next")
+@overflow(wrap)
+pub fn counter_next(value: u64, delta: u64) -> u64 { value + delta }
+
+pub fn main() -> u8 { counter_next(1, 2).to_u8() }

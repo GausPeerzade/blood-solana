@@ -1,0 +1,7 @@
+Package {
+    name: "scalar"
+    src: "."
+    entry: "scalar.main"
+    caps: []
+    ffi: Ffi { symbols: ["counter_next"] }
+}

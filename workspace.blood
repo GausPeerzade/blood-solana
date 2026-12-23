@@ -1,1 +1,1 @@
-Workspace { members: ["sdk", "programs/blood/*"], toolchain: "0.0.19" }
+Workspace { members: ["sdk", "programs/blood/*", "baseline/blood"], toolchain: "0.0.19" }
