@@ -22,7 +22,7 @@
 /// - A pair that is already older than `price_lasts`, or more than a minute ahead of the chain's clock, is refused.
 /// - A newer price whose spread is more than `price_spread` of it is refused.
 /// - When the market's price is more than `price_lasts` seconds old nobody can borrow, take out collateral while they owe
-///   anything, liquidate, or, while anyone owes, withdraw a deposit. Loans can always be repaid.
+///   anything, liquidate, or, while anyone owes, withdraw a deposit, until a week has passed. Loans can always be repaid.
 ///
 /// Until someone refreshes it, a price within `price_lasts` counts, though a newer one exists or Pyth is uncertain by now. So
 /// a borrower, or whoever liquidates, can choose the best for them of the prices since the last refresh in those seconds: keep `price_lasts`
@@ -63,14 +63,15 @@
 /// - An account of the market, `loans`, has the sums of all loans in 639 groups, by debt for each unit of collateral. From them the program
 ///   knows the losses in a few steps, however many loans there are. Every instruction that changes a loan moves it to its group.
 /// - The losses are exact, but for the one group in which they start. In it, what good loans have to spare counts against the
-///   losses of bad ones, so up to a 32nd of that group's debt may not be seen. A group is that narrow.
-/// - The groups reach from about a 1,000th of the first price to 1,000 times it. Loans beyond them count as one group, so when the price
-///   gets there, losses may not be seen as well. Much interest moves the groups too. Use a new market long before.
+///   losses of bad ones, so up to a 32nd of that group's debt may not be seen. A group is that narrow. `create_market` keeps new loans
+///   out of it, or a lender could borrow just to hide a loss from their own withdrawal.
+/// - The groups reach at least from a 500th of the first price to 500 times it. Loans beyond them count as one group, so when the price
+///   gets there, losses may not be seen at all. Much interest moves the groups too. Use a new market long before.
 /// - While anyone owes, a withdrawal needs a price that is not too old, like a loan. When there was none for a week, the last one counts, or a feed
 ///   that ended would lock all lenders in. So in a market where nobody brings a price for a week, a lender could leave before a loss shows:
 ///   bring one now and then.
-/// - Within `price_lasts` a lender can still leave at the last price that someone brought, though a newer one is lower. Whoever stays can
-///   bring the newer one at any time.
+/// - Within `price_lasts` a lender can still leave at the last price that someone brought, or bring the best one of those seconds, though a
+///   newer one is lower. Whoever stays can bring the newer one, unless Pyth is too uncertain of it, as it may be in a crash.
 /// - A deposit pays the full price, without such losses, so nobody can buy at a low price and leave after a higher one. In return it is
 ///   refused while they are more than a 1,000th of what is supplied: liquidate the bad loans first. Send `RefreshPrice` in the same
 ///   transaction, or the losses are those of an old price.
@@ -96,7 +97,8 @@
 /// ## Not covered
 ///
 /// Token-2022, mints whose issuer can freeze a vault, a fee for anyone but the lenders, closing a market,
-/// loans against several collaterals, and a smallest loan.
+/// loans against several collaterals, and a smallest loan: many loans that are too small
+/// to be worth a liquidation's fee can keep deposits out after a crash, until someone liquidates them.
 ///
 /// Its own errors start at 6,000, above those of the token program, which pass through as they are: there, `Custom(1)`
 /// means too few tokens. Rates, kink, loan-to-value, threshold and bonus have 1e9 as 100%.
@@ -138,6 +140,9 @@ const YEAR: u64 = 31_536_000
 const MOST_RATE: u64 = 10_000_000_000
 /// The least that a loan can grow, or its collateral fall, from the largest loan to a liquidation: 1% of the collateral's value.
 const LEAST_ROOM: u64 = 10_000_000
+/// The most that a new loan can be of what all its collateral pays for: 32 of 33 parts. A group is at most a 32nd wide, so no new loan
+/// is in the one where losses start.
+const MOST_COVERED: u64 = 969_696_969
 /// No market can use a price for longer than ten minutes, or one whose spread is above 10%.
 const MOST_PRICE_LASTS: u64 = 600
 const MOST_PRICE_SPREAD: u64 = 100_000_000
@@ -516,8 +521,10 @@ pub fn loan_group(debt_shares: u64, collateral: u64, price_unit: u64, scale: u8)
 
 /// The group in which loans start to be worth more than all their collateral pays for.
 pub fn bad_group(index: u64, price: u64, bonus: u64, scale: u8) -> u64 fails { solana.ProgramError } {
-    let even = solana.mul_div(price, ONE, ONE + bonus)?
-    group_of(solana.mul_div(even, INDEX_ONE, index)?, scale)
+    // With all the digits that fit, so that a price with few of them is not rounded into another group.
+    let spare = price.leading_zeros()
+    let even = solana.mul_div(price << spare, ONE, ONE + bonus)?
+    group_of(solana.mul_div(even, INDEX_ONE, index)? >> spare, scale)
 }
 
 /// What is lost of loans that together have so many debt shares and so much collateral, when all of it is sold. Rounded up.
@@ -648,6 +655,8 @@ priv fn create_market(c: solana.Context, a: CreateMarket) needs { solana.Vm, sol
     if a.liquidation_threshold < LEAST_ROOM || a.loan_to_value > a.liquidation_threshold - LEAST_ROOM || a.liquidation_bonus > ONE { fail .InvalidArgument }
     let most_paid = solana.mul_div_up_by(a.liquidation_threshold, ONE + a.liquidation_bonus, ONE) ?? fail .InvalidArgument
     if most_paid > ONE { fail .InvalidArgument }
+    // The threshold is at least the loan-to-value, so this fits too.
+    if solana.mul_div_up_by(a.loan_to_value, ONE + a.liquidation_bonus, ONE)? > MOST_COVERED { fail .InvalidArgument }
     if !a.pyth.is(solana.PYTH_RECEIVER) && !a.pyth.is(solana.PYTH_COMPATIBLE_RECEIVER) { fail .InvalidArgument }
     if a.collateral_feed.same(a.loan_feed) { fail .InvalidArgument }
     if a.price_lasts > MOST_PRICE_LASTS || a.price_spread > MOST_PRICE_SPREAD { fail .InvalidArgument }

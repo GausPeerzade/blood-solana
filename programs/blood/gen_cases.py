@@ -1115,7 +1115,7 @@ def lending_app():
         if not b["debt"]:
             return 0
         assert sum(d for _, d in loans) <= b["debt"]
-        start_ = group_of(b, min(b["price"] * ONE // (ONE + t["bonus"]) * INDEX_ONE // b["index"], TOP))
+        start_ = group_of(b, b["price"] * ONE * INDEX_ONE // ((ONE + t["bonus"]) * b["index"]))
         found = []
         for last in (start_, start_ - 1):
             chosen = [(c, d) for c, d in loans if d and loan_group(b, c, d, t) <= last]
@@ -1216,6 +1216,7 @@ def lending_app():
         ("a threshold above 100%", "InvalidArgument", ask_create(threshold=ONE + 1, bonus=0)),
         ("a bonus above 100%", "InvalidArgument", ask_create(ltv=1, threshold=20_000_000, bonus=ONE + 1)),
         ("a bonus that overflows", "InvalidArgument", ask_create(bonus=TOP)),
+        ("new loans in the group where losses start", "InvalidArgument", ask_create(ltv=923_520_923, threshold=952_380_952)),
         ("a liquidation that must lose", "InvalidArgument", ask_create(threshold=952_380_953)),
         ("prices of a program that is not Pyth's", "InvalidArgument", ask_create(pyth="mallory")),
         ("prices that last longer than ten minutes", "InvalidArgument", ask_create(price_lasts=601)),
@@ -1225,9 +1226,9 @@ def lending_app():
         ("long data", "InvalidInstructionData", ask_create() + ["u8:0"]),
         ("too few accounts", "NotEnoughAccountKeys", {"system": {"drop": True}}),
     ], now=start)
-    limits = dict(price_unit=1, price_lasts=0, above=10 * ONE - terms["base"] - terms["below"], ltv=942_380_952, threshold=952_380_952)
+    limits = dict(price_unit=1, price_lasts=0, above=10 * ONE - terms["base"] - terms["below"], ltv=923_520_922, threshold=952_380_952)
     out.append(case("create: allows every limit", now=start, data=ask_create(**limits), accounts=rows(create), after={"market": {"data": market_data(empty, terms | limits)}}))
-    for name, edge in [("a threshold of 100%", dict(ltv=990_000_000, threshold=ONE, bonus=0)), ("a bonus of 100%", dict(ltv=400_000_000, threshold=500_000_000, bonus=ONE)), ("a threshold of 1%", dict(ltv=0, threshold=10_000_000)),
+    for name, edge in [("a threshold of 100%", dict(ltv=969_696_969, threshold=ONE, bonus=0)), ("a bonus of 100%", dict(ltv=400_000_000, threshold=500_000_000, bonus=ONE)), ("a threshold of 1%", dict(ltv=0, threshold=10_000_000)),
                        ("Pyth's other program", dict(pyth=COMPATIBLE)), ("prices that last ten minutes, with a spread of 10%", dict(price_lasts=600, price_spread=100_000_000)), ("only exact prices", dict(price_spread=0))]:
         out.append(case(f"create: allows {name}", now=start, data=ask_create(**edge), accounts=rows(create), after={"market": {"data": market_data(empty, terms | edge)}}))
     early = {k: (r | {"missing": False, "lamports": 7} if r.get("missing") else r) for k, r in create.items()}
@@ -1555,6 +1556,12 @@ def lending_app():
         leave_case("withdraw: a loan with next to no collateral, far above all groups", crashed(10**12), 50_000, (50_000, 0, 0), t=unit, others=[(1, 10**12)]),
         leave_case("withdraw: a price far below the first one", crashed(6_000) | {"price": 1, "scale": 40}, 50_000, (50_000, 0, 0), t=unit, others=[(50, 6_000)]),
         leave_case("withdraw: a price far above the first one", books(cash=10**9, supply=10**12, debt=10**12, price=2**39) | {"scale": 16}, 50_000, (50_000, 0, 0), t=unit, others=[(1, 10**12)]),
+        leave_case("withdraw: a loss counts, though the next group has more to spare", crashed(9_900 + 960_000) | {"price": 101}, 50_000, (50_000, 0, 0), t=unit, others=[(100, 9_900), (10_000, 960_000)]),
+        leave_case("withdraw: what the group after that has to spare hides nothing", crashed(9_590 + 930_000), 50_000, (50_000, 0, 0), t=unit, others=[(100, 9_590), (10_000, 930_000)]),
+        leave_case("withdraw: a loss without a bonus", crashed(10_500), 50_000, (50_000, 0, 0), t=dict(unit, bonus=0), others=[(100, 10_500)]),
+        leave_case("withdraw: a loss with the largest bonus", crashed(6_000), 50_000, (50_000, 0, 0), t=dict(unit, ltv=4 * 10**8, threshold=5 * 10**8, bonus=ONE), others=[(100, 6_000)]),
+        leave_case("withdraw: a loss at a price with few digits", crashed(172_600_000 + 40_000, index=1_111_111_000_000) | {"price": 192, "scale": 17}, 50_000, (50_000, 0, 0), t=unit, others=[(10**6, 172_600_000 - 8_500_000), (200, 40_000)]),
+        supply_case("deposit: refuses a loss that interest made since the last one", crashed(9_500, updated=now - 300 * day), 1_000, t=unit, others=[(100, 9_500)], expect="Custom(6013)"),
         supply_case("deposit: refuses to buy a part of a loss", crashed(6_000), 1_000, t=unit, others=[bad], expect="Custom(6013)"),
         supply_case("deposit: refuses it at an old price too", crashed(6_000) | {"priced": 0}, 1_000, t=unit, others=[bad], expect="Custom(6013)"),
         supply_case("deposit: at a loss of a thousandth, for the full price", books(cash=1_239_000 - 6_000, supply=1_239_000, debt=6_000, price=100), 5_000, t=unit, others=[bad]),
@@ -1610,6 +1617,7 @@ def lending_app():
     rich = (0, 10**15, 0)
     out += [
         borrow_case("borrow: all there is", books(cash=10**9, supply=10**9), 10**9, rich),
+        borrow_case("borrow: a loan in the first group", books(cash=2**29, supply=2**29, price=2**30) | {"scale": 16}, 2**28, (0, 1, 0), t=dict(terms, price_unit=1)),
         borrow_case("borrow: a unit costs a whole share", books(cash=10**9, supply=10**9, index=3 * INDEX_ONE), 1, rich),
         borrow_case("borrow: a price from a clock that is ahead", books(cash=10**9, supply=10**9, priced=now + 100), 5, rich),
         borrow_case("borrow: refuses tokens that were only sent to the vault", books(cash=10, supply=10), 11, rich, expect="Custom(6005)", gift=10**6),

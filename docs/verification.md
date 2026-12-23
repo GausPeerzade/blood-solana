@@ -51,7 +51,7 @@ none. Among the claims:
 For every group Z3 must also find numbers that meet the assumptions, and must refute claims that are false on purpose. A
 claim that it cannot decide counts as failed. The formulas are written a second time for this, in Z3's language, so a mistake
 in copying is possible: the cases and random tests tie the programs to the same formulas. Not modelled: the order in
-which a program does things, sums over several loans, and prices that are wrong.
+which a program does things, sums over more than two loans, and prices that are wrong.
 
 ## Layouts
 

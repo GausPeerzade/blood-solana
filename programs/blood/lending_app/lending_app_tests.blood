@@ -273,8 +273,8 @@ test "a group is narrow, and a larger ratio is never in a later one" (seed: u64,
         }
     }
     assert inside > 0
-    // Every group has its ratios, from the first price's 1,000th part to its 1,000 times.
-    assert group_of(0, 16) == GROUPS && group_of(67, 16) == GROUPS && group_of(68, 16) == GROUPS - 1
+    // The groups go from a 1,024th of the power of two in the first price to almost 1,024 times it.
+    assert group_of(0, 16) == GROUPS && group_of(64, 16) == GROUPS && group_of(67, 16) == GROUPS && group_of(68, 16) == GROUPS - 1
     assert group_of(std.u64.MAX, 16) == 1 && group_of(1 << 26, 16) == 1 && group_of((1 << 26) - 1, 16) == 1 && group_of(63 << 20, 16) == 1 && group_of((63 << 20) - 1, 16) == 2
     assert group_of(1 << 16, 16) == GROUPS + 1 - 320
 }

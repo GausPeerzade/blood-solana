@@ -255,15 +255,15 @@ a day after interest was last added, unless there is none to add:
 
 | Instruction | CU | Instruction | CU |
 |---|---:|---|---:|
-| create market | 19,610 | add collateral | 1,602 |
+| create market | 19,633 | add collateral | 1,611 |
 | refresh price | 508 | remove collateral | 2,501 |
 | open position | 4,521 | borrow | 2,809 |
-| deposit | 2,734 | repay | 2,542 |
-| withdraw | 2,583 | liquidate | 4,011 |
+| deposit | 2,847 | repay | 2,542 |
+| withdraw | 2,696 | liquidate | 4,011 |
 | | | close position | 104 |
 
 Creating an account searches for its address, so those two depend on the keys. There is no such program in Pinocchio to
-compare with, so these are not benchmarks; the program is 58,872 bytes.
+compare with, so these are not benchmarks; the program is 59,792 bytes.
 
 What they do about hostile input, each with a case that fails without it:
 
@@ -301,7 +301,8 @@ What they do about hostile input, each with a case that fails without it:
   market therefore keeps the sums of its loans in 639 groups, by debt for each unit of collateral, as a tree in one account of 10,240
   bytes. From at most two walks of ten steps it knows what is lost in all bad loans together, and a withdrawal bears its part, whether anyone has
   liquidated them or not. The sum is exact but for the group in which losses start, where up to a 32nd of the group's debt may not be seen. A
-  deposit is refused while such losses are above a 1,000th of the supply. It costs about 400 units for each instruction that uses it, and the account's rent.
+  deposit is refused while such losses are above a 1,000th of the supply. It costs 350 to 520 units for each
+  instruction that uses it, and 0.072 SOL of rent that nobody gets back.
 
 ## Checks on every build
 

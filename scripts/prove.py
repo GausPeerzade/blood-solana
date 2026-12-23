@@ -237,6 +237,13 @@ group(
     false=[("the sum is always exact", "(= both (+ lost losses))")],
 )
 group(
+    "a new loan and the group where losses start", "low high even new",
+    # A group is from `low` to `high`, at most a 32nd wider. `even` is what the collateral pays for, and a new loan is at most 32 of 33 parts of it.
+    ["(<= 1 low)", "(<= (* 32 (- high low)) low)", "(<= low even)", "(< even high)", "(<= (* 33 new) (* 32 even))"],
+    holds=[("no new loan is in that group", "(< new low)")],
+    false=[("a new loan is always far below it", "(< (* 2 new) low)")],
+)
+group(
     "covered", "c price unit part value r1 limit r2 debt",
     ["(<= 0 c)", "(<= 1 price)", "(<= 1 unit)", *between(0, "part", ONE), *floor("value", "(* c price)", "unit", "r1"), *floor("limit", "(* value part)", ONE, "r2"), "(<= 0 debt)", "(<= debt limit)"],
     holds=[

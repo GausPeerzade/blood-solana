@@ -581,6 +581,24 @@ accounts = [
 now = 1700000000
 
 [[case]]
+name = "create: refuses new loans in the group where losses start"
+data = ["u8:0", "u64:7", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u64:1000000000", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:923520923", "u64:952380952", "u64:50000000"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "creator", signer = true, writable = true, lamports = 10000000000 },
+  { name = "market", pda = ["str:market", "key:creator", "u64:7"], writable = true, missing = true },
+  { name = "loan_mint", owner = "token", data = ["mint:6"] },
+  { name = "collateral_mint", owner = "token", data = ["mint:9"] },
+  { name = "loan_vault", pda = ["str:loan_vault", "key:market"], writable = true, missing = true },
+  { name = "collateral_vault", pda = ["str:collateral_vault", "key:market"], writable = true, missing = true },
+  { name = "loans", pda = ["str:loans", "key:market"], writable = true, missing = true },
+  { name = "token" },
+  { name = "system" },
+]
+now = 1700000000
+
+[[case]]
 name = "create: refuses a liquidation that must lose"
 data = ["u8:0", "u64:7", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u64:1000000000", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:952380953", "u64:50000000"]
 expect = "InvalidArgument"
@@ -726,7 +744,7 @@ now = 1700000000
 [[case]]
 name = "create: allows every limit"
 now = 1700000000
-data = ["u8:0", "u64:7", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u64:1", "u64:0", "u64:20000000", "u64:20000000", "u64:80000000", "u64:9900000000", "u64:800000000", "u64:942380952", "u64:952380952", "u64:50000000"]
+data = ["u8:0", "u64:7", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u64:1", "u64:0", "u64:20000000", "u64:20000000", "u64:80000000", "u64:9900000000", "u64:800000000", "u64:923520922", "u64:952380952", "u64:50000000"]
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "creator", signer = true, writable = true, lamports = 10000000000 },
@@ -739,12 +757,12 @@ accounts = [
   { name = "token" },
   { name = "system" },
 ]
-after.market = { data = ["u8:1", "bump:market", "u64:0", "u64:0", "u64:0", "u64:1000000000000", "u64:1700000000", "u64:0", "u64:0", "u8:0", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:0", "u64:20000000", "u64:20000000", "u64:80000000", "u64:9900000000", "u64:800000000", "u64:942380952", "u64:952380952", "u64:50000000"] }
+after.market = { data = ["u8:1", "bump:market", "u64:0", "u64:0", "u64:0", "u64:1000000000000", "u64:1700000000", "u64:0", "u64:0", "u8:0", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:0", "u64:20000000", "u64:20000000", "u64:80000000", "u64:9900000000", "u64:800000000", "u64:923520922", "u64:952380952", "u64:50000000"] }
 
 [[case]]
 name = "create: allows a threshold of 100%"
 now = 1700000000
-data = ["u8:0", "u64:7", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u64:1000000000", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:990000000", "u64:1000000000", "u64:0"]
+data = ["u8:0", "u64:7", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u64:1000000000", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:969696969", "u64:1000000000", "u64:0"]
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
   { name = "creator", signer = true, writable = true, lamports = 10000000000 },
@@ -757,7 +775,7 @@ accounts = [
   { name = "token" },
   { name = "system" },
 ]
-after.market = { data = ["u8:1", "bump:market", "u64:0", "u64:0", "u64:0", "u64:1000000000000", "u64:1700000000", "u64:0", "u64:0", "u8:0", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1000000000", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:990000000", "u64:1000000000", "u64:0"] }
+after.market = { data = ["u8:1", "bump:market", "u64:0", "u64:0", "u64:0", "u64:1000000000000", "u64:1700000000", "u64:0", "u64:0", "u8:0", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1000000000", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:969696969", "u64:1000000000", "u64:0"] }
 
 [[case]]
 name = "create: allows a bonus of 100%"
@@ -6127,6 +6145,189 @@ after.position = { data = ["u8:2", "bump:position", "key:market", "key:user", "u
 after.loans = { data = ["u8:3", "zero:15", "u64:1000000000000", "u64:1", "u64:1000000000000", "u64:1", "zero:16", "u64:1000000000000", "u64:1", "zero:48", "u64:1000000000000", "u64:1", "zero:112", "u64:1000000000000", "u64:1", "zero:240", "u64:1000000000000", "u64:1", "zero:496", "u64:1000000000000", "u64:1", "zero:1008", "u64:1000000000000", "u64:1", "zero:2032", "u64:1000000000000", "u64:1", "zero:4080", "u64:1000000000000", "u64:1", "zero:2032"] }
 
 [[case]]
+name = "withdraw: a loss counts, though the next group has more to spare"
+now = 1700086400
+data = ["u8:4", "u64:50000", "u64:49986"]
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "creator", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 1000000000, writable = true, hidden = true },
+  { name = "loan_mint", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "collateral_mint", owner = "token", data = ["mint:9"], hidden = true },
+  { name = "other_collateral", owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,market,0"], writable = true, hidden = true },
+  { name = "collateral_price", owner = "at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", data = ["0x22f123639d7ef4cd", "key:mallory", "u8:1", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "i64:2500000000", "u64:0", "u32:4294967288", "i64:1700086400", "i64:1700086399", "i64:7", "u64:7", "u64:7", "u8:0"], hidden = true },
+  { name = "loan_price", owner = "at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", data = ["0x22f123639d7ef4cd", "key:mallory", "u8:1", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "i64:100000000", "u64:0", "u32:4294967288", "i64:1700086400", "i64:1700086399", "i64:7", "u64:7", "u64:7", "u8:0"], hidden = true },
+  { name = "user_collateral", owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,user,0"], writable = true, hidden = true },
+  { name = "user", again = true, signer = true, writable = true },
+  { name = "market", pda = ["str:market", "key:creator", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:market", "u64:100000", "u64:1069900", "u64:969900", "u64:1000000000000", "u64:1700086400", "u64:101", "u64:1700086400", "u8:16", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:800000000", "u64:50000000"] },
+  { name = "other_market", owner = "program", writable = true, data = ["u8:1", "bump:market", "u64:100000", "u64:1069900", "u64:969900", "u64:1000000000000", "u64:1700086400", "u64:101", "u64:1700086400", "u8:16", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:800000000", "u64:50000000"], hidden = true },
+  { name = "position", pda = ["str:position", "key:market", "key:user"], owner = "program", writable = true, lamports = 561350, data = ["u8:2", "bump:position", "key:market", "key:user", "u64:50000", "u64:0", "u64:0"] },
+  { name = "loan_vault", pda = ["str:loan_vault", "key:market"], owner = "token", lamports = 5000000, data = ["tokens:loan_mint,market,100000"], writable = true },
+  { name = "other_loan", owner = "token", lamports = 5000000, data = ["tokens:loan_mint,market,100000"], writable = true, hidden = true },
+  { name = "user_loan", owner = "token", lamports = 5000000, data = ["tokens:loan_mint,user,3"], writable = true },
+  { name = "loans", pda = ["str:loans", "key:market"], owner = "program", writable = true, data = ["u8:3", "zero:9967", "u64:9900", "u64:100", "u64:969900", "u64:10100", "zero:240"] },
+  { name = "other_loans", owner = "program", writable = true, data = ["u8:3", "zero:9967", "u64:9900", "u64:100", "u64:969900", "u64:10100", "zero:240"], hidden = true },
+  { name = "token" },
+  { name = "collateral_vault", pda = ["str:collateral_vault", "key:market"], owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,market,0"], writable = true, hidden = true },
+]
+after.user_loan = { tokens = 49989 }
+after.market = { data = ["u8:1", "bump:market", "u64:50014", "u64:1019900", "u64:969900", "u64:1000000000000", "u64:1700086400", "u64:101", "u64:1700086400", "u8:16", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:800000000", "u64:50000000"] }
+after.position = { data = ["u8:2", "bump:position", "key:market", "key:user", "u64:0", "u64:0", "u64:0"] }
+after.loans = { data = ["u8:3", "zero:9967", "u64:9900", "u64:100", "u64:969900", "u64:10100", "zero:240"] }
+
+[[case]]
+name = "withdraw: what the group after that has to spare hides nothing"
+now = 1700086400
+data = ["u8:4", "u64:50000", "u64:49996"]
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "creator", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 1000000000, writable = true, hidden = true },
+  { name = "loan_mint", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "collateral_mint", owner = "token", data = ["mint:9"], hidden = true },
+  { name = "other_collateral", owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,market,0"], writable = true, hidden = true },
+  { name = "collateral_price", owner = "at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", data = ["0x22f123639d7ef4cd", "key:mallory", "u8:1", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "i64:2500000000", "u64:0", "u32:4294967288", "i64:1700086400", "i64:1700086399", "i64:7", "u64:7", "u64:7", "u8:0"], hidden = true },
+  { name = "loan_price", owner = "at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", data = ["0x22f123639d7ef4cd", "key:mallory", "u8:1", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "i64:100000000", "u64:0", "u32:4294967288", "i64:1700086400", "i64:1700086399", "i64:7", "u64:7", "u64:7", "u8:0"], hidden = true },
+  { name = "user_collateral", owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,user,0"], writable = true, hidden = true },
+  { name = "user", again = true, signer = true, writable = true },
+  { name = "market", pda = ["str:market", "key:creator", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:market", "u64:100000", "u64:1039590", "u64:939590", "u64:1000000000000", "u64:1700086400", "u64:100", "u64:1700086400", "u8:16", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:800000000", "u64:50000000"] },
+  { name = "other_market", owner = "program", writable = true, data = ["u8:1", "bump:market", "u64:100000", "u64:1039590", "u64:939590", "u64:1000000000000", "u64:1700086400", "u64:100", "u64:1700086400", "u8:16", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:800000000", "u64:50000000"], hidden = true },
+  { name = "position", pda = ["str:position", "key:market", "key:user"], owner = "program", writable = true, lamports = 561350, data = ["u8:2", "bump:position", "key:market", "key:user", "u64:50000", "u64:0", "u64:0"] },
+  { name = "loan_vault", pda = ["str:loan_vault", "key:market"], owner = "token", lamports = 5000000, data = ["tokens:loan_mint,market,100000"], writable = true },
+  { name = "other_loan", owner = "token", lamports = 5000000, data = ["tokens:loan_mint,market,100000"], writable = true, hidden = true },
+  { name = "user_loan", owner = "token", lamports = 5000000, data = ["tokens:loan_mint,user,3"], writable = true },
+  { name = "loans", pda = ["str:loans", "key:market"], owner = "program", writable = true, data = ["u8:3", "zero:9999", "u64:9590", "u64:100", "u64:939590", "u64:10100", "zero:16", "u64:939590", "u64:10100", "zero:48", "u64:939590", "u64:10100", "zero:112"] },
+  { name = "other_loans", owner = "program", writable = true, data = ["u8:3", "zero:9999", "u64:9590", "u64:100", "u64:939590", "u64:10100", "zero:16", "u64:939590", "u64:10100", "zero:48", "u64:939590", "u64:10100", "zero:112"], hidden = true },
+  { name = "token" },
+  { name = "collateral_vault", pda = ["str:collateral_vault", "key:market"], owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,market,0"], writable = true, hidden = true },
+]
+after.user_loan = { tokens = 49999 }
+after.market = { data = ["u8:1", "bump:market", "u64:50004", "u64:989590", "u64:939590", "u64:1000000000000", "u64:1700086400", "u64:100", "u64:1700086400", "u8:16", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:800000000", "u64:50000000"] }
+after.position = { data = ["u8:2", "bump:position", "key:market", "key:user", "u64:0", "u64:0", "u64:0"] }
+after.loans = { data = ["u8:3", "zero:9999", "u64:9590", "u64:100", "u64:939590", "u64:10100", "zero:16", "u64:939590", "u64:10100", "zero:48", "u64:939590", "u64:10100", "zero:112"] }
+
+[[case]]
+name = "withdraw: a loss without a bonus"
+now = 1700086400
+data = ["u8:4", "u64:50000", "u64:49773"]
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "creator", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 1000000000, writable = true, hidden = true },
+  { name = "loan_mint", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "collateral_mint", owner = "token", data = ["mint:9"], hidden = true },
+  { name = "other_collateral", owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,market,0"], writable = true, hidden = true },
+  { name = "collateral_price", owner = "at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", data = ["0x22f123639d7ef4cd", "key:mallory", "u8:1", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "i64:2500000000", "u64:0", "u32:4294967288", "i64:1700086400", "i64:1700086399", "i64:7", "u64:7", "u64:7", "u8:0"], hidden = true },
+  { name = "loan_price", owner = "at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", data = ["0x22f123639d7ef4cd", "key:mallory", "u8:1", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "i64:100000000", "u64:0", "u32:4294967288", "i64:1700086400", "i64:1700086399", "i64:7", "u64:7", "u64:7", "u8:0"], hidden = true },
+  { name = "user_collateral", owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,user,0"], writable = true, hidden = true },
+  { name = "user", again = true, signer = true, writable = true },
+  { name = "market", pda = ["str:market", "key:creator", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:market", "u64:100000", "u64:110500", "u64:10500", "u64:1000000000000", "u64:1700086400", "u64:100", "u64:1700086400", "u8:16", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:800000000", "u64:0"] },
+  { name = "other_market", owner = "program", writable = true, data = ["u8:1", "bump:market", "u64:100000", "u64:110500", "u64:10500", "u64:1000000000000", "u64:1700086400", "u64:100", "u64:1700086400", "u8:16", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:800000000", "u64:0"], hidden = true },
+  { name = "position", pda = ["str:position", "key:market", "key:user"], owner = "program", writable = true, lamports = 561350, data = ["u8:2", "bump:position", "key:market", "key:user", "u64:50000", "u64:0", "u64:0"] },
+  { name = "loan_vault", pda = ["str:loan_vault", "key:market"], owner = "token", lamports = 5000000, data = ["tokens:loan_mint,market,100000"], writable = true },
+  { name = "other_loan", owner = "token", lamports = 5000000, data = ["tokens:loan_mint,market,100000"], writable = true, hidden = true },
+  { name = "user_loan", owner = "token", lamports = 5000000, data = ["tokens:loan_mint,user,3"], writable = true },
+  { name = "loans", pda = ["str:loans", "key:market"], owner = "program", writable = true, data = ["u8:3", "zero:9919", "u64:10500", "u64:100", "zero:48", "u64:10500", "u64:100", "zero:240"] },
+  { name = "other_loans", owner = "program", writable = true, data = ["u8:3", "zero:9919", "u64:10500", "u64:100", "zero:48", "u64:10500", "u64:100", "zero:240"], hidden = true },
+  { name = "token" },
+  { name = "collateral_vault", pda = ["str:collateral_vault", "key:market"], owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,market,0"], writable = true, hidden = true },
+]
+after.user_loan = { tokens = 49776 }
+after.market = { data = ["u8:1", "bump:market", "u64:50227", "u64:60500", "u64:10500", "u64:1000000000000", "u64:1700086400", "u64:100", "u64:1700086400", "u8:16", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:800000000", "u64:0"] }
+after.position = { data = ["u8:2", "bump:position", "key:market", "key:user", "u64:0", "u64:0", "u64:0"] }
+after.loans = { data = ["u8:3", "zero:9919", "u64:10500", "u64:100", "zero:48", "u64:10500", "u64:100", "zero:240"] }
+
+[[case]]
+name = "withdraw: a loss with the largest bonus"
+now = 1700086400
+data = ["u8:4", "u64:50000", "u64:49528"]
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "creator", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 1000000000, writable = true, hidden = true },
+  { name = "loan_mint", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "collateral_mint", owner = "token", data = ["mint:9"], hidden = true },
+  { name = "other_collateral", owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,market,0"], writable = true, hidden = true },
+  { name = "collateral_price", owner = "at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", data = ["0x22f123639d7ef4cd", "key:mallory", "u8:1", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "i64:2500000000", "u64:0", "u32:4294967288", "i64:1700086400", "i64:1700086399", "i64:7", "u64:7", "u64:7", "u8:0"], hidden = true },
+  { name = "loan_price", owner = "at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", data = ["0x22f123639d7ef4cd", "key:mallory", "u8:1", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "i64:100000000", "u64:0", "u32:4294967288", "i64:1700086400", "i64:1700086399", "i64:7", "u64:7", "u64:7", "u8:0"], hidden = true },
+  { name = "user_collateral", owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,user,0"], writable = true, hidden = true },
+  { name = "user", again = true, signer = true, writable = true },
+  { name = "market", pda = ["str:market", "key:creator", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:market", "u64:100000", "u64:106000", "u64:6000", "u64:1000000000000", "u64:1700086400", "u64:100", "u64:1700086400", "u8:16", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:400000000", "u64:500000000", "u64:1000000000"] },
+  { name = "other_market", owner = "program", writable = true, data = ["u8:1", "bump:market", "u64:100000", "u64:106000", "u64:6000", "u64:1000000000000", "u64:1700086400", "u64:100", "u64:1700086400", "u8:16", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:400000000", "u64:500000000", "u64:1000000000"], hidden = true },
+  { name = "position", pda = ["str:position", "key:market", "key:user"], owner = "program", writable = true, lamports = 561350, data = ["u8:2", "bump:position", "key:market", "key:user", "u64:50000", "u64:0", "u64:0"] },
+  { name = "loan_vault", pda = ["str:loan_vault", "key:market"], owner = "token", lamports = 5000000, data = ["tokens:loan_mint,market,100000"], writable = true },
+  { name = "other_loan", owner = "token", lamports = 5000000, data = ["tokens:loan_mint,market,100000"], writable = true, hidden = true },
+  { name = "user_loan", owner = "token", lamports = 5000000, data = ["tokens:loan_mint,user,3"], writable = true },
+  { name = "loans", pda = ["str:loans", "key:market"], owner = "program", writable = true, data = ["u8:3", "zero:10223", "u64:6000", "u64:100"] },
+  { name = "other_loans", owner = "program", writable = true, data = ["u8:3", "zero:10223", "u64:6000", "u64:100"], hidden = true },
+  { name = "token" },
+  { name = "collateral_vault", pda = ["str:collateral_vault", "key:market"], owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,market,0"], writable = true, hidden = true },
+]
+after.user_loan = { tokens = 49531 }
+after.market = { data = ["u8:1", "bump:market", "u64:50472", "u64:56000", "u64:6000", "u64:1000000000000", "u64:1700086400", "u64:100", "u64:1700086400", "u8:16", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:400000000", "u64:500000000", "u64:1000000000"] }
+after.position = { data = ["u8:2", "bump:position", "key:market", "key:user", "u64:0", "u64:0", "u64:0"] }
+after.loans = { data = ["u8:3", "zero:10223", "u64:6000", "u64:100"] }
+
+[[case]]
+name = "withdraw: a loss at a price with few digits"
+now = 1700086400
+data = ["u8:4", "u64:50000", "u64:55550"]
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "creator", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 1000000000, writable = true, hidden = true },
+  { name = "loan_mint", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "collateral_mint", owner = "token", data = ["mint:9"], hidden = true },
+  { name = "other_collateral", owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,market,0"], writable = true, hidden = true },
+  { name = "collateral_price", owner = "at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", data = ["0x22f123639d7ef4cd", "key:mallory", "u8:1", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "i64:2500000000", "u64:0", "u32:4294967288", "i64:1700086400", "i64:1700086399", "i64:7", "u64:7", "u64:7", "u8:0"], hidden = true },
+  { name = "loan_price", owner = "at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", data = ["0x22f123639d7ef4cd", "key:mallory", "u8:1", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "i64:100000000", "u64:0", "u32:4294967288", "i64:1700086400", "i64:1700086399", "i64:7", "u64:7", "u64:7", "u8:0"], hidden = true },
+  { name = "user_collateral", owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,user,0"], writable = true, hidden = true },
+  { name = "user", again = true, signer = true, writable = true },
+  { name = "market", pda = ["str:market", "key:creator", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:market", "u64:100000", "u64:172740000", "u64:172640000", "u64:1111111000000", "u64:1700086400", "u64:192", "u64:1700086400", "u8:17", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:800000000", "u64:50000000"] },
+  { name = "other_market", owner = "program", writable = true, data = ["u8:1", "bump:market", "u64:100000", "u64:172740000", "u64:172640000", "u64:1111111000000", "u64:1700086400", "u64:192", "u64:1700086400", "u8:17", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:800000000", "u64:50000000"], hidden = true },
+  { name = "position", pda = ["str:position", "key:market", "key:user"], owner = "program", writable = true, lamports = 561350, data = ["u8:2", "bump:position", "key:market", "key:user", "u64:50000", "u64:0", "u64:0"] },
+  { name = "loan_vault", pda = ["str:loan_vault", "key:market"], owner = "token", lamports = 5000000, data = ["tokens:loan_mint,market,100000"], writable = true },
+  { name = "other_loan", owner = "token", lamports = 5000000, data = ["tokens:loan_mint,market,100000"], writable = true, hidden = true },
+  { name = "user_loan", owner = "token", lamports = 5000000, data = ["tokens:loan_mint,user,3"], writable = true },
+  { name = "loans", pda = ["str:loans", "key:market"], owner = "program", writable = true, data = ["u8:3", "zero:9951", "u64:40000", "u64:200", "zero:16", "u64:40000", "u64:200", "zero:96", "u64:164100000", "u64:1000000", "u64:164100000", "u64:1000000", "zero:112"] },
+  { name = "other_loans", owner = "program", writable = true, data = ["u8:3", "zero:9951", "u64:40000", "u64:200", "zero:16", "u64:40000", "u64:200", "zero:96", "u64:164100000", "u64:1000000", "u64:164100000", "u64:1000000", "zero:112"], hidden = true },
+  { name = "token" },
+  { name = "collateral_vault", pda = ["str:collateral_vault", "key:market"], owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,market,0"], writable = true, hidden = true },
+]
+after.user_loan = { tokens = 55553 }
+after.market = { data = ["u8:1", "bump:market", "u64:44450", "u64:172690000", "u64:172640000", "u64:1111111000000", "u64:1700086400", "u64:192", "u64:1700086400", "u8:17", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:800000000", "u64:50000000"] }
+after.position = { data = ["u8:2", "bump:position", "key:market", "key:user", "u64:0", "u64:0", "u64:0"] }
+after.loans = { data = ["u8:3", "zero:9951", "u64:40000", "u64:200", "zero:16", "u64:40000", "u64:200", "zero:96", "u64:164100000", "u64:1000000", "u64:164100000", "u64:1000000", "zero:112"] }
+
+[[case]]
+name = "deposit: refuses a loss that interest made since the last one"
+expect = "Custom(6013)"
+now = 1700086400
+data = ["u8:3", "u64:1000", "u64:997"]
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "creator", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 1000000000, writable = true, hidden = true },
+  { name = "loan_mint", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "collateral_mint", owner = "token", data = ["mint:9"], hidden = true },
+  { name = "other_collateral", owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,market,0"], writable = true, hidden = true },
+  { name = "collateral_price", owner = "at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", data = ["0x22f123639d7ef4cd", "key:mallory", "u8:1", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "i64:2500000000", "u64:0", "u32:4294967288", "i64:1700086400", "i64:1700086399", "i64:7", "u64:7", "u64:7", "u8:0"], hidden = true },
+  { name = "loan_price", owner = "at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", data = ["0x22f123639d7ef4cd", "key:mallory", "u8:1", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "i64:100000000", "u64:0", "u32:4294967288", "i64:1700086400", "i64:1700086399", "i64:7", "u64:7", "u64:7", "u8:0"], hidden = true },
+  { name = "user_collateral", owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,user,0"], writable = true, hidden = true },
+  { name = "user", again = true, signer = true, writable = true },
+  { name = "market", pda = ["str:market", "key:creator", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:market", "u64:100000", "u64:109500", "u64:9500", "u64:1000000000000", "u64:1674166400", "u64:100", "u64:1700086400", "u8:16", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:800000000", "u64:50000000"] },
+  { name = "other_market", owner = "program", writable = true, data = ["u8:1", "bump:market", "u64:100000", "u64:109500", "u64:9500", "u64:1000000000000", "u64:1674166400", "u64:100", "u64:1700086400", "u8:16", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:800000000", "u64:50000000"], hidden = true },
+  { name = "position", pda = ["str:position", "key:market", "key:user"], owner = "program", writable = true, lamports = 561350, data = ["u8:2", "bump:position", "key:market", "key:user", "u64:0", "u64:0", "u64:0"] },
+  { name = "loan_vault", pda = ["str:loan_vault", "key:market"], owner = "token", lamports = 5000000, data = ["tokens:loan_mint,market,100000"], writable = true },
+  { name = "other_loan", owner = "token", lamports = 5000000, data = ["tokens:loan_mint,market,100000"], writable = true, hidden = true },
+  { name = "user_loan", owner = "token", lamports = 5000000, data = ["tokens:loan_mint,user,1005"], writable = true },
+  { name = "loans", pda = ["str:loans", "key:market"], owner = "program", writable = true, data = ["u8:3", "zero:9999", "u64:9500", "u64:100", "u64:9500", "u64:100", "zero:16", "u64:9500", "u64:100", "zero:48", "u64:9500", "u64:100", "zero:112"] },
+  { name = "other_loans", owner = "program", writable = true, data = ["u8:3", "zero:9999", "u64:9500", "u64:100", "u64:9500", "u64:100", "zero:16", "u64:9500", "u64:100", "zero:48", "u64:9500", "u64:100", "zero:112"], hidden = true },
+  { name = "token" },
+  { name = "collateral_vault", pda = ["str:collateral_vault", "key:market"], owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,market,0"], writable = true, hidden = true },
+]
+
+[[case]]
 name = "deposit: refuses to buy a part of a loss"
 expect = "Custom(6013)"
 now = 1700086400
@@ -8530,6 +8731,37 @@ after.user_loan = { tokens = 1000000000 }
 after.market = { data = ["u8:1", "bump:market", "u64:0", "u64:1000000000", "u64:1000000000", "u64:1000000000000", "u64:1700086400", "u64:25000000", "u64:1700086400", "u8:24", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1000000000", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:800000000", "u64:50000000"] }
 after.position = { data = ["u8:2", "bump:position", "key:market", "key:user", "u64:0", "u64:1000000000000000", "u64:1000000000"] }
 after.loans = { data = ["u8:3", "zero:10223", "u64:1000000000", "u64:1000000000000000"] }
+
+[[case]]
+name = "borrow: a loan in the first group"
+now = 1700086400
+data = ["u8:7", "u64:268435456"]
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "creator", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 1000000000, writable = true, hidden = true },
+  { name = "loan_mint", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "collateral_mint", owner = "token", data = ["mint:9"], hidden = true },
+  { name = "other_collateral", owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,market,1"], writable = true, hidden = true },
+  { name = "collateral_price", owner = "at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", data = ["0x22f123639d7ef4cd", "key:mallory", "u8:1", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "i64:2500000000", "u64:0", "u32:4294967288", "i64:1700086400", "i64:1700086399", "i64:7", "u64:7", "u64:7", "u8:0"], hidden = true },
+  { name = "loan_price", owner = "at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", data = ["0x22f123639d7ef4cd", "key:mallory", "u8:1", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "i64:100000000", "u64:0", "u32:4294967288", "i64:1700086400", "i64:1700086399", "i64:7", "u64:7", "u64:7", "u8:0"], hidden = true },
+  { name = "user_collateral", owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,user,0"], writable = true, hidden = true },
+  { name = "user", again = true, signer = true, writable = true },
+  { name = "market", pda = ["str:market", "key:creator", "u64:7"], owner = "program", writable = true, data = ["u8:1", "bump:market", "u64:536870912", "u64:536870912", "u64:0", "u64:1000000000000", "u64:1700086400", "u64:1073741824", "u64:1700086400", "u8:16", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:800000000", "u64:50000000"] },
+  { name = "other_market", owner = "program", writable = true, data = ["u8:1", "bump:market", "u64:536870912", "u64:536870912", "u64:0", "u64:1000000000000", "u64:1700086400", "u64:1073741824", "u64:1700086400", "u8:16", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:800000000", "u64:50000000"], hidden = true },
+  { name = "position", pda = ["str:position", "key:market", "key:user"], owner = "program", writable = true, lamports = 561350, data = ["u8:2", "bump:position", "key:market", "key:user", "u64:0", "u64:1", "u64:0"] },
+  { name = "loan_vault", pda = ["str:loan_vault", "key:market"], owner = "token", lamports = 5000000, data = ["tokens:loan_mint,market,536870912"], writable = true },
+  { name = "other_loan", owner = "token", lamports = 5000000, data = ["tokens:loan_mint,market,536870912"], writable = true, hidden = true },
+  { name = "user_loan", owner = "token", lamports = 5000000, data = ["tokens:loan_mint,user,0"], writable = true },
+  { name = "loans", pda = ["str:loans", "key:market"], owner = "program", writable = true, data = ["u8:3", "zero:10239"] },
+  { name = "other_loans", owner = "program", writable = true, data = ["u8:3", "zero:10239"], hidden = true },
+  { name = "token" },
+  { name = "collateral_vault", pda = ["str:collateral_vault", "key:market"], owner = "token", lamports = 5000000, data = ["tokens:collateral_mint,market,1"], writable = true, hidden = true },
+]
+after.user_loan = { tokens = 268435456 }
+after.market = { data = ["u8:1", "bump:market", "u64:268435456", "u64:536870912", "u64:268435456", "u64:1000000000000", "u64:1700086400", "u64:1073741824", "u64:1700086400", "u8:16", "key:creator", "u64:7", "key:loan_mint", "key:collateral_mint", "key:loan_vault", "key:collateral_vault", "key:loans", "key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a", "u8:9", "u8:6", "u64:1", "u64:60", "u64:20000000", "u64:20000000", "u64:80000000", "u64:1000000000", "u64:800000000", "u64:750000000", "u64:800000000", "u64:50000000"] }
+after.position = { data = ["u8:2", "bump:position", "key:market", "key:user", "u64:0", "u64:1", "u64:268435456"] }
+after.loans = { data = ["u8:3", "zero:15", "u64:268435456", "u64:1", "u64:268435456", "u64:1", "zero:16", "u64:268435456", "u64:1", "zero:48", "u64:268435456", "u64:1", "zero:112", "u64:268435456", "u64:1", "zero:240", "u64:268435456", "u64:1", "zero:496", "u64:268435456", "u64:1", "zero:1008", "u64:268435456", "u64:1", "zero:2032", "u64:268435456", "u64:1", "zero:4080", "u64:268435456", "u64:1", "zero:2032"] }
 
 [[case]]
 name = "borrow: a unit costs a whole share"

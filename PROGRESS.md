@@ -32,10 +32,11 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 - [x] `escrow_app` (make, take, cancel), `amm_app` (create, add and remove liquidity with a mint of shares, swap),
       with declared accounts. docs/architecture.md says what is left out
 - [x] `lending_app` with real tokens: markets, positions, deposits, withdrawals, collateral, loans, repayments and liquidations
-      that take a loss off the books. It replaces the version that only kept books. 743 on-chain cases, of which 348 are
-      steps of seven long random uses, and four random tests of who gains and loses
+      that take a loss off the books. It replaces the version that only kept books. 906 on-chain cases, of which 400 are
+      steps of eight long random uses and 63 of four crashes, and random tests of who gains and loses
+- [x] A withdrawal bears its part of the losses of all bad loans, before anyone liquidates them. It costs 350 to 520 CU for each instruction that uses the sums
 - [x] Its prices come from Pyth (`sdk/pyth.blood`): the owner, the feed, full verification, age, spread, two prices of one moment, and never backwards. A
-      refresh of the market from two feeds costs 500 CU. It replaces the one key that reported the price. Tested with accounts that the
+      refresh of the market from two feeds costs 508 CU. It replaces the one key that reported the price. Tested with accounts that the
       tests made, and never with one of a public network
 - [x] The three used from start to finish on a local validator (Solana 4.3.2 with mainnet's active features),
       again after the changes of the second review below (`scripts/clients.sh`)
@@ -141,7 +142,7 @@ or a wrong expected value. Every finding was shown with numbers:
 
 | Finding | Severity | Result |
 |---|---|---|
-| Liquidating a part of a loan that was already lost kept the loss off the books, and let a lender leave whole with the cash they had just paid in: 500 of 1,000 for one, 3 units for the other | Medium to high | Fixed for one loan: it is liquidated whole or not at all, and its loss shows at once. **Open for several**, see below |
+| Liquidating a part of a loan that was already lost kept the loss off the books, and let a lender leave whole with the cash they had just paid in: 500 of 1,000 for one, 3 units for the other | Medium to high | Fixed for one loan: it is liquidated whole or not at all, and its loss shows at once. For several at once see the sixth review |
 | Terms could leave no room between the largest loan and a liquidation | Low to medium | At least 1% is required. The header says which price moves cost the lenders money |
 | Collateral with few decimals: a liquidator could pay and get nothing | Low | Refused, and the header says to use small units |
 | "No more than 1,000% a year" left out that interest compounds | Low | Corrected |
@@ -150,7 +151,7 @@ or a wrong expected value. Every finding was shown with numbers:
 
 Another agent then attacked the first fix with a model of the formulas in whole numbers, in 1.67 million random sequences.
 It held for one loan. With several bad loans at once it does not help enough: of two equal lenders in a market with ten loans that are each worth
-80% of their debt, one who liquidates and withdraws in turn keeps 92% and leaves 68% for the other. That is documented in the program and in ROADMAP.md, not fixed.
+80% of their debt, one who liquidates and withdraws in turn keeps 92% and leaves 68% for the other. That was open until the sixth review.
 
 ### Fifth review: the prices from Pyth
 
@@ -170,3 +171,21 @@ held: one million random and extreme quotes, none wrong. How the market chose be
 The first fix allowed 10 seconds between the two prices. Another agent showed with a model that this still let someone borrow at a price that was too high and
 liquidate at one that was too low, in one transaction: with a loan-to-value of 97% it paid once both tokens fell by 0.53% in 10
 seconds. So the two times must now be equal. It also found that an old price could stand in as the first one, which is now refused.
+
+### Sixth review: losses that nobody has booked yet
+
+Two agents who had not written it reviewed commit `192f1c6` on 2026-12-23. In it a withdrawal bears its part of the losses of all bad loans, whether anyone
+has liquidated them or not. One tried to take money or leave without a loss, with a model of its own in whole numbers, and the other changed the program in 62
+ways. The model and the program gave the same in 2,700 random cases. In 6,194 bank runs with 200 loans and 60 lenders, the fastest gained at most 0.03%, and whoever
+stayed lost at most 0.07%.
+
+| Finding | Severity | Result |
+|---|---|---|
+| With a loan-to-value just below the threshold, a lender could borrow into the one group that is not exact, and hide a loss from their own withdrawal: 125 of 20,498 | Low | `create_market` keeps new loans out of that group |
+| The groups reach 500 times the first price, not 1,000 | Low | Corrected |
+| At prices with few digits, rounding put the start of the losses one group too far, and good loans hid some | Low | It is computed with all digits |
+| "Whoever stays can bring the newer price" is not so when Pyth is uncertain of it | Low | Corrected. That time is at most `price_lasts` |
+| Many tiny bad loans can keep deposits out until someone liquidates them | Low | Still so, and the header says it |
+| 5 kinds of changes to the code went unnoticed | Tests | A case for each |
+
+In four crashes of the test cases, two lenders who put in the same end with the same, but for units that are rounded. By the rule before, the fast one of them kept 88% and left 47% in the hardest.
