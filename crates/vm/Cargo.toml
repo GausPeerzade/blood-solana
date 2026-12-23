@@ -1,0 +1,22 @@
+[package]
+name = "blood-solana-vm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Runs instructions in LiteSVM and checks programs with agave's loader, for the blood-solana tool"
+
+# What the tool needs of Solana's own code, and nothing else. Exact versions are in the workspace Cargo.lock.
+[dependencies]
+litesvm = { version = "=0.18.5", features = ["register-tracing"] }
+solana-account = "4"
+solana-address = { version = "2.7", features = ["curve25519"] }
+solana-clock = "3"
+solana-instruction = "3"
+solana-keypair = "3"
+solana-message = "4"
+solana-program-runtime = "~4.3.2"
+solana-sbpf = "=0.23.0"
+solana-signer = "3"
+solana-syscalls = "~4.3.2"
+solana-transaction = "4"
+solana-transaction-context = "~4.3.2"

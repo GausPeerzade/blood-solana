@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/sbpf-build", "crates/cli"]
+members = ["crates/sbpf-build", "crates/cli", "crates/vm"]
 
 [workspace.package]
 version = "0.1.0"

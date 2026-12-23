@@ -488,6 +488,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "blood-solana-vm"
+version = "0.1.0"
+dependencies = [
+ "litesvm",
+ "solana-account",
+ "solana-address 2.10.0",
+ "solana-clock 3.2.1",
+ "solana-instruction 3.5.1",
+ "solana-keypair",
+ "solana-message",
+ "solana-program-runtime",
+ "solana-sbpf",
+ "solana-signer",
+ "solana-syscalls",
+ "solana-transaction",
+ "solana-transaction-context",
+]
+
+[[package]]
 name = "blst"
 version = "0.3.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
