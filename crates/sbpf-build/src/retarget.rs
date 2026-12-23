@@ -46,7 +46,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::WrongSource(what) => write!(f, "unexpected {what}: this build understands only the IR Blood 0.0.19 emits for linux-arm64"),
-            Error::UnknownSyscall(name) => write!(f, "`{name}` is not a Solana syscall"),
+            Error::UnknownSyscall(name) => write!(f, "`{name}` is not a syscall that programs on mainnet can call"),
             Error::SyscallNotCalled(name) => write!(f, "syscall `{name}` is used as a value; it can only be called"),
         }
     }
@@ -56,9 +56,11 @@ impl std::error::Error for Error {}
 
 #[derive(Clone, Copy, Default)]
 pub struct Options {
-    /// Keep `std.ffi.Ptr`'s null check on every access. The loader never maps an account at 0,
-    /// and in sBPF v3 address 0 is readable constants, so the check costs units and catches only
-    /// a program's own `std.Unsafe` mistakes.
+    /// Keep `std.ffi.Ptr`'s null check on every access. Nothing the SDK reads is ever at 0, so the
+    /// check costs units and catches only a program's own `std.Unsafe` mistakes. In sBPF v3 address 0
+    /// is mapped, read-only constants: without the check a load there reads them instead of
+    /// trapping. LLVM is told so too (`null_pointer_is_valid`), or it would treat such a load as
+    /// proof that the code around it never runs.
     pub null_checks: bool,
 }
 
@@ -112,8 +114,8 @@ pub fn retarget(ir: &str, options: Options) -> Result<String, Error> {
         if line.starts_with("define ") {
             out.push_str(line);
             out.push('\n');
-            if !options.null_checks && line.contains("@blood$std.ffi.ffi_ptr_nonnull$") {
-                out.push_str("  ret i8 0\n");
+            if let Some(body) = replacement(line, options) {
+                out.push_str(body);
                 scope = Scope::Skip;
             } else if line.starts_with("define ccc ") {
                 scope = Scope::ExportWrapper;
@@ -125,6 +127,13 @@ pub fn retarget(ir: &str, options: Options) -> Result<String, Error> {
         if line == "}" {
             scope = Scope::Module;
         }
+        // A global's text can spell anything, so only its references are looked at.
+        if line.starts_with('@') {
+            references(line)?;
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
         let mut line = line.replace(UMULO, "@__bls_umulo(");
         if scope == Scope::ExportWrapper {
             line = host_state_is_zero(&line).replace("store volatile", "store").replace("load volatile", "load");
@@ -135,8 +144,64 @@ pub fn retarget(ir: &str, options: Options) -> Result<String, Error> {
     if !saw_layout || !saw_triple {
         return Err(Error::WrongSource("module header"));
     }
-    out.push_str("@__bls_zero_tls = external hidden constant [512 x i8], align 16\n");
+    out.push_str("@__bls_zero_tls = external hidden constant [512 x i8], align 16\ndeclare i32 @__bls_memcmp(ptr, ptr, i64)\n");
     Ok(out)
+}
+
+/// A body to use instead of the one Blood emitted, by the function's `define` line.
+fn replacement(define: &str, options: Options) -> Option<&'static str> {
+    if !options.null_checks && define.contains("@blood$std.ffi.ffi_ptr_nonnull$") {
+        return Some("  ret i8 0\n");
+    }
+    // Blood compares long slices with NEON-shaped vector code that the sBPF backend cannot lower.
+    if define.contains("@blood$std.eq_long$") {
+        return Some(
+            "  %fits = icmp ule i64 %arg_0_len, %arg_1_len\n  \
+               br i1 %fits, label %compare, label %differ\n\
+             compare:\n  \
+               %r = call i32 @__bls_memcmp(ptr %arg_0_ptr, ptr %arg_1_ptr, i64 %arg_0_len)\n  \
+               %same = icmp eq i32 %r, 0\n  \
+               ret i1 %same\n\
+             differ:\n  \
+               ret i1 false\n",
+        );
+    }
+    if define.contains("@blood$std.common_prefix_len_long$") {
+        return Some(
+            "  %short = icmp ult i64 %arg_0_len, %arg_1_len\n  \
+               %n = select i1 %short, i64 %arg_0_len, i64 %arg_1_len\n  \
+               br label %next\n\
+             next:\n  \
+               %i = phi i64 [ 0, %0 ], [ %j, %same ]\n  \
+               %end = icmp eq i64 %i, %n\n  \
+               br i1 %end, label %done, label %byte\n\
+             byte:\n  \
+               %pa = getelementptr i8, ptr %arg_0_ptr, i64 %i\n  \
+               %pb = getelementptr i8, ptr %arg_1_ptr, i64 %i\n  \
+               %a = load i8, ptr %pa, align 1\n  \
+               %b = load i8, ptr %pb, align 1\n  \
+               %eq = icmp eq i8 %a, %b\n  \
+               br i1 %eq, label %same, label %done\n\
+             same:\n  \
+               %j = add nuw i64 %i, 1\n  \
+               br label %next\n\
+             done:\n  \
+               ret i64 %i\n",
+        );
+    }
+    None
+}
+
+/// Refuses a global whose initializer takes the address of a syscall.
+fn references(line: &str) -> Result<(), Error> {
+    let code: String = line.split('"').step_by(2).collect();
+    for name in code.split('@').skip(1) {
+        let name = name.split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$'))).next().unwrap_or("");
+        if is_syscall_name(name) {
+            return Err(Error::SyscallNotCalled(name.to_string()));
+        }
+    }
+    Ok(())
 }
 
 /// Points an export wrapper's reads of host thread state (arena base, unwind frame) at zeroes, so
@@ -203,7 +268,8 @@ fn attributes(line: &str) -> String {
             out.replace_range(start..value + len + 1, "");
         }
     }
-    out.replace("\"warn-stack-size\"=\"16777216\"", "\"warn-stack-size\"=\"4096\"")
+    let out = out.replace("\"warn-stack-size\"=\"16777216\"", "\"warn-stack-size\"=\"4096\"");
+    out.replacen("= { ", "= { null_pointer_is_valid ", 1)
 }
 
 /// The runtime traps a shard declares, as `(name, parameters)`.
@@ -271,8 +337,22 @@ mod tests {
     }
 
     #[test]
+    fn text_that_spells_ir_is_left_alone() {
+        let line = "@.str.1 = private constant [44 x i8] c\"call @sol_log_( @llvm.umul.with.overflow.i64(\"";
+        assert!(retarget(&shard(line), Options::default()).unwrap().contains(line));
+        assert_eq!(retarget(&shard("@t = constant ptr @sol_log_"), Options::default()), Err(Error::SyscallNotCalled("sol_log_".into())));
+    }
+
+    #[test]
+    fn long_slice_equality_is_a_syscall() {
+        let ir = shard("define hidden fastcc noundef i1 @blood$std.eq_long$a6(ptr %arg_0_ptr, i64 %arg_0_len, ptr %arg_1_ptr, i64 %arg_1_len) #0 {\nbb:\n  %v = load <16 x i8>, ptr %arg_0_ptr\n}");
+        let out = retarget(&ir, Options::default()).unwrap();
+        assert!(out.contains("@__bls_memcmp(ptr %arg_0_ptr") && !out.contains("<16 x i8>"));
+    }
+
+    #[test]
     fn strips_host_attributes() {
         let out = attributes("attributes #0 = { nounwind \"frame-pointer\"=\"non-leaf\" \"warn-stack-size\"=\"16777216\" \"target-features\"=\"+v8.2a,+lse\" }");
-        assert_eq!(out, "attributes #0 = { nounwind \"warn-stack-size\"=\"4096\" }");
+        assert_eq!(out, "attributes #0 = { null_pointer_is_valid nounwind \"warn-stack-size\"=\"4096\" }");
     }
 }

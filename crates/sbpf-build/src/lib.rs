@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 use toolchain::Toolchain;
 
@@ -22,6 +23,8 @@ const MAX_FRAME: u64 = 4096;
 
 pub struct Build {
     pub program: PathBuf,
+    /// What was written to `program`. Another build may have replaced the file since.
+    pub bytes: Vec<u8>,
     pub image: elf::Image,
     pub largest_frame: u64,
     /// Time in Blood's own compiler, and in the sBPF half.
@@ -31,15 +34,20 @@ pub struct Build {
 
 /// Builds `entry` (such as `counter.main`) of the workspace at `root`.
 pub fn build(tools: &Toolchain, root: &Path, entry: &str, out: &Path, options: retarget::Options) -> Result<Build, String> {
-    let work = out.join(format!("{entry}.work"));
-    let ir = work.join("blood-ir");
-    // Only ever this build's own directory: `--emit ir` leaves shards of an earlier run behind.
-    if work.exists() {
-        std::fs::remove_dir_all(&work).map_err(io(&work))?;
-    }
+    // A directory of its own, so builds that run at the same time cannot mix their files.
+    static BUILDS: AtomicU32 = AtomicU32::new(0);
+    let work = out.join(format!("{entry}.work.{}.{}", std::process::id(), BUILDS.fetch_add(1, Ordering::Relaxed)));
     std::fs::create_dir_all(&work).map_err(io(&work))?;
     let work = work.canonicalize().map_err(io(&work))?;
-    let ir = work.join(ir.file_name().unwrap());
+    let built = build_in(tools, root, entry, out, options, &work);
+    if std::env::var_os("BLOOD_SOLANA_KEEP_IR").is_none() {
+        let _ = std::fs::remove_dir_all(&work);
+    }
+    built
+}
+
+fn build_in(tools: &Toolchain, root: &Path, entry: &str, out: &Path, options: retarget::Options, work: &Path) -> Result<Build, String> {
+    let ir = work.join("blood-ir");
 
     let started = Instant::now();
     let compiled = Command::new(&tools.blood)
@@ -56,16 +64,19 @@ pub fn build(tools: &Toolchain, root: &Path, entry: &str, out: &Path, options: r
     let blood_time = started.elapsed();
 
     let started = Instant::now();
-    let program = out.join(format!("{}.so", entry.trim_end_matches(".main").replace('.', "_")));
-    let object = link(tools, &ir, &work, &program, options)?;
+    let linked = work.join("program.so");
+    let object = link(tools, &ir, work, &linked, options)?;
     let sbpf_time = started.elapsed();
 
-    let image = elf::inspect(&std::fs::read(&program).map_err(io(&program))?).map_err(|e| e.to_string())?;
+    let bytes = std::fs::read(&linked).map_err(io(&linked))?;
+    let image = elf::inspect(&bytes).map_err(|e| e.to_string())?;
     let largest_frame = elf::largest_frame(&std::fs::read(&object).map_err(io(&object))?).map_err(|e| e.to_string())?;
     if largest_frame > MAX_FRAME {
         return Err(format!("a function needs a {largest_frame}-byte stack frame; the VM gives {MAX_FRAME}"));
     }
-    Ok(Build { program, image, largest_frame, blood_time, sbpf_time })
+    let program = out.join(format!("{}.so", entry.trim_end_matches(".main").replace('.', "_")));
+    std::fs::rename(&linked, &program).map_err(io(&program))?;
+    Ok(Build { program, bytes, image, largest_frame, blood_time, sbpf_time })
 }
 
 fn io(path: &Path) -> impl Fn(std::io::Error) -> String + '_ {
@@ -99,9 +110,7 @@ fn link(tools: &Toolchain, ir: &Path, work: &Path, program: &Path, options: reta
     let exports = write(work, "exports.map", runtime::EXPORTS)?;
 
     let bitcode: Vec<PathBuf> = units.iter().map(|u| u.with_extension("bc")).collect();
-    in_parallel(units.iter().zip(&bitcode).collect(), |(unit, bc)| {
-        clang(tools, &["-flto", "-Xclang", "-disable-llvm-passes"], unit, bc)
-    })?;
+    in_parallel(units.iter().zip(&bitcode).collect(), |(unit, bc)| clang(tools, &["-flto", "-Xclang", "-disable-llvm-passes"], unit, bc))?;
 
     let image_args = |out: &Path| -> Vec<std::ffi::OsString> {
         let mut a: Vec<std::ffi::OsString> = ["-shared", "-z", "notext", "--Bdynamic", "-e", "entrypoint", "-T"].map(Into::into).into();
@@ -130,15 +139,24 @@ fn link(tools: &Toolchain, ir: &Path, work: &Path, program: &Path, options: reta
     Ok(object)
 }
 
-/// Names the usual cause behind the two ways a program that reaches Blood's hosted runtime fails:
-/// thread-local storage in the backend, or an undefined symbol at link.
+/// Puts what the author can change in front of the backend's or the linker's words.
 fn explain(log: String) -> String {
-    if !log.contains("GlobalTLSAddress") && !log.contains("undefined") {
+    // compiler-rt names of floating-point helpers end in the operand type: `__adddf3`, `__gtsf2`.
+    let undefined = |suffixes: &[&str]| {
+        log.lines().filter_map(|l| l.split("undefined symbol: ").nth(1)).any(|s| s.starts_with("__") && suffixes.iter().any(|x| s.trim().contains(x)))
+    };
+    let why = if log.contains("maximum allowed frame space") || log.contains("stack frame size") {
+        "a function keeps more than 4096 bytes on the stack, the size of a frame on chain. Split it, or keep large arrays in accounts."
+    } else if undefined(&["df", "sf", "tf"]) {
+        "the program uses floating point, which sBPF has no instructions for. Use integers with a fixed scale."
+    } else if log.contains("GlobalTLSAddress") || log.contains("undefined symbol") {
+        "the program reaches Blood's hosted runtime, which does not exist on chain. The usual cause is an owned `str`, `Vec`, `Map` or string formatting: on-chain code must not allocate."
+    } else if log.contains("error in backend") {
+        "the sBPF backend cannot compile an operation this program uses. `std.simd` and the `std` functions built on it are the known ones."
+    } else {
         return log;
-    }
-    // The backend prints its own stack after the first two lines.
-    let short: Vec<&str> = log.lines().take_while(|l| !l.starts_with("PLEASE submit")).collect();
-    format!("the program reaches Blood's hosted runtime, which does not exist on chain. The usual cause is an owned `str`, `Vec`, `Map` or string formatting: on-chain code must not allocate.\n{}", short.join("\n"))
+    };
+    format!("{why}\n{log}")
 }
 
 fn write(dir: &Path, name: &str, text: &str) -> Result<PathBuf, String> {
@@ -166,7 +184,8 @@ fn run(command: &mut Command) -> Result<(), String> {
         return Ok(());
     }
     let tool = Path::new(command.get_program()).file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let shown: String = log.lines().take(40).collect::<Vec<_>>().join("\n");
+    // The backend's own stack trace helps nobody who writes Blood.
+    let shown: String = log.lines().take_while(|l| !l.starts_with("PLEASE submit")).take(40).collect::<Vec<_>>().join("\n");
     Err(format!("{tool} failed ({}):\n{shown}", out.status))
 }
 

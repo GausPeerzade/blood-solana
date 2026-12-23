@@ -13,12 +13,20 @@ use std::fmt::Write;
 pub fn inlined(traps: &BTreeMap<String, String>) -> String {
     let mut ir = header();
     ir.push_str(
-        r#"
+        &r#"
 ; Host thread state an export wrapper consults. Always zero: there is no host frame to restore.
 @__bls_zero_tls = hidden constant [512 x i8] zeroinitializer, align 16
 define hidden void @__blood_export_enter(ptr %frame, ptr %kind, i64 %n) alwaysinline nounwind { ret void }
 define hidden void @__blood_export_leave(ptr %frame) alwaysinline nounwind { ret void }
 define hidden void @__blood_blame(ptr %who, ptr %fn, i32 %site) alwaysinline nounwind { ret void }
+
+define hidden i32 @__bls_memcmp(ptr %a, ptr %b, i64 %n) alwaysinline nounwind {
+  %r = alloca i32, align 4
+  store i32 0, ptr %r, align 4
+  call void inttoptr (i64 u0x@MEMCMP to ptr)(ptr %a, ptr %b, i64 %n, ptr %r)
+  %v = load i32, ptr %r, align 4
+  ret i32 %v
+}
 
 ; Checked u64 multiply. The backend would widen to 128 bits and call __multi3; one division
 ; decides the same question in 4 to 6 units. The empty asm stops LLVM from recognising the idiom
@@ -53,7 +61,8 @@ none:
   ret { i64, i1 } %r1
 }
 
-"#,
+"#
+        .replace("@MEMCMP", &format!("{:08X}", hash("sol_memcmp_"))),
     );
     for (name, params) in traps {
         let text = format!("blood trap: {}", name.trim_start_matches("__blood_trap_").replace('_', " "));

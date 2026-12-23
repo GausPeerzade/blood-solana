@@ -1,16 +1,18 @@
-//! The syscalls agave 4.3 registers, and the murmur3 hash sBPF v3 calls them by.
+//! The syscalls a mainnet program can call, and the murmur3 hash sBPF v3 calls them by.
 
-/// Every syscall a program may name. Anything else is refused at build time, because the VM's
-/// verifier does not reject an unknown hash until the call executes.
+/// Every syscall a program may name: those agave 4.3 registers with mainnet's active features, less
+/// the Rust-only and deprecated ones. The command-line tool's tests compare this list with agave's.
+/// Anything else is refused at build time, because the VM's verifier does not reject an unknown hash
+/// until the call executes.
 pub const NAMES: &[&str] = &[
     "abort",
     "sol_alt_bn128_compression",
     "sol_alt_bn128_group_op",
-    "sol_big_mod_exp",
-    "sol_blake3",
     "sol_create_program_address",
+    "sol_curve_decompress",
     "sol_curve_group_op",
     "sol_curve_multiscalar_mul",
+    "sol_curve_pairing_map",
     "sol_curve_validate_point",
     "sol_get_clock_sysvar",
     "sol_get_epoch_rewards_sysvar",
@@ -35,10 +37,10 @@ pub const NAMES: &[&str] = &[
     "sol_memset_",
     "sol_panic_",
     "sol_poseidon",
-    "sol_remaining_compute_units",
     "sol_secp256k1_recover",
     "sol_set_return_data",
     "sol_sha256",
+    "sol_sha512",
     "sol_try_find_program_address",
 ];
 
