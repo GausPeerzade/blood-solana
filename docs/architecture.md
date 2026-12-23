@@ -255,15 +255,15 @@ a day after interest was last added, unless there is none to add:
 
 | Instruction | CU | Instruction | CU |
 |---|---:|---|---:|
-| create market | 16,613 | add collateral | 1,258 |
-| refresh price | 476 | remove collateral | 2,113 |
-| open position | 4,522 | borrow | 2,425 |
-| deposit | 2,334 | repay | 2,113 |
-| withdraw | 2,187 | liquidate | 3,607 |
+| create market | 16,622 | add collateral | 1,258 |
+| refresh price | 500 | remove collateral | 2,100 |
+| open position | 4,519 | borrow | 2,412 |
+| deposit | 2,328 | repay | 2,108 |
+| withdraw | 2,181 | liquidate | 3,600 |
 | | | close position | 104 |
 
 Creating an account searches for its address, so those two depend on the keys. There is no such program in Pinocchio to
-compare with, so these are not benchmarks; the program is 47,192 bytes.
+compare with, so these are not benchmarks; the program is 47,976 bytes.
 
 What they do about hostile input, each with a case that fails without it:
 
@@ -292,7 +292,7 @@ What they do about hostile input, each with a case that fails without it:
   still leave, and loans can still be repaid.
 - **Prices that the caller picks.** Anyone can hand over any price that Pyth ever signed. `sdk/pyth.blood` takes only accounts of
   Pyth's receiver program, verified in full. The market takes only its two feeds, only when Pyth is certain enough, and never an
-  older price than it has. Within `price_lasts` seconds a borrower can still use the last price that someone brought, though a newer one exists.
+  older pair than it has. The two must be from within 10 seconds of each other, or two real prices could make one that never was. Within `price_lasts` seconds a borrower can still use the last price that someone brought, though a newer one exists.
 - **A market with the wrong feeds.** Nothing on the chain says which feed belongs to a mint, so whoever uses a market has to check.
 - **A loan that its collateral no longer pays for** can only be liquidated whole: whoever does it pays for all the collateral, and
   the rest of the debt goes off the books in the same instruction. A part would let a lender put cash into an empty

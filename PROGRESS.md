@@ -32,10 +32,10 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 - [x] `escrow_app` (make, take, cancel), `amm_app` (create, add and remove liquidity with a mint of shares, swap),
       with declared accounts. docs/architecture.md says what is left out
 - [x] `lending_app` with real tokens: markets, positions, deposits, withdrawals, collateral, loans, repayments and liquidations
-      that take a loss off the books. It replaces the version that only kept books. 723 on-chain cases, of which 345 are
+      that take a loss off the books. It replaces the version that only kept books. 744 on-chain cases, of which 347 are
       steps of seven long random uses, and four random tests of who gains and loses
-- [x] Its prices come from Pyth (`sdk/pyth.blood`): the owner, the feed, full verification, age, spread, and never backwards. A
-      refresh of the market from two feeds costs 476 CU. It replaces the one key that reported the price. Tested with accounts that the
+- [x] Its prices come from Pyth (`sdk/pyth.blood`): the owner, the feed, full verification, age, spread, two prices of one moment, and never backwards. A
+      refresh of the market from two feeds costs 500 CU. It replaces the one key that reported the price. Tested with accounts that the
       tests made, and never with one of a public network
 - [x] The three used from start to finish on a local validator (Solana 4.3.2 with mainnet's active features),
       again after the changes of the second review below (`scripts/clients.sh`)
@@ -148,3 +148,18 @@ or a wrong expected value. Every finding was shown with numbers:
 Another agent then attacked the first fix with a model of the formulas in whole numbers, in 1.67 million random sequences.
 It held for one loan. With several bad loans at once it does not help enough: of two equal lenders in a market with ten loans that are each worth
 80% of their debt, one who liquidates and withdraws in turn keeps 92% and leaves 68% for the other. That is documented in the program and in ROADMAP.md, not fixed.
+
+### Fifth review: the prices from Pyth
+
+One agent who had not written it reviewed commit `b51d979` on 2026-12-23, with Pyth's own library as the reference. The offsets, the tag and the arithmetic
+held: one million random and extreme quotes, none wrong. How the market chose between prices did not:
+
+| Finding | Severity | Result |
+|---|---|---|
+| Two real prices of different moments could be paired into one that never was. With two tokens that fell 6% together, a liquidator took a loan that was covered | High | The two must be from within 10 seconds of each other |
+| Whoever owes could bring a new price of the loan with an old one of the collateral, and keep newer pairs out | Medium to high | A pair counts by its older price, and a newer pair always gets in |
+| The header's rule for safe terms used the largest loan instead of the liquidation threshold | Medium | Corrected |
+| While Pyth is uncertain, the last certain price still counts | Medium | Still so. The longest it can count is now 10 minutes, was a day, and the header says so. An old uncertain price no longer fails |
+| Prices ahead of the chain's clock could be replaced by older ones | Low | The time that Pyth signed counts, and a price more than a minute ahead is refused |
+| One feed for both tokens, and prices with hardly any digits | Low | Refused when a market is created, and at its first price |
+| 4 of 68 changes to the code went unnoticed, all at the ends of a range | Tests | A case for each |
