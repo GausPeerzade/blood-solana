@@ -8,6 +8,7 @@
 # too, whatever its --bind-address says, so mind your firewall.
 set -eu
 
+case "${1:-}" in "" | --all-features) ;; *) sed -n '2,10s/^# \{0,1\}//p' "$0" >&2; exit 2 ;; esac
 cd "$(dirname "$0")/.."
 home=${BLOOD_SOLANA_HOME:-$HOME/.cache/blood-solana}
 bin=$home/solana/bin

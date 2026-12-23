@@ -25,7 +25,7 @@ fit together.
 | `escrow_app`, `amm_app`, `lending_app` | also `scripts/stories.sh`, `scripts/hostile.sh` and `scripts/clients.sh`. A new instruction needs its honest use in `scripts/hostile/worlds.py` |
 | `starter` or `docs/guide.md` | also `scripts/guide.sh` |
 
-CI runs all of these on every push, apart from the parts that need a validator (`scripts/clients.sh all`, `scripts/guide.sh all`, `scripts/localnet.sh`). Say in the
+CI runs all of these for every push to `main` and every pull request, apart from the parts that need a validator (`scripts/clients.sh all`, `scripts/guide.sh all`, `scripts/localnet.sh`). Say in the
 pull request if you ran those.
 
 ## What a change needs

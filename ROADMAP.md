@@ -24,6 +24,7 @@ the order it should happen in.
 ## 3. The SDK
 
 - [ ] Associated Token Accounts, Token-2022, and approve calls.
+- [ ] Creating accounts that have a key of their own, not only at derived addresses.
 - [ ] Instruction sysvar, return data from a callee, and sibling instructions.
 - [ ] Separate types for accounts whose writable or signer flag was checked. State, tokens, mints and programs
       have them.

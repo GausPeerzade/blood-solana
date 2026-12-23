@@ -1,7 +1,7 @@
 # What is checked, and what that shows
 
 None of this is an audit. Each check below finds one kind of mistake, and the last column says which it cannot find.
-CI runs all of them on every push. Set up as in [CONTRIBUTING.md](../CONTRIBUTING.md) first.
+CI runs all of them for every push to `main` and every pull request. Set up as in [CONTRIBUTING.md](../CONTRIBUTING.md) first.
 
 | Check | Command | What it shows | What it does not |
 |---|---|---|---|
@@ -13,7 +13,7 @@ CI runs all of them on every push. Set up as in [CONTRIBUTING.md](../CONTRIBUTIN
 | Layouts | `cargo test` | Every offset in `sdk/abi.blood` is where Solana's own code puts the thing | What the network does with features that are not active on mainnet yet |
 | Bytes | `scripts/reproduce.sh` | The source gives the committed bytes, on Linux and on a Mac | That the compilers, which are downloaded, are honest |
 | Costs | `blood-solana benchmark --check` | The published units and sizes are those of this source | The other implementations, which are not measured again, and rebuild times and memory |
-| Refusals | `scripts/refusals.py` | Wrong account declarations stop the build | |
+| Refusals | `scripts/refusals.py` | Wrong account declarations stop the build, each with its own message | A wrong declaration that nobody thought of |
 
 ## Comparison
 
@@ -27,12 +27,16 @@ blood-solana compare                              # every group, 400 instruction
 blood-solana compare amm --seed 7 --runs 20000    # a longer search
 ```
 
-- An implementation with entries under `differs` in `bench/suite.toml` is left out. Anchor is, in most groups.
+- An implementation with entries under `differs` in `bench/suite.toml` is left out. Anchor is, in most groups. So is one with `not_compared`: the declared
+  escrow, which checks more and in another order.
 - Accounts of the token program keep valid tags. Only that program writes them, and it never writes others. Without this rule
   the native versions refuse bytes that the others never look at, which no network can hold.
 - Many random instructions are refused, by every implementation alike. The numbers that each group prints say how many
   succeeded, and a group in which none does fails.
 - It does not cover `escrow_app`, `amm_app` and `lending_app`: there is only one implementation of them.
+
+To see whether it finds anything, twelve mistakes were put into the Blood programs, one at a time, such as a check of a signer
+or an owner left out, a debt rounded down, or a price before its fee. With 1,500 instructions it found all twelve.
 
 ## Hostile accounts
 
@@ -42,10 +46,7 @@ could prepare, such as look-alike token accounts and mints, forged or zeroed sta
 vaults hold what the books say, and what a share is worth. `run.py PROGRAM --pairs` also tries every two accounts of the right kind in every two places.
 
 To see whether it finds anything, `scripts/hostile/mistakes.py` puts fifteen mistakes into the programs, one at a time, such as a check of a vault, a mint or an
-owner left out. It finds twelve. The list says why the other three do no harm that it could see.
-
-To see whether it finds anything, twelve mistakes were put into the Blood programs, one at a time, such as a check of a signer
-or an owner left out, a debt rounded down, or a price before its fee. With 1,500 instructions it found all twelve.
+owner left out, which takes some ten minutes. It finds twelve. The list says why the other three do no harm that it could see.
 
 ## Proofs of formulas
 

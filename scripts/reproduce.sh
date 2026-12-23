@@ -6,6 +6,7 @@
 # To compare one program with what a cluster holds, see `blood-solana verify PROGRAM --against FILE`.
 set -eu
 
+case "${1:-}" in "" | --update) ;; *) sed -n '2,7s/^# \{0,1\}//p' "$0" >&2; exit 2 ;; esac
 cd "$(dirname "$0")/.."
 sums=$PWD/programs/blood/SHA256SUMS
 tool=${BLOOD_SOLANA:-$PWD/build/bin/blood-solana}

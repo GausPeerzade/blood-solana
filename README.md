@@ -93,7 +93,7 @@ same test cases for every implementation. All rows, sizes, memory and build time
 Against optimized Pinocchio, Blood is within 2.5% wherever a program calls another or derives an address,
 level on the plain transfer and slightly ahead on the token transfer. It costs 4 to 14% more where the
 program's own instructions dominate. Five of the twelve programs are larger than Pinocchio's, by up to 16%,
-and seven are the same size or smaller. They take longer to rebuild, about a second against 0.1 to 0.3. Against ordinary native Rust and Anchor
+and seven are the same size or smaller. They take longer to rebuild, 1 to 1.6 seconds against 0.1 to 0.3. Against ordinary native Rust and Anchor
 it costs less in every row.
 
 "Bare Rust" is a control: the same programs with no framework, only the syscalls, by the author of the other
@@ -127,7 +127,7 @@ Scripts in this repository do the larger checks:
 | `scripts/localnet.sh` | Deploys programs to a validator on this machine, calls the seven whose accounts a client can make, and compares the costs. Needs `scripts/setup.sh --with-solana` |
 | `scripts/clients.sh` | Uses every instruction of the three applications from TypeScript, on such a validator. Needs Node too |
 | `scripts/stories.sh` | Runs new random uses of the three applications, step by step, against their specification. Needs Python 3 |
-| `scripts/hostile.sh` | Looks for accounts that the three applications should not accept: what succeeds must take nothing from who did not sign. Needs Python 3 |
+| `scripts/hostile.sh` | Looks for accounts that the three applications should not accept: what succeeds must take nothing from anyone who did not sign. Needs Python 3 |
 | `scripts/devnet.sh` | Tries the lending market on devnet with real prices of Pyth's |
 
 **Nobody has run `scripts/devnet.sh` on devnet yet.** It was rehearsed on a local validator with Pyth's own two programs, built from their

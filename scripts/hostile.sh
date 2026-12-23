@@ -2,7 +2,7 @@
 # usage: scripts/hostile.sh [SEED [RUNS]]
 #
 # Looks for hostile accounts that the escrow, the pool or the lending market would accept, with scripts/hostile/run.py: every account of a
-# prepared world in every place of every honest instruction, then RUNS random instructions for each program (default 20000) from SEED (default:
+# prepared world in every place of every honest instruction, then up to RUNS random instructions for each program (default 20000) from SEED (default:
 # a new one each time). Whatever succeeds must take nothing from someone who did not sign, and must leave the books right.
 set -eu
 

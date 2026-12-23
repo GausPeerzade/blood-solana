@@ -1,6 +1,7 @@
 # Your first program
 
-From nothing to a program that a TypeScript client calls on a validator on your machine. `scripts/guide.sh` does these steps in this order, on Linux.
+From nothing to a program that a TypeScript client calls on a validator on your machine. `scripts/guide.sh` does the same, except for the
+installation and `npm install`, and was run on Linux.
 
 You need Linux on x86-64 or a Mac with Apple silicon, git, curl, bzip2, [rustup](https://rustup.rs) for the test helper, and clang 16 or later. For the
 last section also Node 22.18 or later. On a Mac, sections 5 and 6 were not tried yet.
@@ -139,13 +140,15 @@ Functions that touch no account can also have Blood's own `test` and `prop` bloc
 
 ## 5. Run it on a validator
 
-First a key that pays, if you have none yet. The validator gives SOL to the key that it finds when it starts:
+First a key that pays, if you have none yet. The validator gives SOL to the key that it finds when it starts for the first
+time:
 
 ```sh
 solana-keygen new
 ```
 
-In another terminal, a validator on your machine. Its ports can be reached from outside your machine too, so mind your firewall:
+In another terminal, a validator on your machine. It keeps its ledger in `test-ledger/`, in the folder where
+you start it, and with `--reset` begins again. Its ports can be reached from outside your machine too, so mind your firewall:
 
 ```sh
 export PATH="$HOME/.cache/blood-solana/solana/bin:$PATH"
@@ -155,7 +158,7 @@ solana-test-validator
 And in the project:
 
 ```sh
-solana airdrop 10 --url localhost              # only if the validator is older than your key
+solana airdrop 10 --url localhost              # only if the validator's ledger is older than your key
 blood-solana deploy tally --url localhost      # prints the program's address
 ```
 

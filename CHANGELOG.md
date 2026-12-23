@@ -18,6 +18,7 @@ macOS on Apple silicon.
 - **Searches for mistakes:** random uses of the applications against a model of their specification, hostile accounts, random instructions on every
   implementation of a program, and proofs of the money formulas with Z3.
 - **Applications:** an escrow, a pool and a lending market with prices from Pyth, from their first instruction to their last.
-- **A native sBPF target for the Blood compiler,** as a patch that is not part of Blood.
+- **A native sBPF target for the Blood compiler,** as a patch that is not part of Blood. It cannot yet build programs that derive
+  addresses or call others.
 
 Known limits are in [docs/architecture.md](docs/architecture.md#known-limits), and what is missing in [ROADMAP.md](ROADMAP.md).

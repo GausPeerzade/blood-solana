@@ -24,7 +24,7 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 - [x] No allocation anywhere
 - [x] Declared accounts and layouts (`@derive(solana.Check)`, `@derive(solana.Layout)`), dispatch on an enum, and
       a description of both for tools. The counter costs 29 CU against 28 by hand, and the escrow 3,751
-      against 3,725, with six more checks. 94 on-chain cases: removing any one of the declared checks fails a case or stops the build. 92 wrong
+      against 3,725, with six more checks. 94 on-chain cases: removing any one of the declared checks fails a case or stops the build. 94 wrong
       declarations are refused (`scripts/refusals.py`)
 
 ## Applications
@@ -45,7 +45,7 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
       signature, message or price, and the market made of the prices exactly what a second calculation did
 - [ ] That run on devnet itself
 - [x] New random uses of the three applications on demand (`scripts/stories.sh`), against the model in `gen_cases.py`. 120 of each, with seeds 2000 to 2059 and
-      3000 to 3059: 13,167 on-chain cases, none failed. CI runs others on every push
+      3000 to 3059: 13,167 on-chain cases, none failed. CI runs others each time
 
 ## Phase 4: benchmarks
 
@@ -77,7 +77,7 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 - [ ] Formal verification of the compiled programs: nothing here does that
 
 - [x] A search for hostile accounts that the three applications would accept (`scripts/hostile.sh`). Every account of a prepared world in every
-      place, and 20,000 random instructions for each program: CI runs that on every push. A longer search is in the seventh review below
+      place, and up to 20,000 random instructions for each program: CI runs that each time. A longer search is in the seventh review below
 
 ## Review
 
@@ -211,7 +211,7 @@ none took anything from someone who had not signed or broke the books. The searc
 | Finding | Severity | Result |
 |---|---|---|
 | `T.write` stored an address twice when it was given addresses read from the same account, in other places | Medium | All addresses are read before the first write. No application did this. Creating a market costs 58 units more |
-| A new account without `seeds` compiled, so the caller could have it created at any address, their own wallet's among them. The comments of `create_signed` promised a check that nobody made | Medium | Refused, unless the account has `seeds`, `address` or `signer`, and the comments say what is not checked. All applications had `seeds` |
+| A new account without `seeds` compiled, so the caller could have it created at any address, their own wallet's among them. The comments of `create_signed` promised a check that nobody made | Medium | Refused without `seeds`, and the comments say what is not checked. All applications had them. The first fix also took an `address`, which the caller can choose too: a third agent, who checked the fixes, found that |
 | A layout without a `kind` takes a stranger's account full of zeroes | Low to medium | Documented |
 | `scripts/devnet.sh` took a URL of another host for a validator on this machine, went on when a balance could not be read, and left Pyth's key in the environment of what it starts | Low to medium | Fixed |
 | `deploy` believed the name `localhost`, which can lead to mainnet through a tunnel | Low | It asks the node which network it is |

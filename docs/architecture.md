@@ -234,8 +234,7 @@ today, and generates the clients anew each time, so neither can be stale.
 - It accepts one account listed twice. Use `distinct`, or `require_distinct`, where two writes must not meet.
 - Anyone can create an account that your program owns, of any length and full of zeroes. Give each layout a `kind`, which is never 0, or
   check the account's address.
-- Creating an account signs with seeds, and does not check that the account is at the address they give. Declared accounts must say where a new
-  account is; code that is written out has to call `Seeds.require_found`.
+- Creating an account signs with seeds, and does not check that the account is at the address they give. Declared accounts must have `seeds`; code that is written out has to call `Seeds.require_found`.
 - It cannot check that `require_owned_or_signed` is used where it is safe.
 - A bump from instruction data may be one of several valid ones. Store the one `find` gave.
 - It needs the features above, which mainnet has. On a cluster without the pointer table a program

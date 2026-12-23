@@ -50,17 +50,17 @@ unset PYTH_API_KEY
 
 if [ "${1:-}" = --clean ]; then
   lamports >/dev/null || stop "$cluster does not answer"
-  # What a deployment that broke off has left behind.
-  run "$bin/solana" program close --buffers --url "$cluster" --bypass-warning
   if [ -f "$program" ]; then
     id=$("$bin/solana-keygen" pubkey "$program")
     if run "$bin/solana" program show --url "$cluster" "$id" >/dev/null 2>&1; then
       run "$bin/solana" program close "$id" --url "$cluster" --bypass-warning
       rm "$program"
     else
-      echo "devnet: $id is not deployed"
+      echo "devnet: $id is not deployed, or $cluster did not answer"
     fi
   fi
+  # What a deployment that broke off has left behind.
+  run "$bin/solana" program close --buffers --url "$cluster" --bypass-warning || echo "devnet: could not look for buffers of a deployment that broke off" >&2
   echo "devnet: $payer has $(lamports) lamports, and its key is $key"
   exit 0
 fi
