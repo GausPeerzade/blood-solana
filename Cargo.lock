@@ -466,6 +466,7 @@ dependencies = [
 name = "blood-solana"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "litesvm",
  "sbpf-build",
  "serde",
