@@ -3,6 +3,7 @@
 unbounded integers and the specification in each program's header, never from a program's output."""
 import json
 import random
+from fractions import Fraction
 from math import isqrt
 from pathlib import Path
 
@@ -679,6 +680,40 @@ def escrow_app():
         ("a target of another mint", "Custom(3)", {"maker_offered": bag("wanted", "maker", 1)}),
     ])
     out.append(case("cancel: gives back an empty vault", data=["u8:2"], accounts=[{"name": k, **r} for k, r in (cancel | {"vault": {**vault, **bag("offered", "escrow", 0)}}).items()], after=gone | {"maker_offered": {"tokens": 100}}))
+    # A story: each case starts from what the one before it must have left, so together they are one long use.
+    # The specification alone says what that is, and tokens and lamports must add up in it at every step.
+    rng = random.Random(17)
+    mine, theirs, lamports = {"offered": 10**6, "wanted": 0}, {"offered": 0, "wanted": 10**6}, 10**10
+    rents = rent(138), rent(165)
+    deal = None
+    for i in range(24):
+        have = {"maker_offered": bag("offered", "maker", mine["offered"]), "maker_wanted": bag("wanted", "maker", mine["wanted"]),
+                "taker_offered": bag("offered", "taker", theirs["offered"]), "taker_wanted": bag("wanted", "taker", theirs["wanted"])}
+        maker, wrong = {"maker": {**signer, "lamports": lamports}}, {}
+        if not deal:
+            what, deal = "make", (rng.randint(1, mine["offered"] // 3), rng.randint(1, 30_000))
+            data, given = ["u8:0", *u64s(*deal)], make | maker
+            mine["offered"] -= deal[0]
+            lamports -= sum(rents)
+        else:
+            what = rng.choice(["take", "take", "cancel", "take for less", "take more"])
+            given = (cancel | maker if what == "cancel" else take | {"maker0": {"name": "maker", "hidden": True, "lamports": lamports}}) | {
+                "escrow": {**state, "data": record(deal[1]), "lamports": rents[0]}, "vault": {**vault, **bag("offered", "escrow", deal[0]), "lamports": rents[1]}}
+            data = ["u8:2"] if what == "cancel" else ["u8:1", *u64s(deal[0] + (what == "take more"), deal[1] - (what == "take for less"))]
+            wrong = {"take for less": {"expect": "Custom(1)"}, "take more": {"expect": "InsufficientFunds"}}.get(what, {})
+            if not wrong:
+                (mine if what == "cancel" else theirs)["offered"] += deal[0]
+                if what == "take":
+                    mine["wanted"] += deal[1]
+                    theirs["wanted"] -= deal[1]
+                lamports += sum(rents)
+                deal = None
+        given = {k: r | have.get(k, {}) for k, r in given.items()}
+        held = {"maker_offered": mine["offered"], "maker_wanted": mine["wanted"], "taker_offered": theirs["offered"], "taker_wanted": theirs["wanted"], "vault": deal[0] if deal else 0}
+        assert held["maker_offered"] + held["taker_offered"] + held["vault"] == 10**6 == held["maker_wanted"] + held["taker_wanted"]
+        assert lamports + (sum(rents) if deal else 0) == 10**10
+        ends = {k: {"tokens": n} for k, n in held.items() if k in given and (k != "vault" or deal)} | {"maker": {"lamports": lamports}} | ({} if deal else gone)
+        out.append(case(f"story, step {i + 1}: {what}", data=data, accounts=[{"name": k, **r} for k, r in given.items()], after=ends, **wrong))
     out.append(case("refuses an unknown instruction", expect="InvalidInstructionData", data=["u8:3"]))
     out.append(case("refuses no data", expect="InvalidInstructionData"))
     write("escrow_app", out)
@@ -898,6 +933,68 @@ def amm_app():
         ("long data", "InvalidInstructionData", ["u8:3"] + u64s(amount, 0, 0) + ["u8:0"]),
     ])
     out.append(case("remove: refuses shares too few to be worth anything", expect="Custom(1)", data=["u8:3"] + u64s(5, 0, 0), accounts=rows(pool(10**5, 10**5, 10**6, 0, 0, 5))))
+    # Stories: each case starts from what the one before it must have left, so together they are one long use. The
+    # owner makes one deposit in between, and the stranger does anything they like with what they have.
+    for seed in range(3):
+        rng = random.Random(100 + seed)
+        ra, rb, supply, fee = 0, 0, 0, rng.choice([0, 30, 300])
+        who = {n: [10**9, 10**9, 0] for n in ("stranger", "owner")}
+        ra, rb = rng.randint(0, 5), rng.randint(0, 500)
+        who["stranger"][0] -= ra
+        who["stranger"][1] -= rb
+        deposited = None
+        for i in range(24):
+            name = "owner" if i == 3 else "stranger"
+            has = who[name]
+            what = "add" if i in (0, 3) else "remove" if i == 23 else rng.choice(["add", "swap", "swap", "remove", "give"])
+            before = pool(ra, rb, supply, *has, fee=fee)
+            title, wrong = f"story {seed + 1}, step {i + 1}: {name}, {what}", {}
+            if what == "give":  # needs no instruction of the pool
+                a, b = rng.randint(0, 10**5), rng.randint(0, 10**5)
+                ra, rb, has[0], has[1] = ra + a, rb + b, has[0] - a, has[1] - b
+                continue
+            if what == "add":
+                a = rng.randint(2_000, 10**7)
+                b = a * rb // ra + 2 if supply else rng.randint(2_000, 10**7)
+                shares, pay_a, pay_b = deposit(ra, rb, supply, a, b)
+                ask = ["u8:1"] + u64s(a, b, pay_a, pay_b, max(shares, 0))
+                if shares <= 0 or pay_b > has[1]:
+                    wrong = {"expect": "Custom(1)"}
+                else:
+                    ra, rb, supply = ra + pay_a, rb + pay_b, supply + shares
+                    who[name] = [has[0] - pay_a, has[1] - pay_b, has[2] + shares]
+                    if name == "owner":
+                        deposited = Fraction(ra * rb * (shares + LOCKED) ** 2, (supply + LOCKED) ** 2)
+            elif what == "swap":
+                way, amount = rng.randint(0, 1), rng.randint(1, 10**7)
+                amount_out = swapped(*((rb, ra) if way else (ra, rb)), amount, fee) if ra and rb else 0
+                ask = ["u8:2"] + u64s(amount, amount_out) + [f"u8:{way}"]
+                before = {k: r for k, r in before.items() if k != "user_shares"} | {"shares": before["shares"] | {"hidden": True}}
+                if not amount_out:
+                    wrong = {"expect": "Custom(1)"} if ra and rb else {"expect": "InsufficientFunds"}
+                else:
+                    moved = (-amount_out, amount) if way else (amount, -amount_out)
+                    ra, rb, who[name] = ra + moved[0], rb + moved[1], [has[0] - moved[0], has[1] - moved[1], has[2]]
+            else:
+                amount = has[2] if i == 23 else rng.randint(0, has[2])
+                out_a, out_b = ra * amount // (supply + LOCKED), rb * amount // (supply + LOCKED)
+                ask = ["u8:3"] + u64s(amount, out_a, out_b)
+                if not out_a and not out_b:
+                    wrong = {"expect": "Custom(1)"}
+                else:
+                    ra, rb, supply = ra - out_a, rb - out_b, supply - amount
+                    who[name] = [has[0] + out_a, has[1] + out_b, has[2] - amount]
+            ends = {"vault_a": ra, "vault_b": rb, "user_a": who[name][0], "user_b": who[name][1]} | ({"user_shares": who[name][2]} if what != "swap" else {})
+            out.append(case(title, data=ask, accounts=rows(before), after={k: {"tokens": v} for k, v in ends.items()} | {"shares": {"data": share_mint(supply)}}, **wrong))
+            assert ra + sum(w[0] for w in who.values()) == rb + sum(w[1] for w in who.values()) == 2 * 10**9
+            assert not supply or ra * rb >= (supply + LOCKED) ** 2
+            # What the owner and the locked shares have of the pool. The stranger may trade one token of it for the
+            # other, but the product cannot fall, so they cannot have more of one without less of the other.
+            if deposited:
+                part = Fraction(ra * rb * (who["owner"][2] + LOCKED) ** 2, (supply + LOCKED) ** 2)
+                assert part >= deposited
+                deposited = part
+        assert deposited and not who["stranger"][2]
     out.append(case("refuses an unknown instruction", expect="InvalidInstructionData", data=["u8:4"]))
     write("amm_app", out)
 

@@ -3465,6 +3465,1476 @@ accounts = [
 ]
 
 [[case]]
+name = "story 1, step 1: stranger, add"
+data = ["u8:1", "u64:2933776", "u64:6596010", "u64:2933776", "u64:6596010", "u64:4398001"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,3"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,3"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,232"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,232"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:0", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:0", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,999999997"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,999999768"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 2933779 }
+after.vault_b = { tokens = 6596242 }
+after.user_a = { tokens = 997066221 }
+after.user_b = { tokens = 993403758 }
+after.user_shares = { tokens = 4398001 }
+after.shares = { data = ["u32:1", "key:pool", "u64:4398001", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 2: stranger, swap"
+data = ["u8:2", "u64:8503784", "u64:1652197", "u8:1"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,2933779"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,2933779"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,6596242"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,6596242"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4398001", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4398001", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,997066221"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,993403758"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 1281582 }
+after.vault_b = { tokens = 15100026 }
+after.user_a = { tokens = 998718418 }
+after.user_b = { tokens = 984899974 }
+after.shares = { data = ["u32:1", "key:pool", "u64:4398001", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 3: stranger, add"
+data = ["u8:1", "u64:8942602", "u64:105364717", "u64:8942602", "u64:105364714", "u64:30695277"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1281582"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1281582"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,15100026"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,15100026"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4398001", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4398001", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,998718418"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,984899974"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,4398001"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 10224184 }
+after.vault_b = { tokens = 120464740 }
+after.user_a = { tokens = 989775816 }
+after.user_b = { tokens = 879535260 }
+after.user_shares = { tokens = 35093278 }
+after.shares = { data = ["u32:1", "key:pool", "u64:35093278", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 4: owner, add"
+data = ["u8:1", "u64:2037275", "u64:24003854", "u64:2037275", "u64:24003850", "u64:6992899"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,10224184"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,10224184"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,120464740"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,120464740"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:35093278", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:35093278", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000000000"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,1000000000"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 12261459 }
+after.vault_b = { tokens = 144468590 }
+after.user_a = { tokens = 997962725 }
+after.user_b = { tokens = 975996150 }
+after.user_shares = { tokens = 6992899 }
+after.shares = { data = ["u32:1", "key:pool", "u64:42086177", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 5: stranger, add"
+data = ["u8:1", "u64:7651502", "u64:90152544", "u64:7651502", "u64:90152542", "u64:26263605"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,12261459"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,12261459"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,144468590"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,144468590"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:42086177", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:42086177", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,989775816"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,879535260"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,35093278"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 19912961 }
+after.vault_b = { tokens = 234621132 }
+after.user_a = { tokens = 982124314 }
+after.user_b = { tokens = 789382718 }
+after.user_shares = { tokens = 61356883 }
+after.shares = { data = ["u32:1", "key:pool", "u64:68349782", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 6: stranger, swap"
+data = ["u8:2", "u64:3430698", "u64:34481066", "u8:0"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,19912961"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,19912961"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,234621132"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,234621132"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:68349782", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:68349782", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,982124314"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,789382718"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 23343659 }
+after.vault_b = { tokens = 200140066 }
+after.user_a = { tokens = 978693616 }
+after.user_b = { tokens = 823863784 }
+after.shares = { data = ["u32:1", "key:pool", "u64:68349782", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 7: stranger, swap"
+data = ["u8:2", "u64:5190971", "u64:36409137", "u8:0"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,23343659"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,23343659"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,200140066"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,200140066"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:68349782", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:68349782", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,978693616"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,823863784"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 28534630 }
+after.vault_b = { tokens = 163730929 }
+after.user_a = { tokens = 973502645 }
+after.user_b = { tokens = 860272921 }
+after.shares = { data = ["u32:1", "key:pool", "u64:68349782", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 8: stranger, swap"
+data = ["u8:2", "u64:2362757", "u64:12520683", "u8:0"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,28534630"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,28534630"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,163730929"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,163730929"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:68349782", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:68349782", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,973502645"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,860272921"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 30897387 }
+after.vault_b = { tokens = 151210246 }
+after.user_a = { tokens = 971139888 }
+after.user_b = { tokens = 872793604 }
+after.shares = { data = ["u32:1", "key:pool", "u64:68349782", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 9: stranger, swap"
+data = ["u8:2", "u64:6208613", "u64:1218595", "u8:1"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,30897387"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,30897387"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,151210246"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,151210246"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:68349782", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:68349782", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,971139888"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,872793604"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 29678792 }
+after.vault_b = { tokens = 157418859 }
+after.user_a = { tokens = 972358483 }
+after.user_b = { tokens = 866584991 }
+after.shares = { data = ["u32:1", "key:pool", "u64:68349782", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 10: stranger, remove"
+data = ["u8:3", "u64:56027129", "u64:24327702", "u64:129036222"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,29678792"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,29678792"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,157418859"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,157418859"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:68349782", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:68349782", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,972358483"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,866584991"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,61356883"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 5351090 }
+after.vault_b = { tokens = 28382637 }
+after.user_a = { tokens = 996686185 }
+after.user_b = { tokens = 995621213 }
+after.user_shares = { tokens = 5329754 }
+after.shares = { data = ["u32:1", "key:pool", "u64:12322653", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 11: stranger, swap"
+data = ["u8:2", "u64:7736125", "u64:1146127", "u8:1"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,5351090"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,5351090"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,28382637"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,28382637"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:12322653", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:12322653", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,996686185"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,995621213"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 4204963 }
+after.vault_b = { tokens = 36118762 }
+after.user_a = { tokens = 997832312 }
+after.user_b = { tokens = 987885088 }
+after.shares = { data = ["u32:1", "key:pool", "u64:12322653", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 13: stranger, swap"
+data = ["u8:2", "u64:3030761", "u64:15074023", "u8:0"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,4241109"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,4241109"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,36167926"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,36167926"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:12322653", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:12322653", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,997796166"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,987835924"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 7271870 }
+after.vault_b = { tokens = 21093903 }
+after.user_a = { tokens = 994765405 }
+after.user_b = { tokens = 1002909947 }
+after.shares = { data = ["u32:1", "key:pool", "u64:12322653", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 14: stranger, add"
+data = ["u8:1", "u64:6637660", "u64:19254218", "u64:6637660", "u64:19254217", "u64:11248856"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,7271870"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,7271870"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,21093903"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,21093903"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:12322653", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:12322653", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,994765405"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,1002909947"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,5329754"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 13909530 }
+after.vault_b = { tokens = 40348120 }
+after.user_a = { tokens = 988127745 }
+after.user_b = { tokens = 983655730 }
+after.user_shares = { tokens = 16578610 }
+after.shares = { data = ["u32:1", "key:pool", "u64:23571509", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 15: stranger, swap"
+data = ["u8:2", "u64:3231974", "u64:7607504", "u8:0"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,13909530"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,13909530"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,40348120"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,40348120"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:23571509", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:23571509", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,988127745"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,983655730"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 17141504 }
+after.vault_b = { tokens = 32740616 }
+after.user_a = { tokens = 984895771 }
+after.user_b = { tokens = 991263234 }
+after.shares = { data = ["u32:1", "key:pool", "u64:23571509", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 16: stranger, swap"
+data = ["u8:2", "u64:3979977", "u64:6169401", "u8:0"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,17141504"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,17141504"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,32740616"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,32740616"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:23571509", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:23571509", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,984895771"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,991263234"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 21121481 }
+after.vault_b = { tokens = 26571215 }
+after.user_a = { tokens = 980915794 }
+after.user_b = { tokens = 997432635 }
+after.shares = { data = ["u32:1", "key:pool", "u64:23571509", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 17: stranger, remove"
+data = ["u8:3", "u64:13411758", "u64:12017227", "u64:15117894"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,21121481"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,21121481"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,26571215"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,26571215"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:23571509", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:23571509", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,980915794"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,997432635"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,16578610"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 9104254 }
+after.vault_b = { tokens = 11453321 }
+after.user_a = { tokens = 992933021 }
+after.user_b = { tokens = 1012550529 }
+after.user_shares = { tokens = 3166852 }
+after.shares = { data = ["u32:1", "key:pool", "u64:10159751", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 18: stranger, remove"
+data = ["u8:3", "u64:531062", "u64:475843", "u64:598619"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,9104254"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,9104254"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,11453321"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,11453321"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:10159751", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:10159751", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,992933021"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,1012550529"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,3166852"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 8628411 }
+after.vault_b = { tokens = 10854702 }
+after.user_a = { tokens = 993408864 }
+after.user_b = { tokens = 1013149148 }
+after.user_shares = { tokens = 2635790 }
+after.shares = { data = ["u32:1", "key:pool", "u64:9628689", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 20: stranger, add"
+data = ["u8:1", "u64:4147496", "u64:5221376", "u64:4147496", "u64:5221375", "u64:4590163"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,8701018"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,8701018"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,10953905"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,10953905"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:9628689", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:9628689", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,993336257"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,1013049945"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,2635790"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 12848514 }
+after.vault_b = { tokens = 16175280 }
+after.user_a = { tokens = 989188761 }
+after.user_b = { tokens = 1007828570 }
+after.user_shares = { tokens = 7225953 }
+after.shares = { data = ["u32:1", "key:pool", "u64:14218852", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 22: stranger, swap"
+data = ["u8:2", "u64:8861378", "u64:4554057", "u8:1"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,12914982"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,12914982"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,16268857"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,16268857"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:14218852", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:14218852", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,989122293"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,1007734993"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 8360925 }
+after.vault_b = { tokens = 25130235 }
+after.user_a = { tokens = 993676350 }
+after.user_b = { tokens = 998873615 }
+after.shares = { data = ["u32:1", "key:pool", "u64:14218852", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 23: stranger, swap"
+data = ["u8:2", "u64:8112856", "u64:2040453", "u8:1"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,8360925"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,8360925"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,25130235"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,25130235"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:14218852", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:14218852", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,993676350"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,998873615"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 6320472 }
+after.vault_b = { tokens = 33243091 }
+after.user_a = { tokens = 995716803 }
+after.user_b = { tokens = 990760759 }
+after.shares = { data = ["u32:1", "key:pool", "u64:14218852", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 1, step 24: stranger, remove"
+data = ["u8:3", "u64:7225953", "u64:3211807", "u64:16892792"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,6320472"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,6320472"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,33243091"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,33243091"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:14218852", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:14218852", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,995716803"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,990760759"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,7225953"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 3108665 }
+after.vault_b = { tokens = 16350299 }
+after.user_a = { tokens = 998928610 }
+after.user_b = { tokens = 1007653551 }
+after.user_shares = { tokens = 0 }
+after.shares = { data = ["u32:1", "key:pool", "u64:6992899", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 1: stranger, add"
+data = ["u8:1", "u64:9048729", "u64:6019563", "u64:9048729", "u64:6019563", "u64:7379338"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,465"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,465"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:0", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:0", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,999999999"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,999999535"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 9048730 }
+after.vault_b = { tokens = 6020028 }
+after.user_a = { tokens = 990951270 }
+after.user_b = { tokens = 993979972 }
+after.user_shares = { tokens = 7379338 }
+after.shares = { data = ["u32:1", "key:pool", "u64:7379338", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 2: stranger, remove"
+data = ["u8:3", "u64:407023", "u64:499034", "u64:332002"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,9048730"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,9048730"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,6020028"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,6020028"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:7379338", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:7379338", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,990951270"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,993979972"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,7379338"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 8549696 }
+after.vault_b = { tokens = 5688026 }
+after.user_a = { tokens = 991450304 }
+after.user_b = { tokens = 994311974 }
+after.user_shares = { tokens = 6972315 }
+after.shares = { data = ["u32:1", "key:pool", "u64:6972315", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 4: owner, add"
+data = ["u8:1", "u64:3721445", "u64:2501960", "u64:3721444", "u64:2501959", "u64:3025340"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,8577813"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,8577813"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,5766936"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,5766936"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:6972315", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:6972315", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000000000"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,1000000000"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 12299257 }
+after.vault_b = { tokens = 8268895 }
+after.user_a = { tokens = 996278556 }
+after.user_b = { tokens = 997498041 }
+after.user_shares = { tokens = 3025340 }
+after.shares = { data = ["u32:1", "key:pool", "u64:9997655", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 5: stranger, swap"
+data = ["u8:2", "u64:3563091", "u64:3625443", "u8:1"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,12299257"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,12299257"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,8268895"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,8268895"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:9997655", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:9997655", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,991422187"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,994233064"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 8673814 }
+after.vault_b = { tokens = 11831986 }
+after.user_a = { tokens = 995047630 }
+after.user_b = { tokens = 990669973 }
+after.shares = { data = ["u32:1", "key:pool", "u64:9997655", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 6: stranger, swap"
+data = ["u8:2", "u64:1180370", "u64:765292", "u8:1"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,8673814"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,8673814"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,11831986"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,11831986"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:9997655", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:9997655", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,995047630"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,990669973"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 7908522 }
+after.vault_b = { tokens = 13012356 }
+after.user_a = { tokens = 995812922 }
+after.user_b = { tokens = 989489603 }
+after.shares = { data = ["u32:1", "key:pool", "u64:9997655", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 7: stranger, swap"
+data = ["u8:2", "u64:2702249", "u64:3239193", "u8:0"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,7908522"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,7908522"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,13012356"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,13012356"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:9997655", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:9997655", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,995812922"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,989489603"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 10610771 }
+after.vault_b = { tokens = 9773163 }
+after.user_a = { tokens = 993110673 }
+after.user_b = { tokens = 992728796 }
+after.shares = { data = ["u32:1", "key:pool", "u64:9997655", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 8: stranger, add"
+data = ["u8:1", "u64:7471413", "u64:6881626", "u64:7471413", "u64:6881624", "u64:7040400"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,10610771"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,10610771"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,9773163"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,9773163"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:9997655", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:9997655", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,993110673"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,992728796"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,6972315"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 18082184 }
+after.vault_b = { tokens = 16654787 }
+after.user_a = { tokens = 985639260 }
+after.user_b = { tokens = 985847172 }
+after.user_shares = { tokens = 14012715 }
+after.shares = { data = ["u32:1", "key:pool", "u64:17038055", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 10: stranger, remove"
+data = ["u8:3", "u64:13191555", "u64:14036332", "u64:12913499"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,18130223"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,18130223"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,16679901"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,16679901"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:17038055", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:17038055", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,985591221"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,985822058"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,14012715"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 4093891 }
+after.vault_b = { tokens = 3766402 }
+after.user_a = { tokens = 999627553 }
+after.user_b = { tokens = 998735557 }
+after.user_shares = { tokens = 821160 }
+after.shares = { data = ["u32:1", "key:pool", "u64:3846500", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 11: stranger, swap"
+data = ["u8:2", "u64:6776223", "u64:2320870", "u8:0"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,4093891"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,4093891"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,3766402"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,3766402"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:3846500", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:3846500", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,999627553"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,998735557"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 10870114 }
+after.vault_b = { tokens = 1445532 }
+after.user_a = { tokens = 992851330 }
+after.user_b = { tokens = 1001056427 }
+after.shares = { data = ["u32:1", "key:pool", "u64:3846500", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 12: stranger, remove"
+data = ["u8:3", "u64:218384", "u64:616987", "u64:82048"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,10870114"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,10870114"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1445532"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1445532"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:3846500", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:3846500", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,992851330"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,1001056427"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,821160"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 10253127 }
+after.vault_b = { tokens = 1363484 }
+after.user_a = { tokens = 993468317 }
+after.user_b = { tokens = 1001138475 }
+after.user_shares = { tokens = 602776 }
+after.shares = { data = ["u32:1", "key:pool", "u64:3628116", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 13: stranger, add"
+data = ["u8:1", "u64:7218787", "u64:959972", "u64:7218785", "u64:959971", "u64:2555104"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,10253127"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,10253127"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1363484"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1363484"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:3628116", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:3628116", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,993468317"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,1001138475"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,602776"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 17471912 }
+after.vault_b = { tokens = 2323455 }
+after.user_a = { tokens = 986249532 }
+after.user_b = { tokens = 1000178504 }
+after.user_shares = { tokens = 3157880 }
+after.shares = { data = ["u32:1", "key:pool", "u64:6183220", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 14: stranger, remove"
+data = ["u8:3", "u64:1276283", "u64:3605807", "u64:479508"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,17471912"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,17471912"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,2323455"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,2323455"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:6183220", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:6183220", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,986249532"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,1000178504"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,3157880"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 13866105 }
+after.vault_b = { tokens = 1843947 }
+after.user_a = { tokens = 989855339 }
+after.user_b = { tokens = 1000658012 }
+after.user_shares = { tokens = 1881597 }
+after.shares = { data = ["u32:1", "key:pool", "u64:4906937", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 15: stranger, swap"
+data = ["u8:2", "u64:5511845", "u64:513134", "u8:0"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,13866105"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,13866105"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1843947"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1843947"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4906937", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4906937", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,989855339"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,1000658012"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 19377950 }
+after.vault_b = { tokens = 1330813 }
+after.user_a = { tokens = 984343494 }
+after.user_b = { tokens = 1001171146 }
+after.shares = { data = ["u32:1", "key:pool", "u64:4906937", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 16: stranger, swap"
+data = ["u8:2", "u64:6363235", "u64:15940936", "u8:1"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,19377950"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,19377950"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1330813"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1330813"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4906937", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4906937", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,984343494"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,1001171146"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 3437014 }
+after.vault_b = { tokens = 7694048 }
+after.user_a = { tokens = 1000284430 }
+after.user_b = { tokens = 994807911 }
+after.shares = { data = ["u32:1", "key:pool", "u64:4906937", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 17: stranger, swap"
+data = ["u8:2", "u64:1289141", "u64:480503", "u8:1"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,3437014"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,3437014"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,7694048"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,7694048"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4906937", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4906937", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000284430"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,994807911"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 2956511 }
+after.vault_b = { tokens = 8983189 }
+after.user_a = { tokens = 1000764933 }
+after.user_b = { tokens = 993518770 }
+after.shares = { data = ["u32:1", "key:pool", "u64:4906937", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 18: stranger, remove"
+data = ["u8:3", "u64:1561264", "u64:940495", "u64:2857642"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,2956511"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,2956511"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,8983189"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,8983189"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4906937", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4906937", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000764933"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,993518770"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,1881597"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 2016016 }
+after.vault_b = { tokens = 6125547 }
+after.user_a = { tokens = 1001705428 }
+after.user_b = { tokens = 996376412 }
+after.user_shares = { tokens = 320333 }
+after.shares = { data = ["u32:1", "key:pool", "u64:3345673", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 19: stranger, remove"
+data = ["u8:3", "u64:3417", "u64:2058", "u64:6254"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,2016016"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,2016016"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,6125547"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,6125547"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:3345673", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:3345673", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1001705428"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,996376412"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,320333"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 2013958 }
+after.vault_b = { tokens = 6119293 }
+after.user_a = { tokens = 1001707486 }
+after.user_b = { tokens = 996382666 }
+after.user_shares = { tokens = 316916 }
+after.shares = { data = ["u32:1", "key:pool", "u64:3342256", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 20: stranger, remove"
+data = ["u8:3", "u64:113613", "u64:68439", "u64:207950"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,2013958"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,2013958"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,6119293"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,6119293"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:3342256", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:3342256", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1001707486"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,996382666"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,316916"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 1945519 }
+after.vault_b = { tokens = 5911343 }
+after.user_a = { tokens = 1001775925 }
+after.user_b = { tokens = 996590616 }
+after.user_shares = { tokens = 203303 }
+after.shares = { data = ["u32:1", "key:pool", "u64:3228643", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 22: stranger, add"
+data = ["u8:1", "u64:6224743", "u64:18937590", "u64:6224743", "u64:18937588", "u64:10267827"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1957931"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1957931"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,5956630"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,5956630"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:3228643", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:3228643", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1001763513"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,996545329"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,203303"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 8182674 }
+after.vault_b = { tokens = 24894218 }
+after.user_a = { tokens = 995538770 }
+after.user_b = { tokens = 977607741 }
+after.user_shares = { tokens = 10471130 }
+after.shares = { data = ["u32:1", "key:pool", "u64:13496470", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 23: stranger, swap"
+data = ["u8:2", "u64:4396728", "u64:8529384", "u8:0"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,8182674"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,8182674"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,24894218"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,24894218"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:13496470", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:13496470", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,995538770"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,977607741"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 12579402 }
+after.vault_b = { tokens = 16364834 }
+after.user_a = { tokens = 991142042 }
+after.user_b = { tokens = 986137125 }
+after.shares = { data = ["u32:1", "key:pool", "u64:13496470", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 2, step 24: stranger, remove"
+data = ["u8:3", "u64:10471130", "u64:9758906", "u64:12695586"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:300"], owner = "program", data = ["u8:1", "bump:pool", "u16:300", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,12579402"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,12579402"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,16364834"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,16364834"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:13496470", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:13496470", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,991142042"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,986137125"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,10471130"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 2820496 }
+after.vault_b = { tokens = 3669248 }
+after.user_a = { tokens = 1000900948 }
+after.user_b = { tokens = 998832711 }
+after.user_shares = { tokens = 0 }
+after.shares = { data = ["u32:1", "key:pool", "u64:3025340", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 3, step 1: stranger, add"
+data = ["u8:1", "u64:6012244", "u64:2848855", "u64:6012244", "u64:2848855", "u64:4137600"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,5"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,5"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,315"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,315"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:0", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:0", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,999999995"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,999999685"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 6012249 }
+after.vault_b = { tokens = 2849170 }
+after.user_a = { tokens = 993987751 }
+after.user_b = { tokens = 997150830 }
+after.user_shares = { tokens = 4137600 }
+after.shares = { data = ["u32:1", "key:pool", "u64:4137600", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 3, step 4: owner, add"
+data = ["u8:1", "u64:4914421", "u64:2394189", "u64:4914420", "u64:2394187", "u64:3318155"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,6129556"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,6129556"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,2986172"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,2986172"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4137600", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4137600", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000000000"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,1000000000"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 11043976 }
+after.vault_b = { tokens = 5380359 }
+after.user_a = { tokens = 995085580 }
+after.user_b = { tokens = 997605813 }
+after.user_shares = { tokens = 3318155 }
+after.shares = { data = ["u32:1", "key:pool", "u64:7455755", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 3, step 9: stranger, remove"
+data = ["u8:3", "u64:1851870", "u64:2781832", "u64:1422316"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,11201348"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,11201348"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,5727110"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,5727110"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:7455755", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:7455755", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,993713072"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,996667077"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,4137600"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 8419516 }
+after.vault_b = { tokens = 4304794 }
+after.user_a = { tokens = 996494904 }
+after.user_b = { tokens = 998089393 }
+after.user_shares = { tokens = 2285730 }
+after.shares = { data = ["u32:1", "key:pool", "u64:5603885", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 3, step 10: stranger, swap"
+data = ["u8:2", "u64:1425056", "u64:623142", "u8:0"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,8419516"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,8419516"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,4304794"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,4304794"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:5603885", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:5603885", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,996494904"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,998089393"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 9844572 }
+after.vault_b = { tokens = 3681652 }
+after.user_a = { tokens = 995069848 }
+after.user_b = { tokens = 998712535 }
+after.shares = { data = ["u32:1", "key:pool", "u64:5603885", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 3, step 11: stranger, add"
+data = ["u8:1", "u64:3085013", "u64:1153728", "u64:3085012", "u64:1153726", "u64:1756413"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,9844572"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,9844572"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,3681652"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,3681652"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:5603885", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:5603885", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,995069848"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,998712535"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,2285730"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 12929584 }
+after.vault_b = { tokens = 4835378 }
+after.user_a = { tokens = 991984836 }
+after.user_b = { tokens = 997558809 }
+after.user_shares = { tokens = 4042143 }
+after.shares = { data = ["u32:1", "key:pool", "u64:7360298", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 3, step 15: stranger, remove"
+data = ["u8:3", "u64:2605088", "u64:4637014", "u64:1771553"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,13102992"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,13102992"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,5005948"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,5005948"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:7360298", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:7360298", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,991811428"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,997388239"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,4042143"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 8465978 }
+after.vault_b = { tokens = 3234395 }
+after.user_a = { tokens = 996448442 }
+after.user_b = { tokens = 999159792 }
+after.user_shares = { tokens = 1437055 }
+after.shares = { data = ["u32:1", "key:pool", "u64:4755210", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 3, step 16: stranger, remove"
+data = ["u8:3", "u64:1321555", "u64:2352346", "u64:898705"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,8465978"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,8465978"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,3234395"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,3234395"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4755210", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4755210", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,996448442"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,999159792"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,1437055"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 6113632 }
+after.vault_b = { tokens = 2335690 }
+after.user_a = { tokens = 998800788 }
+after.user_b = { tokens = 1000058497 }
+after.user_shares = { tokens = 115500 }
+after.shares = { data = ["u32:1", "key:pool", "u64:3433655", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 3, step 17: stranger, remove"
+data = ["u8:3", "u64:87856", "u64:156382", "u64:59745"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,6113632"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,6113632"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,2335690"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,2335690"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:3433655", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:3433655", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,998800788"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,1000058497"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,115500"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 5957250 }
+after.vault_b = { tokens = 2275945 }
+after.user_a = { tokens = 998957170 }
+after.user_b = { tokens = 1000118242 }
+after.user_shares = { tokens = 27644 }
+after.shares = { data = ["u32:1", "key:pool", "u64:3345799", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 3, step 18: stranger, add"
+data = ["u8:1", "u64:4136572", "u64:1580363", "u64:4136572", "u64:1580362", "u64:2323937"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,5957250"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,5957250"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,2275945"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,2275945"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:3345799", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:3345799", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,998957170"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,1000118242"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,27644"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 10093822 }
+after.vault_b = { tokens = 3856307 }
+after.user_a = { tokens = 994820598 }
+after.user_b = { tokens = 998537880 }
+after.user_shares = { tokens = 2351581 }
+after.shares = { data = ["u32:1", "key:pool", "u64:5669736", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 3, step 20: stranger, remove"
+data = ["u8:3", "u64:815733", "u64:1453726", "u64:561006"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,10105881"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,10105881"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,3899951"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,3899951"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:5669736", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:5669736", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,994808539"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,998494236"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,2351581"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 8652155 }
+after.vault_b = { tokens = 3338945 }
+after.user_a = { tokens = 996262265 }
+after.user_b = { tokens = 999055242 }
+after.user_shares = { tokens = 1535848 }
+after.shares = { data = ["u32:1", "key:pool", "u64:4854003", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 3, step 23: stranger, swap"
+data = ["u8:2", "u64:6097667", "u64:1431518", "u8:0"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,8764675"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,8764675"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,3489158"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,3489158"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4854003", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4854003", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,996149745"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,998905029"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 14862342 }
+after.vault_b = { tokens = 2057640 }
+after.user_a = { tokens = 990052078 }
+after.user_b = { tokens = 1000336547 }
+after.shares = { data = ["u32:1", "key:pool", "u64:4854003", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
+name = "story 3, step 24: stranger, remove"
+data = ["u8:3", "u64:1535848", "u64:4701603", "u64:650920"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "user", lamports = 5000000, hidden = true },
+  { name = "user", again = true, signer = true },
+  { name = "pool", pda = ["str:pool", "key:mint_a", "key:mint_b", "u16:0"], owner = "program", data = ["u8:1", "bump:pool", "u16:0", "key:mint_a", "key:mint_b", "key:vault_a", "key:vault_b", "key:shares"] },
+  { name = "vault_a", pda = ["str:vault_a", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,14862342"], writable = true },
+  { name = "other_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,14862342"], writable = true, hidden = true },
+  { name = "vault_b", pda = ["str:vault_b", "key:pool"], owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,2057640"], writable = true },
+  { name = "other_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,2057640"], writable = true, hidden = true },
+  { name = "shares", pda = ["str:shares", "key:pool"], owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4854003", "u8:6", "u8:1", "zero:36"] },
+  { name = "other_shares", owner = "token", writable = true, data = ["u32:1", "key:pool", "u64:4854003", "u8:6", "u8:1", "zero:36"], hidden = true },
+  { name = "user_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,990052078"], writable = true },
+  { name = "user_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,1000336547"], writable = true },
+  { name = "user_shares", owner = "token", lamports = 5000000, data = ["tokens:shares,user,1535848"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 10160739 }
+after.vault_b = { tokens = 1406720 }
+after.user_a = { tokens = 994753681 }
+after.user_b = { tokens = 1000987467 }
+after.user_shares = { tokens = 0 }
+after.shares = { data = ["u32:1", "key:pool", "u64:3318155", "u8:6", "u8:1", "zero:36"] }
+
+[[case]]
 name = "refuses an unknown instruction"
 expect = "InvalidInstructionData"
 data = ["u8:4"]

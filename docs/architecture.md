@@ -234,7 +234,9 @@ tools were identical in every comparison made, also from another folder.
 
 `cases.toml` holds one instruction per case, its accounts, and what must be true afterwards. Every
 implementation of a program runs the same file. Where an answer needs arithmetic, `gen_cases.py`
-computes it from the specification with Python's unbounded integers, never from a program's output.
+computes it from the specification with Python's unbounded integers, never from a program's output. For
+`amm_app` and `escrow_app` it also writes stories: long random uses in which each case starts from what the one
+before it must have left, while the script checks that nothing is made, lost or taken from someone else.
 Blood's own `test` blocks check pure functions with random inputs. `programs/blood/guards` holds misuse
 and hostile accounts, and `probe` the operations the pipeline must translate.
 
