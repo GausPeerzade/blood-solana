@@ -732,7 +732,7 @@
     {
       "code": 6012,
       "name": "PricesApart",
-      "msg": "The two prices are not from the same moment, or from the future."
+      "msg": "The two prices are not of the same second, or too far ahead of the chain's clock."
     }
   ],
   "types": [
