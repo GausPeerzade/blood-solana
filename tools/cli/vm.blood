@@ -3,9 +3,10 @@
 /// says how messages are written.
 namespace blood_solana
 
-const PROTOCOL: str = "1"
+const PROTOCOL: str = "2"
 const CHECK: u8 = 1
 const RUN: u8 = 2
+const COMPARE: u8 = 3
 
 pub linear struct Vm { priv child: std.sys.IoChild }
 
@@ -145,6 +146,44 @@ pub fn Vm.run(mut vm: Vm, program: [u8], requests: Vec<Request>, traced: bool) -
     answers
 }
 
+/// What programs did that should all do the same.
+pub struct Comparison {
+    /// Random instructions that every program carried out, and that every program refused.
+    pub succeeded: u64
+    pub refused: u64
+    /// Transactions that the runtime refused before any program ran, so they say nothing.
+    pub not_run: u64
+    pub disagreements: Vec<Disagreement>
+}
+
+pub struct Disagreement {
+    /// The request it was made from, by its position.
+    pub request: u64
+    pub changes: Vec<str>
+    /// What each program did.
+    pub results: Vec<str>
+}
+
+/// Runs `runs` random instructions, made from `requests`, on every program. The same seed gives the same ones.
+pub fn Vm.compare(mut vm: Vm, programs: Vec<Vec<u8>>, requests: Vec<Request>, seed: u64, runs: u64) -> Comparison fails { sbpf.Error } {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(COMPARE)
+    push_count(mut b, programs.len())
+    for p in programs { push_blob(mut b, p) }
+    b.push_u64_le(seed)
+    b.push_u64_le(runs)
+    push_count(mut b, requests.len())
+    for r in requests { push_request(mut b, r) }
+    let bytes = vm.ask(b)?
+    let r = AnswerReader { bytes, at: 4 }
+    let c = Comparison { succeeded: r.u64()?, refused: r.u64()?, not_run: r.u64()?, disagreements: [] }
+    for _ in 0..r.count()? {
+        c.disagreements.push(Disagreement { request: r.count()?, changes: r.texts()?, results: r.texts()? })
+    }
+    r.done()?
+    c
+}
+
 priv fn push_count(mut b: std.bytes.Bytes, n: u64) { b.push_u32_le(n.to_u32()) }
 priv fn push_flag(mut b: std.bytes.Bytes, on: bool) { b.push_byte(if on { 1 } else { 0 }) }
 priv fn push_blob(mut b: std.bytes.Bytes, blob: [u8]) {
@@ -195,6 +234,11 @@ priv fn AnswerReader.blob(mut r: AnswerReader) -> Vec<u8> fails { sbpf.Error } {
     r.take(n)?.to_vec()
 }
 priv fn AnswerReader.text(mut r: AnswerReader) -> str fails { sbpf.Error } { sbpf.text(r.blob()?) }
+priv fn AnswerReader.texts(mut r: AnswerReader) -> Vec<str> fails { sbpf.Error } {
+    let out: Vec<str> = []
+    for _ in 0..r.count()? { out.push(r.text()?) }
+    out
+}
 priv fn AnswerReader.address(mut r: AnswerReader) -> [u8; 32] fails { sbpf.Error } {
     let out: [u8; 32] = [0; 32]
     let bytes = r.take(32)?

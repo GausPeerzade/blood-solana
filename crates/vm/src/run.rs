@@ -11,36 +11,45 @@ use solana_message::Message;
 use solana_signer::Signer;
 use solana_transaction::Transaction;
 
+#[derive(Clone)]
 pub struct Case {
     /// The address the program is put at.
-    program: Address,
+    pub program: Address,
     /// Unix time, or the VM's own.
-    now: Option<i64>,
-    accounts: Vec<(Address, Given)>,
+    pub now: Option<i64>,
+    pub accounts: Vec<(Address, Given)>,
     /// Secret keys. The first pays the fee and gets lamports for it.
     signers: Vec<[u8; 32]>,
-    metas: Vec<AccountMeta>,
-    data: Vec<u8>,
+    pub metas: Vec<AccountMeta>,
+    pub data: Vec<u8>,
     /// Accounts to give back as they are afterwards.
-    wanted: Vec<Address>,
+    pub wanted: Vec<Address>,
 }
 
 /// An account that exists before the instruction.
-struct Given {
+#[derive(Clone)]
+pub struct Given {
     /// The least that exempts it from rent unless set.
-    lamports: Option<u64>,
-    owner: Address,
-    data: Vec<u8>,
+    pub lamports: Option<u64>,
+    pub owner: Address,
+    pub data: Vec<u8>,
 }
 
 pub struct Done {
     /// `ok`, or the name of the instruction's error.
-    result: String,
+    pub result: String,
     units: u64,
     logs: Vec<String>,
-    return_data: Vec<u8>,
-    accounts: Vec<Option<Account>>,
+    pub return_data: Vec<u8>,
+    pub accounts: Vec<Option<Account>>,
     memory: Option<Memory>,
+}
+
+impl Done {
+    /// Whether the transaction was refused before any program ran. The first thing a program that runs logs is that.
+    pub fn logs_nothing(&self) -> bool {
+        self.logs.is_empty()
+    }
 }
 
 impl Case {
@@ -57,9 +66,18 @@ impl Case {
         })
     }
 
+    /// Leaves out the keys that sign for nothing, which a transaction refuses. The first pays, so it stays.
+    pub fn drop_idle_signers(&mut self) {
+        let mut first = true;
+        self.signers.retain(|s| {
+            let address = Keypair::new_from_array(*s).pubkey();
+            std::mem::take(&mut first) || self.metas.iter().any(|m| m.is_signer && m.pubkey == address)
+        });
+    }
+
     /// Fails if the VM did not get as far as running the instruction. The index says which account it
     /// refused, if it was one.
-    fn run(&self, program: &[u8], mut svm: LiteSVM) -> Result<Done, (Option<usize>, String)> {
+    pub fn run(&self, program: &[u8], mut svm: LiteSVM) -> Result<Done, (Option<usize>, String)> {
         let refused = |e: String| (None, e);
         svm.add_program(self.program, program).map_err(|e| refused(format!("the VM refused the program: {e:?}")))?;
         if let Some(now) = self.now {
@@ -110,17 +128,25 @@ pub fn all(program: &[u8], cases: &[Case], traced: bool) -> Vec<Outcome> {
         done.memory = Some(*seen.lock().unwrap());
         Ok(done)
     };
+    side_by_side(cases.len(), |n| run(&cases[n]))
+}
+
+/// The results of `work` for every number below `count`, in order, by as many threads as there are processors.
+pub fn side_by_side<T: Send>(count: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
     let width = std::thread::available_parallelism().map_or(4, usize::from);
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let mut results: Vec<(usize, Outcome)> = std::thread::scope(|s| {
+    let mut results: Vec<(usize, T)> = std::thread::scope(|s| {
         let worker = || {
             let mut mine = Vec::new();
-            while let (n, Some(case)) = { let n = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed); (n, cases.get(n)) } {
-                mine.push((n, run(case)));
+            loop {
+                let n = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if n >= count {
+                    return mine;
+                }
+                mine.push((n, work(n)));
             }
-            mine
         };
-        let workers: Vec<_> = (0..width.min(cases.len())).map(|_| s.spawn(worker)).collect();
+        let workers: Vec<_> = (0..width.min(count)).map(|_| s.spawn(worker)).collect();
         workers.into_iter().flat_map(|w| w.join().expect("a test case panicked")).collect()
     });
     results.sort_by_key(|(n, _)| *n);

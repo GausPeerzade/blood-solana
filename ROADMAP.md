@@ -39,8 +39,8 @@ the order it should happen in.
 
 - [ ] Comments on data and on fields of layouts in a program's description, for its clients.
 - [ ] Declared accounts: optional accounts, lists of unknown length, and creating accounts by declaration.
-- [ ] Random instruction sequences against the on-chain programs.
-- [ ] An SMT model of the money formulas.
+- [ ] Random sequences of instructions against the three applications. `blood-solana compare` runs single ones, on programs that
+      have several implementations.
 
 [docs/proposals.md](docs/proposals.md) has the reasoning for most of these.
 

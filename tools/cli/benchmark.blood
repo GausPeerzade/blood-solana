@@ -295,17 +295,22 @@ priv fn check_group(tools: sbpf.Toolchain, helper: str, root: str, g: Group, pub
     report
 }
 
-priv fn measure(tools: sbpf.Toolchain, mut vm: Vm, mut keys: Keys, root: str, g: Group, i: Implementation, cases: Vec<Case>) -> Row needs { Machine } fails { sbpf.Error } {
+/// The program of one implementation, without what the loader ignores.
+priv fn build_implementation(tools: sbpf.Toolchain, mut vm: Vm, root: str, i: Implementation) -> Vec<u8> needs { Machine } fails { sbpf.Error } {
     if i.before is .Some(script) { run_script(root, script)? }
-    let bytes: Vec<u8> = if i.blood is .Some(name) && i.cargo.is_none() {
+    if i.blood is .Some(name) && i.cargo.is_none() {
         build_one(tools, mut vm, root, name, "$root/build", sbpf.retarget.Options {})?.bytes
     } else if i.cargo is .Some(folder) && i.blood.is_none() {
         let target = "$root/$folder/target"
-        cargo(tools, "$root/$folder", i, target)?
+        cargo(tools, root, "$root/$folder", i, target)?
         stripped(tools, library(target, i)?, root)?
     } else {
         fail sbpf.Error { message: "give either `blood` or `cargo`" }
     }
+}
+
+priv fn measure(tools: sbpf.Toolchain, mut vm: Vm, mut keys: Keys, root: str, g: Group, i: Implementation, cases: Vec<Case>) -> Row needs { Machine } fails { sbpf.Error } {
+    let bytes = build_implementation(tools, mut vm, root, i)?
     for d in i.differs {
         for c in cases {
             if c.name == d.name { break }
@@ -417,7 +422,7 @@ priv fn rebuild_cargo(tools: sbpf.Toolchain, root: str, folder: str, i: Implemen
     copy_sources(folder, copy)?
     // Shared by every package: the dependencies are the slow part, and their time is not measured.
     let target = "$root/build/rebuild-target"
-    median_rebuild("$copy/src/lib.rs", { => cargo(tools, copy, i, target)? })?
+    median_rebuild("$copy/src/lib.rs", { => cargo(tools, root, copy, i, target)? })?
 }
 
 priv fn remove_quietly(path: str) needs { std.sys.Fs } { let _ = try std.sys.Fs.remove_tree(path) }
@@ -436,9 +441,17 @@ priv fn stripped(tools: sbpf.Toolchain, program: str, root: str) -> Vec<u8> need
     if sbpf.elf.version(bytes)? < 3 { bytes } else { sbpf.elf.pack(bytes)? }
 }
 
-priv fn cargo(tools: sbpf.Toolchain, folder: str, i: Implementation, target: str) needs { std.sys.Env, std.sys.Process } fails { sbpf.Error } {
+/// Rust keeps the path of a source file for each panic, so programs would grow with the name of the folder that this
+/// repository, or cargo's sources, are in. Without those folders a size is the same everywhere.
+/// Given as configuration, because cargo adds this to a package's own flags, and the environment would replace them.
+priv fn without_folders(root: str, target: str) -> str needs { std.sys.Env } {
+    let sources = std.sys.Env.var("CARGO_HOME") ?? "${std.sys.Env.var("HOME") ?? ""}/.cargo"
+    "target.$target.rustflags=['--remap-path-prefix=$root=', '--remap-path-prefix=$sources=']"
+}
+
+priv fn cargo(tools: sbpf.Toolchain, root: str, folder: str, i: Implementation, target: str) needs { std.sys.Env, std.sys.Process } fails { sbpf.Error } {
     let ran = sbpf.run(sbpf.Job {
-        argv: ["cargo", "build", "--release", "--locked", "--target", i.target.clone(), "--features", std.text.join(i.features, ",")]
+        argv: ["cargo", "build", "--config", without_folders(root, i.target), "--release", "--locked", "--target", i.target.clone(), "--features", std.text.join(i.features, ",")]
         folder: folder.clone()
         env: .Some(sbpf.environment(["RUSTUP_TOOLCHAIN", "CARGO"], [("RUSTC", "${tools.rust}/rustc"), ("CARGO_TARGET_DIR", target.clone())])?)
     })?

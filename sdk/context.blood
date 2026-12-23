@@ -34,7 +34,7 @@ pub fn Context.account_count(c: Context) -> u64 needs { Vm } { Vm.load_u64(c.inp
 @overflow(wrap)
 pub fn Context.first(c: Context) -> Account needs { Vm } fails { ProgramError } {
     if c.account_count() == 0 { fail .NotEnoughAccountKeys }
-    Account { at: c.input + 8 }
+    Account { at: c.input + INPUT_FIRST_ACCOUNT }
 }
 
 @inline

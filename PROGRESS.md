@@ -42,7 +42,7 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 
 ## Phase 4: benchmarks
 
-- [x] Eleven programs in Blood, Pinocchio, native Rust and Anchor, on the same cases
+- [x] Twelve programs in Blood, bare Rust, Pinocchio, native Rust and Anchor, on the same cases
 - [x] Compute units, size, instructions, memory written, rebuild time
 
 ## Phase 5: tools
@@ -55,15 +55,18 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
       wrong input. Seven more, all broken TOML, are refused in other words. Solana's VM and loader stay Rust, in a helper
       process (`crates/vm`)
 - [x] `deploy` with the Solana CLI, read back and compared; refuses anything but a test network
-- [x] Local validator test (`scripts/localnet.sh`, Solana 4.3.2 with mainnet's active features): all eleven
-      benchmark programs deployed and one upgraded. Seven were called, and every case that is also in the
+- [x] Local validator test (`scripts/localnet.sh`, Solana 4.3.2 with mainnet's active features): the eleven
+      benchmark programs of that time deployed (not `token_checked`, which is newer) and one upgraded. Seven were called, and every case that is also in the
       results table cost the same units as in LiteSVM. `accounts`, `escrow`, `amm` and `lending` were deployed
       there but not called. Repeated on Dec 23 with programs without section headers: the same
 - [x] An Anchor IDL from a program's declarations (`tools/idl`, in Blood), and TypeScript clients from it with Codama
       (`clients/`). `scripts/clients.sh` used every instruction of the three applications, as they are after the second review,
       through its client on a local validator (Solana 4.3.2 with mainnet's active features), and a reserve's
       beginning and end through `@coral-xyz/anchor` too: balances, derived addresses, account data and refusals
-- [ ] Formal verification: looked at only (`docs/proposals.md`)
+- [x] Random instructions on every implementation (`blood-solana compare`), claims about the money formulas proven with Z3
+      (`scripts/prove.py`), the SDK's offsets compared with Solana's own code, and the committed bytes of every program built
+      again (`scripts/reproduce.sh`). [docs/verification.md](docs/verification.md) says what each shows and what it does not
+- [ ] Formal verification of the compiled programs: nothing here does that
 
 ## Review
 

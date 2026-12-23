@@ -24,27 +24,27 @@ priv fn sysvar_load(id: Address, len: u64) needs { Vm, Sysvar } fails { ProgramE
 
 @inline
 pub fn Clock.get() -> Clock needs { Vm, Sysvar } fails { ProgramError } {
-    sysvar_load(CLOCK_ID, 40)?
+    sysvar_load(CLOCK_ID, CLOCK_LEN)?
     Clock {
-        slot: Vm.slot_load_u64(AT_SYSVAR)
-        epoch_start: Vm.slot_load_u64(AT_SYSVAR + 8).to_i64()
-        epoch: Vm.slot_load_u64(AT_SYSVAR + 16)
-        leader_schedule_epoch: Vm.slot_load_u64(AT_SYSVAR + 24)
-        unix_time: Vm.slot_load_u64(AT_SYSVAR + 32).to_i64()
+        slot: Vm.slot_load_u64(AT_SYSVAR + CLOCK_SLOT)
+        epoch_start: Vm.slot_load_u64(AT_SYSVAR + CLOCK_EPOCH_START).to_i64()
+        epoch: Vm.slot_load_u64(AT_SYSVAR + CLOCK_EPOCH)
+        leader_schedule_epoch: Vm.slot_load_u64(AT_SYSVAR + CLOCK_LEADER_SCHEDULE_EPOCH)
+        unix_time: Vm.slot_load_u64(AT_SYSVAR + CLOCK_UNIX_TIME).to_i64()
     }
 }
 
 /// The lamports an account of `len` data bytes needs to be rent-exempt. The rate changes with
 /// network upgrades, so it is never a constant here.
 pub fn rent_exempt(len: u64) -> u64 needs { Vm, Sysvar } fails { ProgramError } {
-    sysvar_load(RENT_ID, 16)?
-    let rate = Vm.slot_load_u64(AT_SYSVAR)
+    sysvar_load(RENT_ID, RENT_READ)?
+    let rate = Vm.slot_load_u64(AT_SYSVAR + RENT_RATE)
     // The threshold is a double, and only ever 1.0 or 2.0 years. Compare its bits: the VM has no
     // floating point.
-    let years: u64 = match Vm.slot_load_u64(AT_SYSVAR + 8) {
+    let years: u64 = match Vm.slot_load_u64(AT_SYSVAR + RENT_YEARS) {
         0x3ff0_0000_0000_0000 => 1
         0x4000_0000_0000_0000 => 2
         _ => fail .UnsupportedSysvar
     }
-    (len + 128) * rate * years
+    (len + RENT_OVERHEAD) * rate * years
 }

@@ -1,0 +1,48 @@
+/// Where Solana puts things: every layout the SDK relies on that Solana defines, by name. Nothing in Blood can check
+/// them, so a test in `crates/vm` compares each with what Solana's own code does.
+namespace solana
+
+/// The input: the number of accounts, then the first account's header.
+priv const INPUT_FIRST_ACCOUNT: u64 = 8
+
+/// An account's header, which its data follows.
+priv const ACCOUNT_SIGNER: u64 = 1
+priv const ACCOUNT_WRITABLE: u64 = 2
+priv const ACCOUNT_EXECUTABLE: u64 = 3
+priv const ACCOUNT_ADDRESS: u64 = 8
+priv const ACCOUNT_OWNER: u64 = 40
+priv const ACCOUNT_LAMPORTS: u64 = 72
+priv const ACCOUNT_DATA_LEN: u64 = 80
+priv const ACCOUNT_DATA: u64 = 88
+
+/// The clock.
+priv const CLOCK_SLOT: u64 = 0
+priv const CLOCK_EPOCH_START: u64 = 8
+priv const CLOCK_EPOCH: u64 = 16
+priv const CLOCK_LEADER_SCHEDULE_EPOCH: u64 = 24
+priv const CLOCK_UNIX_TIME: u64 = 32
+priv const CLOCK_LEN: u64 = 40
+
+/// The rent. The burned part follows, which the SDK does not read.
+priv const RENT_RATE: u64 = 0
+priv const RENT_YEARS: u64 = 8
+priv const RENT_READ: u64 = 16
+/// The bytes an account pays for besides its data.
+priv const RENT_OVERHEAD: u64 = 128
+
+/// A token account.
+pub const TOKEN_ACCOUNT_LEN: u64 = 165
+priv const TOKEN_MINT: u64 = 0
+priv const TOKEN_OWNER: u64 = 32
+priv const TOKEN_AMOUNT: u64 = 64
+priv const TOKEN_DELEGATE: u64 = 72
+priv const TOKEN_STATE: u64 = 108
+priv const TOKEN_CLOSE_AUTHORITY: u64 = 129
+
+/// A mint. An authority is a tag of four bytes, then an address.
+pub const MINT_LEN: u64 = 82
+priv const MINT_AUTHORITY: u64 = 0
+priv const MINT_AUTHORITY_ADDRESS: u64 = 4
+priv const MINT_SUPPLY: u64 = 36
+priv const MINT_DECIMALS: u64 = 44
+priv const MINT_INITIALIZED: u64 = 45

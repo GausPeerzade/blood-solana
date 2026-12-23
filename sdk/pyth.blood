@@ -38,7 +38,7 @@ pub fn PythPrice.load(a: Account, receiver: AddressRef) -> PythPrice needs { Vm 
     a.require_owner(receiver)?
     // Pyth's own reader takes a longer account too.
     if a.data_len() < PYTH_PRICE_LEN { fail .InvalidAccountData }
-    let data = Data { at: a.at + 88, len: PYTH_PRICE_LEN }
+    let data = Data { at: a.at + ACCOUNT_DATA, len: PYTH_PRICE_LEN }
     // After 8 bytes of tag and the 32 of the account's writer comes how it was verified: 1 is in full, by two thirds of the
     // guardians. For 0 one more byte follows, and everything after it is at another place.
     if data.u64(0) != PYTH_PRICE_UPDATE || data.u8(40) != 1 { fail .InvalidAccountData }

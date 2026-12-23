@@ -307,7 +307,8 @@ What they do about hostile input, each with a case that fails without it:
 3. agave 4.3's own loader and verifier, with mainnet's features, in the mode used for new deployments.
 
 `blood-solana verify` builds twice and compares bytes. Two builds of the same source with the pinned
-tools were identical in every comparison made, also from another folder.
+tools were identical in every comparison made, also from another folder. `scripts/reproduce.sh` compares every program
+with the sums in `programs/blood/SHA256SUMS`.
 
 ## Tests
 
@@ -318,6 +319,10 @@ the three applications it also writes stories: long random uses in which each ca
 before it must have left, while the script checks that nothing is made, lost or taken from someone else.
 Blood's own `test` blocks check pure functions with random inputs. `programs/blood/guards` holds misuse
 and hostile accounts, and `probe` the operations the pipeline must translate.
+
+`blood-solana compare` runs random instructions on every implementation, `scripts/prove.py` proves claims about the money
+formulas, and a test compares the offsets in `sdk/abi.blood` with Solana's own code. [verification.md](verification.md) says what each
+shows and what it does not.
 
 `scripts/localnet.sh` deploys through the real loader to a validator on this machine, with mainnet's
 active features, calls the programs whose accounts a client can create, and requires the same results and

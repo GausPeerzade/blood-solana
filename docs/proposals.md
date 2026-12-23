@@ -25,13 +25,13 @@ whether the wrappers cost units.
 
 ## Property-based tests
 
-Built for pure functions: `mul_div`, the swap's product, split swaps and the interest curve. Proposed:
-random sequences of instructions against the on-chain program in LiteSVM, checking that token and
-lamport totals never change.
+Built for pure functions: `mul_div`, the swap's product, split swaps and the interest curve. Built for single random
+instructions: `blood-solana compare` runs them on every implementation of a program. Proposed: random sequences of
+instructions against the applications in LiteSVM, checking that token and lamport totals never change.
 
 ## Formal verification of financial invariants
 
 Blood has `requires` and `ensures`, and its prover removes checks it can prove. It is not a tool for
-nonlinear 128-bit arithmetic. For `mul_div`, `swap_output` and the interest curve, an SMT model of the
-specification plus the tests above is a realistic first step. It would verify the formula and not the
-compiled program, and should say so.
+nonlinear 128-bit arithmetic. Built: an SMT model of the division, the swap, pool shares, debt and liquidation
+(`scripts/prove.py`). It proves the formulas and not the compiled programs: [verification.md](verification.md) says what that leaves
+open. Not modelled: the interest curve, which the random tests cover, and sums over several loans.

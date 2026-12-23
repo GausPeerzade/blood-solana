@@ -81,7 +81,7 @@ pub fn State.address<T>(s: State<T>) -> AddressRef { s.account.address() }
 /// The account's bytes. Their length is a constant, so checks at constant offsets disappear.
 @inline
 @overflow(wrap)
-pub fn State.data<T: Record>(s: State<T>) -> Data { Data { at: s.account.at + 88, len: T.size() } }
+pub fn State.data<T: Record>(s: State<T>) -> Data { Data { at: s.account.at + ACCOUNT_DATA, len: T.size() } }
 
 /// An account that nothing was created at yet, and that will hold a `T`.
 @derive(Copy)
