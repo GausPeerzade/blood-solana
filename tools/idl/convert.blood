@@ -7,9 +7,9 @@ pub struct Error { pub message: str }
 
 /// The IDL of the program `name`, as a value; `encode` writes it.
 ///
-/// - Accounts of this SDK have no 8 bytes of their own in front, as Anchor's have. A `kind` that comes first is
-///   the discriminator, and is then no field: readers check it and skip it. A `kind` elsewhere stays a
-///   field, the discriminator is empty, and the constant `TYPE_FIELD` holds the number to compare.
+/// - Accounts of this SDK have no 8 bytes of their own in front, as Anchor's have. The `kind` of a layout, which
+///   is always its first field, is the discriminator, and is then no field: readers check it and skip it. Without a
+///   `kind` the discriminator is empty.
 /// - A PDA whose seeds have no form in an IDL (bytes of a plain account, this program's own address) is left out:
 ///   a client then has to be given that account.
 pub fn convert(facts: Facts, name: str, version: str, address: str) -> Idl fails { Error } {
@@ -29,7 +29,7 @@ pub fn convert(facts: Facts, name: str, version: str, address: str) -> Idl fails
         metadata: Metadata { name: name.clone(), version: version.clone(), spec: "0.1.0" }
         instructions: [instruction(i) for i in facts.describe.instructions]
     }
-    for layout in layouts { add_account(mut idl, layout, marker(facts, layout)?)? }
+    for layout in layouts { add_account(mut idl, layout, marker(facts, layout)?) }
     add_errors(mut idl, facts.errors)?
     idl
 }
@@ -65,7 +65,7 @@ priv fn marker(facts: Facts, layout: Layout) -> Marked fails { Error } {
     let found: Option<Marked> = .None
     for m in facts.layouts {
         if m.layout != layout { continue }
-        if found is .Some(f) && (f.at != m.at || f.size != m.size || f.value != m.value) {
+        if found is .Some(f) && (f.size != m.size || f.value != m.value) {
             fail Error { message: "two layouts named ${layout.name} have the same fields and another `kind`: rename one" }
         }
         found = .Some(m.clone())
@@ -73,38 +73,11 @@ priv fn marker(facts: Facts, layout: Layout) -> Marked fails { Error } {
     found ?? fail Error { message: "the layout ${layout.name} was not found in the program or the packages it uses" }
 }
 
-priv fn add_account(mut idl: Idl, layout: Layout, m: Marked) fails { Error } {
-    let fields = layout.fields.clone()
-    let discriminator: Vec<u8> = []
-    if m.size != 0 {
-        let offsets: u64 = 0
-        let field = fields.len()
-        for i in 0..fields.len() {
-            if offsets == m.at { field = i }
-            offsets += size_of(fields[i].kind)?
-        }
-        if field == fields.len() { fail Error { message: "${layout.name} says that its kind is at ${m.at}, where no field starts" } }
-        if field == 0 {
-            for i in 0..m.size { discriminator.push(((m.value >> (i * 8)) & 0xff).to_u8()) }
-            fields = fields.slice(1, fields.len())
-        } else {
-            fields[field].docs.push("Always ${m.value}.")
-            idl.constants.push(Constant { name: "${upper_snake(layout.name)}_${upper_snake(fields[field].name)}", kind: fields[field].kind.clone(), value: "${m.value}" })
-        }
-    }
+priv fn add_account(mut idl: Idl, layout: Layout, m: Marked) {
+    let discriminator = [((m.value >> (i * 8)) & 0xff).to_u8() for i in 0..m.size]
+    let fields = layout.fields.slice(if m.size == 0 { 0 } else { 1 }, layout.fields.len())
     idl.accounts.push(AccountType { name: layout.name.clone(), discriminator })
     idl.types.push(Type { name: layout.name.clone(), docs: layout.docs.clone(), body: Struct { kind: "struct", fields } })
-}
-
-priv fn size_of(kind: str) -> u64 fails { Error } {
-    match kind {
-        "u8" => 1
-        "u16" => 2
-        "u32" => 4
-        "u64" | "i64" => 8
-        "pubkey" => 32
-        _ => fail Error { message: "`$kind` is no type that a layout can have" }
-    }
 }
 
 priv fn add_errors(mut idl: Idl, errors: Vec<Code>) fails { Error } {
@@ -126,17 +99,6 @@ priv fn pascal(name: str) -> str {
         if c == '_' { start = true; continue }
         out.push_byte(if start { upper(c) } else { lower(c) })
         start = false
-    }
-    std.text.from_utf8_lossy(out)
-}
-
-/// `PoolState` as `POOL_STATE`.
-priv fn upper_snake(name: str) -> str {
-    let out = std.bytes.Bytes.new()
-    let bytes = std.bytes.of_str(name)
-    for i in 0..bytes.len() {
-        if i > 0 && is_upper(bytes[i]) && !is_upper(bytes[i - 1]) && bytes[i - 1] != '_' { out.push_byte('_') }
-        out.push_byte(upper(bytes[i]))
     }
     std.text.from_utf8_lossy(out)
 }

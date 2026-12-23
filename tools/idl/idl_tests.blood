@@ -12,9 +12,9 @@ fn described(name: str, accounts: str, types: Vec<Layout>) -> Described {
     Described { name: name.clone(), discriminator: [3], accounts: std.json.decode(accounts) ?? [], args: [field("amount", "u64")], types: types.clone() }
 }
 
-/// One instruction that uses `l`, whose kind is `value` in the `size` bytes at `at`.
-fn with_layout(l: Layout, at: u64, size: u64, value: u64) -> Facts {
-    Facts { describe: Description { instructions: [described("go", "[]", [l.clone()])] }, layouts: [Marked { layout: l.clone(), at, size, value }], errors: [] }
+/// One instruction that uses `l`, whose first `size` bytes always hold `value`.
+fn with_layout(l: Layout, size: u64, value: u64) -> Facts {
+    Facts { describe: Description { instructions: [described("go", "[]", [l.clone()])] }, layouts: [Marked { layout: l.clone(), size, value }], errors: [] }
 }
 
 fn refusal(facts: Facts, address: str) -> str {
@@ -31,34 +31,25 @@ test "an instruction keeps what an IDL can say, and nothing false" {
 
 test "a kind in front is the discriminator" {
     let pool = layout("Pool", [field("kind", "u8"), field("fee", "u16")])
-    let idl = convert(with_layout(pool, 0, 1, 7), "p", "0.0.0", "")?
+    let idl = convert(with_layout(pool, 1, 7), "p", "0.0.0", "")?
     assert std.json.encode(idl.accounts) == r#"[{"name":"Pool","discriminator":[7]}]"#
     assert std.json.encode(idl.types) == r#"[{"name":"Pool","type":{"kind":"struct","fields":[{"name":"fee","type":"u16"}]}}]"#
-    assert idl.constants.len() == 0
     // Little-endian, as `solana.Layout` stores it.
     let wide = layout("Wide", [field("tag", "u32"), field("fee", "u16")])
-    assert convert(with_layout(wide, 0, 4, 0x01020304), "p", "0.0.0", "")?.accounts[0].discriminator == [4u8, 3, 2, 1]
-}
-
-test "a kind elsewhere stays a field, and a constant says what it holds" {
-    let l = layout("BigPool", [field("since", "i64"), field("who", "pubkey"), field("kind", "u16")])
-    let idl = convert(with_layout(l, 40, 2, 300), "p", "0.0.0", "")?
-    assert idl.accounts[0].discriminator.len() == 0
-    assert std.json.encode(idl.types[0].body.fields[2]) == r#"{"name":"kind","docs":["Always 300."],"type":"u16"}"#
-    assert std.json.encode(idl.constants) == r#"[{"name":"BIG_POOL_KIND","type":"u16","value":"300"}]"#
+    assert convert(with_layout(wide, 4, 0x01020304), "p", "0.0.0", "")?.accounts[0].discriminator == [4u8, 3, 2, 1]
 }
 
 test "a layout without a kind has no discriminator" {
-    let idl = convert(with_layout(layout("Count", [field("value", "u64")]), 0, 0, 0), "p", "0.0.0", "")?
-    assert idl.accounts[0].discriminator.len() == 0 && idl.types[0].body.fields.len() == 1 && idl.constants.len() == 0
+    let idl = convert(with_layout(layout("Count", [field("value", "u64")]), 0, 0), "p", "0.0.0", "")?
+    assert idl.accounts[0].discriminator.len() == 0 && idl.types[0].body.fields.len() == 1
 }
 
 test "layouts are listed once, and must be known and unambiguous" {
     let pool = layout("Pool", [field("fee", "u16")])
-    let facts = with_layout(pool, 0, 0, 0)
+    let facts = with_layout(pool, 0, 0)
     facts.describe.instructions.push(described("again", "[]", [pool.clone()]))
     assert convert(facts, "p", "0.0.0", "")?.types.len() == 1
-    facts.layouts.push(Marked { layout: pool.clone(), at: 0, size: 2, value: 9 })
+    facts.layouts.push(Marked { layout: pool.clone(), size: 2, value: 9 })
     assert refusal(facts, "").contains("another `kind`")
     facts.layouts = []
     assert refusal(facts, "").contains("Pool was not found")
@@ -67,7 +58,7 @@ test "layouts are listed once, and must be known and unambiguous" {
 }
 
 test "error codes are sorted, renamed and unique" {
-    let facts = with_layout(layout("Count", [field("value", "u64")]), 0, 0, 0)
+    let facts = with_layout(layout("Count", [field("value", "u64")]), 0, 0)
     facts.errors = [Code { code: 9, name: "TOO_LATE", msg: "Too late." }, Code { code: 1, name: "EMPTY", msg: "" }]
     assert std.json.encode(convert(facts, "p", "0.0.0", "")?.errors) == r#"[{"code":1,"name":"Empty"},{"code":9,"name":"TooLate","msg":"Too late."}]"#
     facts.errors.push(Code { code: 9, name: "ALSO", msg: "" })
@@ -80,7 +71,7 @@ test "addresses are 32 bytes in base58" {
     for bad in ["", "1", "1111111111111111111111111111111", "111111111111111111111111111111111", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5D0", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"] {
         assert !is_address(bad)
     }
-    assert refusal(with_layout(layout("Count", [field("value", "u64")]), 0, 0, 0), "nope").contains("not an address")
+    assert refusal(with_layout(layout("Count", [field("value", "u64")]), 0, 0), "nope").contains("not an address")
 }
 
 test "manifests are read for names, versions and dependencies" {
@@ -106,7 +97,7 @@ const PROGRAM: str = """
     const ERROR_WIDE: u64 = 1
 
     @derive(solana.Layout)
-    struct Jar { size: u64, @solana.Layout(kind: 5) kind: u8 }
+    struct Jar { @solana.Layout(kind: 5) kind: u8, size: u64 }
 
     @derive(solana.Check)
     struct Open { jar: solana.State<Jar>, by: u8 }
@@ -141,7 +132,7 @@ test "the tool asks a program, from its source to its IDL" {
         assert idl.address == ADDRESS && idl.metadata.version == "0.3.0"
         assert idl.instructions[0].name == "open" && idl.instructions[0].discriminator == [8u8]
         assert std.json.encode(idl.errors) == r#"[{"code":42,"name":"AllGone","msg":"Nothing is left. Says \"no\"."}]"#
-        assert std.json.encode(idl.constants) == r#"[{"name":"JAR_KIND","type":"u8","value":"5"}]"#
+        assert std.json.encode(idl.accounts) == r#"[{"name":"Jar","discriminator":[5]}]"#
         // The workspace was only read.
         assert !exists(std.path.join(root, "programs/tiny/src/blood_solana_idl_facts.blood")) && !exists(std.path.join(root, ".blood"))
 

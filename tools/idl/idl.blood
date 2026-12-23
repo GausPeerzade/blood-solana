@@ -8,6 +8,7 @@ namespace idl
 
 const FACTS: str = "blood_solana_idl_facts"
 const ERROR: str = "ERROR_"
+const LAYOUT: str = "impl solana.Layout for "
 const HOST: str = "blood_solana_idl"
 
 /// The IDL of `program`, a package of the workspace at `root`, as JSON in Anchor's format 0.1.0. `address` is where
@@ -54,7 +55,7 @@ priv fn ask(temp: str, root: str, program: str, parts: Vec<Member>) -> Facts nee
         names.push(listed.sigs[at].name.clone())
         docs = parsed(blood_says(blood, temp, ["--json", "show"], names)?)?
     }
-    let layouts = [x for s in listed.sigs if layout_of(s, listed.sigs, program) is .Some(x)]
+    let layouts = layouts_in(listed.sigs, program)
     let beside = std.path.parent(listed.sigs[at].file) ?? ""
     write(std.path.join(std.path.join(temp, beside), "$FACTS.blood"), questions(program, layouts, errors))?
 
@@ -81,7 +82,7 @@ priv fn questions(program: str, layouts: Vec<str>, errors: Vec<Sig>) -> str {
     let lines: Vec<str> = ["namespace $program", "pub fn $FACTS() -> str {", "    let lines: Vec<str> = [describe()]"]
     for t in layouts {
         lines.push("    lines.push($t.describe())")
-        lines.push("    lines.push(std.json.encode<Vec<u64>>([$t.marker().at, $t.marker().size, $t.marker().value]))")
+        lines.push("    lines.push(std.json.encode<Vec<u64>>([$t.marker().size, $t.marker().value]))")
     }
     for e in errors { lines.push("    lines.push(std.json.encode<u32>(${e.name}))") }
     lines.push("    std.text.join(lines, \"\\n\")\n}\n")
@@ -95,7 +96,7 @@ priv fn answers(text: str, layouts: Vec<str>, errors: Vec<Sig>, docs: Shown) -> 
     let facts = Facts { describe: parsed(lines[0])?, layouts: [], errors: [] }
     for i in 0..layouts.len() {
         let mark: Vec<u64> = parsed(lines[1 + i * 2 + 1])?
-        facts.layouts.push(Marked { layout: parsed(lines[1 + i * 2])?, at: mark[0], size: mark[1], value: mark[2] })
+        facts.layouts.push(Marked { layout: parsed(lines[1 + i * 2])?, size: mark[0], value: mark[1] })
     }
     for i in 0..errors.len() {
         let name = errors[i].name
@@ -120,16 +121,22 @@ priv fn is_error_code(s: Sig, program: str) -> bool {
     s.kind == "const" && s.name.starts_with("$program.$ERROR") && s.sig.ends_with(": u32")
 }
 
-/// The name of the type that `s` makes a `solana.Layout`, if the program can name it.
-priv fn layout_of(s: Sig, all: Vec<Sig>, program: str) -> Option<str> {
-    let plain = s.sig.replace("r#", "")
-    if s.kind != "impl" || !plain.starts_with("impl solana.Layout for ") { return .None }
-    let ty = plain["impl solana.Layout for ".len()..plain.len()].clone()
-    let cut = s.name.find(".Layout_for_") ?? return .None
-    let home = s.name[0..cut].clone()
-    let full = if ty.contains(".") { ty } else { "$home.$ty" }
-    let seen = home == program || all.find_index({ t => t.name == full && t.sig.starts_with("pub ") }) is .Some(_)
-    if seen { .Some(full) } else { .None }
+/// The names of the types that derive `solana.Layout`, as far as the program can use them.
+priv fn layouts_in(sigs: Vec<Sig>, program: str) -> Vec<str> {
+    let found: Vec<str> = []
+    for s in sigs {
+        // The derive writes more than one impl, such as `amm_app.Record_for_Pool`, all with this signature.
+        let plain = s.sig.replace("r#", "")
+        if s.kind != "impl" || !plain.starts_with(LAYOUT) { continue }
+        let ty = plain[LAYOUT.len()..plain.len()].clone()
+        let cut = s.name.find("_for_") ?? continue
+        while cut > 0 && s.name.byte(cut) != '.' { cut -= 1 }
+        let home = s.name[0..cut].clone()
+        let full = if ty.contains(".") { ty } else { "$home.$ty" }
+        let seen = home == program || sigs.find_index({ t => t.name == full && t.sig.starts_with("pub ") }) is .Some(_)
+        if seen && !found.contains(full) { found.push(full) }
+    }
+    found
 }
 
 /// The comment on the constant `name`, as one line.

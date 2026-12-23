@@ -30,13 +30,13 @@ pub struct Described {
 @derive(Eq, std.Json)
 pub struct Layout { pub name: str, pub docs: Vec<str> = [], pub fields: Vec<Field> }
 
-/// A layout whose `size` bytes at `at` always hold `value`. A `size` of 0 means that nothing marks it.
-pub struct Marked { pub layout: Layout, pub at: u64, pub size: u64, pub value: u64 }
+/// A layout whose first `size` bytes always hold `value`, its kind. A `size` of 0 means that it has none.
+pub struct Marked { pub layout: Layout, pub size: u64, pub value: u64 }
 
 // What both have.
 
 @derive(Eq, std.Json)
-pub struct Field { pub name: str, @std.Json(omit_empty: true) pub docs: Vec<str> = [], @std.Json(rename: "type") pub kind: str }
+pub struct Field { pub name: str, @std.Json(rename: "type") pub kind: str }
 
 @derive(std.Json)
 pub struct Account {
@@ -74,7 +74,6 @@ pub struct Idl {
     @std.Json(omit_empty: true) pub accounts: Vec<AccountType> = []
     @std.Json(omit_empty: true) pub errors: Vec<Code> = []
     @std.Json(omit_empty: true) pub types: Vec<Type> = []
-    @std.Json(omit_empty: true) pub constants: Vec<Constant> = []
 }
 
 @derive(std.Json)
@@ -98,6 +97,3 @@ pub struct Type { pub name: str, @std.Json(omit_empty: true) pub docs: Vec<str> 
 
 @derive(std.Json)
 pub struct Struct { pub kind: str, pub fields: Vec<Field> }
-
-@derive(std.Json)
-pub struct Constant { pub name: str, @std.Json(rename: "type") pub kind: str, pub value: str }
