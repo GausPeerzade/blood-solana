@@ -1,15 +1,311 @@
 # Every implementation in a group runs the same cases.toml: same accounts, data and expectations.
+# `differs` lists cases an implementation answers in its own way. They run too, and the benchmark fails
+# if one stops differing.
 
 [[group]]
 name = "baseline"
 cases = "programs/blood/counter/cases.toml"
-implementation = [
-  { label = "Rust, inline", cargo = "baseline/handler", features = ["inline"], target = "sbpf-solana-solana", before = "baseline/extract.py" },
-  { label = "Rust, external", cargo = "baseline/handler", features = ["external_rust"], target = "sbpf-solana-solana" },
-  { label = "Blood, external", cargo = "baseline/handler", features = ["external_blood"], target = "sbpf-solana-solana" },
-]
+
+[[group.implementation]]
+label = "Rust, inline"
+cargo = "baseline/handler"
+features = ["inline"]
+target = "sbpf-solana-solana"
+before = "baseline/extract.py"
+
+[[group.implementation]]
+label = "Rust, external"
+cargo = "baseline/handler"
+features = ["external_rust"]
+target = "sbpf-solana-solana"
+
+[[group.implementation]]
+label = "Blood, external"
+cargo = "baseline/handler"
+features = ["external_blood"]
+target = "sbpf-solana-solana"
+
+[[group]]
+name = "noop"
+cases = "programs/blood/noop/cases.toml"
+
+[[group.implementation]]
+label = "Blood"
+blood = "noop"
+
+[[group.implementation]]
+label = "Pinocchio"
+cargo = "programs/pinocchio/noop"
+
+[[group.implementation]]
+label = "Native Rust"
+cargo = "programs/native/noop"
+
+[[group.implementation]]
+label = "Anchor"
+cargo = "programs/anchor/noop"
 
 [[group]]
 name = "counter"
 cases = "programs/blood/counter/cases.toml"
-implementation = [{ label = "Blood", blood = "counter" }]
+
+[[group.implementation]]
+label = "Blood"
+blood = "counter"
+
+[[group.implementation]]
+label = "Pinocchio"
+cargo = "programs/pinocchio/counter"
+
+[[group.implementation]]
+label = "Native Rust"
+cargo = "programs/native/counter"
+
+[[group.implementation]]
+label = "Anchor"
+cargo = "programs/anchor/counter"
+differs = [
+  { case = "refuses an account of another program", why = "Anchor reports AccountOwnedByWrongProgram (3007)" },
+  { case = "refuses a read-only account", why = "Anchor reports ConstraintMut (2000)" },
+  { case = "refuses a short account", why = "Anchor reports AccountDidNotDeserialize (3003)" },
+  { case = "refuses an empty account", why = "Anchor reports AccountDidNotDeserialize (3003)" },
+  { case = "refuses no accounts", why = "Anchor reports AccountNotEnoughKeys (3005)" },
+]
+
+[[group]]
+name = "arithmetic"
+cases = "programs/blood/arithmetic/cases.toml"
+
+[[group.implementation]]
+label = "Blood"
+blood = "arithmetic"
+
+[[group.implementation]]
+label = "Pinocchio"
+cargo = "programs/pinocchio/arithmetic"
+
+[[group.implementation]]
+label = "Pinocchio, plain checked_mul"
+cargo = "programs/pinocchio/arithmetic"
+features = ["plain"]
+
+[[group.implementation]]
+label = "Native Rust"
+cargo = "programs/native/arithmetic"
+
+[[group.implementation]]
+label = "Anchor"
+cargo = "programs/anchor/arithmetic"
+differs = [
+  { case = "short data", why = "Anchor reports InstructionDidNotDeserialize (102)" },
+  { case = "long data", why = "Anchor accepts it: bytes after the arguments are ignored" },
+]
+
+[[group]]
+name = "accounts"
+cases = "programs/blood/accounts/cases.toml"
+
+[[group.implementation]]
+label = "Blood"
+blood = "accounts"
+
+[[group.implementation]]
+label = "Pinocchio"
+cargo = "programs/pinocchio/accounts"
+
+[[group.implementation]]
+label = "Native Rust"
+cargo = "programs/native/accounts"
+
+[[group.implementation]]
+label = "Anchor"
+cargo = "programs/anchor/accounts"
+
+[[group]]
+name = "pda"
+cases = "programs/blood/pda/cases.toml"
+
+[[group.implementation]]
+label = "Blood"
+blood = "pda"
+
+[[group.implementation]]
+label = "Pinocchio"
+cargo = "programs/pinocchio/pda"
+
+[[group.implementation]]
+label = "Native Rust"
+cargo = "programs/native/pda"
+
+[[group.implementation]]
+label = "Anchor"
+cargo = "programs/anchor/pda"
+differs = [
+  { case = "refuses another address", why = "Anchor reports ConstraintSeeds (2006)" },
+  { case = "refuses a wrong bump", why = "Anchor reports ConstraintSeeds (2006)" },
+  { case = "refuses an unknown mode", why = "Anchor reports InstructionFallbackNotFound (101)" },
+  { case = "refuses no data", why = "Anchor reports InstructionFallbackNotFound (101)" },
+  { case = "refuses long data", why = "Anchor accepts it: bytes after the arguments are ignored" },
+  { case = "refuses one account", why = "Anchor reports AccountNotEnoughKeys (3005)" },
+]
+
+[[group]]
+name = "cpi"
+cases = "programs/blood/cpi/cases.toml"
+
+[[group.implementation]]
+label = "Blood"
+blood = "cpi"
+
+[[group.implementation]]
+label = "Pinocchio"
+cargo = "programs/pinocchio/cpi"
+
+[[group.implementation]]
+label = "Native Rust"
+cargo = "programs/native/cpi"
+
+[[group.implementation]]
+label = "Anchor"
+cargo = "programs/anchor/cpi"
+differs = [
+  { case = "refuses an unsigned payer", why = "Anchor reports AccountNotSigner (3010)" },
+  { case = "refuses a fake system program", why = "Anchor reports InvalidProgramId (3008)" },
+  { case = "refuses short data", why = "Anchor reports InstructionDidNotDeserialize (102)" },
+]
+
+[[group]]
+name = "token"
+cases = "programs/blood/token/cases.toml"
+
+[[group.implementation]]
+label = "Blood"
+blood = "token"
+
+[[group.implementation]]
+label = "Pinocchio"
+cargo = "programs/pinocchio/token"
+
+[[group.implementation]]
+label = "Native Rust"
+cargo = "programs/native/token"
+
+[[group.implementation]]
+label = "Anchor"
+cargo = "programs/anchor/token"
+differs = [
+  { case = "refuses an unsigned authority", why = "Anchor reports AccountNotSigner (3010)" },
+  { case = "refuses a fake token program", why = "Anchor reports InvalidProgramId (3008)" },
+]
+
+[[group]]
+name = "vault"
+cases = "programs/blood/vault/cases.toml"
+
+[[group.implementation]]
+label = "Blood"
+blood = "vault"
+
+[[group.implementation]]
+label = "Pinocchio"
+cargo = "programs/pinocchio/vault"
+
+[[group.implementation]]
+label = "Native Rust"
+cargo = "programs/native/vault"
+
+[[group.implementation]]
+label = "Anchor"
+cargo = "programs/anchor/vault"
+differs = [
+  { case = "refuses an unsigned owner", why = "Anchor reports AccountNotSigner (3010)" },
+  { case = "refuses another owner's vault", why = "Anchor reports ConstraintSeeds (2006)" },
+  { case = "refuses a wrong bump", why = "Anchor reports ConstraintSeeds (2006)" },
+  { case = "refuses an unknown action", why = "Anchor reports InstructionFallbackNotFound (101)" },
+  { case = "refuses a fake system program", why = "Anchor reports InvalidProgramId (3008)" },
+  { case = "refuses long data", why = "Anchor accepts it: bytes after the arguments are ignored" },
+]
+
+[[group]]
+name = "escrow"
+cases = "programs/blood/escrow/cases.toml"
+
+[[group.implementation]]
+label = "Blood"
+blood = "escrow"
+
+[[group.implementation]]
+label = "Pinocchio"
+cargo = "programs/pinocchio/escrow"
+
+[[group.implementation]]
+label = "Native Rust"
+cargo = "programs/native/escrow"
+
+[[group.implementation]]
+label = "Anchor"
+cargo = "programs/anchor/escrow"
+differs = [
+  { case = "refuses an unsigned taker", why = "Anchor reports AccountNotSigner (3010)" },
+  { case = "refuses a forged escrow", why = "Anchor reports AccountOwnedByWrongProgram (3007)" },
+  { case = "refuses a payment to someone else", why = "Anchor reports ConstraintTokenOwner (2015)" },
+  { case = "refuses a payment in another mint", why = "Anchor reports ConstraintTokenMint (2014)" },
+  { case = "refuses a vault of another escrow", why = "Anchor reports ConstraintTokenOwner (2015)" },
+  { case = "refuses a vault of another mint", why = "Anchor reports ConstraintTokenMint (2014)" },
+  { case = "refuses the wrong maker", why = "Anchor reports ConstraintHasOne (2001)" },
+  { case = "refuses a wrong bump", why = "Anchor reports ConstraintSeeds (2006)" },
+  { case = "refuses a fake token program", why = "Anchor reports InvalidProgramId (3008)" },
+  { case = "refuses instruction data", why = "Anchor accepts it: bytes after the arguments are ignored" },
+]
+
+[[group]]
+name = "amm"
+cases = "programs/blood/amm/cases.toml"
+
+[[group.implementation]]
+label = "Blood"
+blood = "amm"
+
+[[group.implementation]]
+label = "Pinocchio"
+cargo = "programs/pinocchio/amm"
+
+[[group.implementation]]
+label = "Native Rust"
+cargo = "programs/native/amm"
+
+[[group.implementation]]
+label = "Anchor"
+cargo = "programs/anchor/amm"
+differs = [
+  { case = "refuses an unsigned user", why = "Anchor reports AccountNotSigner (3010)" },
+  { case = "refuses a forged pool", why = "Anchor reports AccountOwnedByWrongProgram (3007)" },
+  { case = "refuses a pool at another address", why = "Anchor reports ConstraintSeeds (2006)" },
+  { case = "refuses a fake token program", why = "Anchor reports InvalidProgramId (3008)" },
+  { case = "refuses a vault the token program does not own", why = "Anchor reports AccountOwnedByWrongProgram (3007)" },
+]
+
+[[group]]
+name = "lending"
+cases = "programs/blood/lending/cases.toml"
+
+[[group.implementation]]
+label = "Blood"
+blood = "lending"
+
+[[group.implementation]]
+label = "Pinocchio"
+cargo = "programs/pinocchio/lending"
+
+[[group.implementation]]
+label = "Native Rust"
+cargo = "programs/native/lending"
+
+[[group.implementation]]
+label = "Anchor"
+cargo = "programs/anchor/lending"
+differs = [
+  { case = "refuses a forged reserve", why = "Anchor reports AccountOwnedByWrongProgram (3007)" },
+  { case = "refuses a read-only reserve", why = "Anchor reports ConstraintMut (2000)" },
+  { case = "refuses short data", why = "Anchor reports InstructionDidNotDeserialize (102)" },
+]

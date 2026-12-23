@@ -88,12 +88,11 @@ impl Pool {
 
     fn output(&self, reserve_in: u64, reserve_out: u64, amount_in: u64) -> Result<u64> {
         let kept_bps = 10_000u128.checked_sub(self.fee_bps.into()).filter(|bps| *bps > 0).ok_or(ProgramError::InvalidAccountData)?;
+        // An empty side has no price: any input would take the whole other side.
+        require!(reserve_in > 0, ProgramError::InsufficientFunds);
         let paid = (amount_in as u128 * kept_bps / 10_000) as u64;
         let total = reserve_in.checked_add(paid).ok_or(ProgramError::ArithmeticOverflow)?;
-        if total == 0 {
-            return Err(ProgramError::ArithmeticOverflow.into());
-        }
-        // At most `reserve_out`, because `paid <= total`.
+        // `total` is not 0 and the answer is at most `reserve_out`, because `paid < total`.
         Ok((reserve_out as u128 * paid as u128 / total as u128) as u64)
     }
 }

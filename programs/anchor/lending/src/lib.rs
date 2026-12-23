@@ -65,6 +65,8 @@ impl Reserve {
             self.borrowed = sum(self.borrowed, mul_div_up(self.borrowed, growth, INDEX_ONE)?)?;
             self.index = sum(self.index, mul_div_up(self.index, growth, INDEX_ONE)?)?;
         }
+        // A zeroed reserve would make every debt 0.
+        require!(self.index >= INDEX_ONE, ProgramError::InvalidAccountData);
         self.last_update = now;
         Ok(())
     }

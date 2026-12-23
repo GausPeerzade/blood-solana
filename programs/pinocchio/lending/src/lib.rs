@@ -88,6 +88,8 @@ fn process(mut context: InstructionContext) -> ProgramResult {
         state.borrowed = sum(state.borrowed, mul_div_up_by::<INDEX_ONE>(state.borrowed, growth)?)?;
         state.index = sum(state.index, mul_div_up_by::<INDEX_ONE>(state.index, growth)?)?;
     }
+    // A zeroed reserve would make every debt 0.
+    ensure!(state.index >= INDEX_ONE, ProgramError::InvalidAccountData);
     state.updated = now;
 
     let debt = mul_div_up_by::<INDEX_ONE>(shares, state.index)?;

@@ -6,7 +6,7 @@
 //!
 //! Accounts: `[taker (signer), maker (writable), escrow (writable), vault (writable),
 //! taker's offered tokens (writable), taker's wanted tokens (writable), maker's wanted tokens (writable),
-//! token program]`. Data: none.
+//! token program]`. Data: `least offered amount: u64`, below which the taker does not want to trade.
 #![allow(unexpected_cfgs)]
 use solana_program::{
     account_info::{next_account_info, AccountInfo},
@@ -68,9 +68,7 @@ fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progra
     let taker_wanted = next_account_info(accounts)?;
     let maker_wanted = next_account_info(accounts)?;
     let token = next_account_info(accounts)?;
-    if !data.is_empty() {
-        return Err(ProgramError::InvalidInstructionData);
-    }
+    let least = u64::from_le_bytes(data.try_into().map_err(|_| ProgramError::InvalidInstructionData)?);
 
     if !taker.is_signer {
         return Err(ProgramError::MissingRequiredSignature);
@@ -102,6 +100,13 @@ fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progra
     }
     if paid.mint != state.wanted_mint {
         return Err(ProgramError::InvalidAccountData);
+    }
+    // The payment must leave the taker, and something must come back.
+    if taker_wanted.key == maker_wanted.key {
+        return Err(ProgramError::InvalidArgument);
+    }
+    if held.amount == 0 || held.amount < least {
+        return Err(ProgramError::InsufficientFunds);
     }
 
     // Each of these refuses any other token program.

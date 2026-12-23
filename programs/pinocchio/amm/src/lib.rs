@@ -27,6 +27,8 @@ struct Pool {
 #[inline(always)]
 fn swap_output(reserve_in: u64, reserve_out: u64, amount_in: u64, fee_bps: u64) -> Result<u64, ProgramError> {
     ensure!(fee_bps < 10_000, ProgramError::InvalidAccountData);
+    // An empty side has no price: any input would take the whole other side.
+    ensure!(reserve_in != 0, ProgramError::InsufficientFunds);
     let paid = mul_div_by::<10_000>(amount_in, 10_000 - fee_bps)?;
     mul_div(reserve_out, paid, sum(reserve_in, paid)?)
 }

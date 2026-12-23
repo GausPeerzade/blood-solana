@@ -10,8 +10,12 @@ pub mod escrow {
     use super::*;
 
     #[instruction(discriminator = [])]
-    pub fn settle(ctx: Context<Settle>) -> Result<()> {
+    pub fn settle(ctx: Context<Settle>, least_offered: u64) -> Result<()> {
         let accounts = &ctx.accounts;
+        // The payment must leave the taker, and something must come back.
+        require_keys_neq!(accounts.taker_wanted.key(), accounts.maker_wanted.key(), ProgramError::InvalidArgument);
+        let amount = accounts.vault.amount;
+        require!(amount > 0 && amount >= least_offered, ProgramError::InsufficientFunds);
         let token_program = accounts.token_program.key();
         token::transfer(
             CpiContext::new(
@@ -37,7 +41,7 @@ pub mod escrow {
                 },
                 &[seeds],
             ),
-            accounts.vault.amount,
+            amount,
         )?;
         token::close_account(CpiContext::new_with_signer(
             token_program,

@@ -50,6 +50,10 @@ fn swap_output(reserve_in: u64, reserve_out: u64, amount_in: u64, fee_bps: u64) 
     if fee_bps >= 10_000 {
         return Err(ProgramError::InvalidAccountData);
     }
+    // An empty side has no price: any input would take the whole other side.
+    if reserve_in == 0 {
+        return Err(ProgramError::InsufficientFunds);
+    }
     let paid = mul_div(amount_in, 10_000 - fee_bps, 10_000)?;
     let total = reserve_in.checked_add(paid).ok_or(ProgramError::ArithmeticOverflow)?;
     mul_div(reserve_out, paid, total)

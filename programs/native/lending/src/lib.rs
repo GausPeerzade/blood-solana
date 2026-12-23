@@ -120,6 +120,10 @@ fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progra
         state.borrowed = sum(state.borrowed, mul_div_up(state.borrowed, growth, INDEX_ONE)?)?;
         state.index = sum(state.index, mul_div_up(state.index, growth, INDEX_ONE)?)?;
     }
+    // A zeroed reserve would make every debt 0.
+    if state.index < INDEX_ONE {
+        return Err(ProgramError::InvalidAccountData);
+    }
     state.updated = now;
     state.pack(&mut reserve.try_borrow_mut_data()?);
 
