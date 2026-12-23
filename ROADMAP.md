@@ -8,8 +8,6 @@ the order it should happen in.
 - [ ] Deploy to devnet. **Needs the owner's yes**, because it is a public network. On a local validator it
       works.
 - [ ] A security review by someone who did not work on it, starting with `sdk/` and `retarget.blood`.
-- [ ] Continuous integration: the tools' tests, `blood-solana test`, and a check that compute units did not
-      rise without the results file changing.
 - [ ] Setup for Linux on arm64. Checksums are known for Blood, not yet for platform-tools.
 
 ## 2. The compiler target
@@ -36,8 +34,6 @@ the order it should happen in.
 
 ## 5. Developer experience
 
-- [ ] `blood-solana idl`: the IDL tool works but is a command of its own, `tools/idl`.
-- [ ] `ERROR_..` constants in the applications, so that their clients name the errors.
 - [ ] Comments on data and on fields of layouts in a program's description, for its clients.
 - [ ] Declared accounts: optional accounts, lists of unknown length, and creating accounts by declaration.
 - [ ] Random instruction sequences against the on-chain programs.

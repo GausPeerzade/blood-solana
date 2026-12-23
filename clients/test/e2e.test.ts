@@ -65,7 +65,7 @@ describe("escrow_app", () => {
     const makerWanted = await chain.tokens(wantedMint, maker.address, 0n);
     const terms = { taker, maker: maker.address, vault, takerOffered, takerWanted, makerWanted, leastOffered: 500 };
     const low = await escrow.getTakeInstructionAsync({ ...terms, mostWanted: 69 }, app);
-    assert.equal(await chain.refusal(app.programAddress, low), 1);
+    assert.equal(await chain.refusal(app.programAddress, low), escrow.ESCROW_APP_ERROR__PRICE_TOO_HIGH);
 
     await chain.send(await escrow.getTakeInstructionAsync({ ...terms, mostWanted: 70 }, app));
     assert.deepEqual(await chain.held(takerOffered, takerWanted, makerWanted), [500n, 30n, 70n]);
@@ -116,7 +116,7 @@ test("amm_app: create, add, swap, remove", async () => {
   const paid = (100_000n * 9_970n) / 10_000n;
   const out = (3_600_000n * paid) / (900_000n + paid);
   const swap = { ...accounts, amountIn: 100_000, direction: 0 };
-  assert.equal(await chain.refusal(app.programAddress, amm.getSwapInstruction({ ...swap, leastOut: out + 1n }, app)), 1);
+  assert.equal(await chain.refusal(app.programAddress, amm.getSwapInstruction({ ...swap, leastOut: out + 1n }, app)), amm.AMM_APP_ERROR__LIMIT_PASSED);
   await chain.send(amm.getSwapInstruction({ ...swap, leastOut: out }, app));
   assert.deepEqual(await chain.held(vaultA, vaultB, userA, userB), [1_000_000n, 3_600_000n - out, 0n, 1_400_000n + out]);
 
@@ -146,7 +146,7 @@ test("lending_app: init, assess, update, close", async () => {
 
   // 1 of collateral at 25, of which 75% can be borrowed, does not cover 20.
   const large = lending.getAssessInstruction({ reserve, collateral: one, debtShares: 20n * one }, app);
-  assert.equal(await chain.refusal(app.programAddress, large), 2);
+  assert.equal(await chain.refusal(app.programAddress, large), lending.LENDING_APP_ERROR__LOAN_TOO_LARGE);
 
   while ((await chain.clock()) <= start.updated) await new Promise((resolve) => setTimeout(resolve, 400));
   const assess = lending.getAssessInstruction({ reserve, collateral: one, debtShares: 15n * one }, app);

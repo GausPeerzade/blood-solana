@@ -255,6 +255,13 @@
       ]
     }
   ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "PriceTooHigh",
+      "msg": "The price is above the most that the taker agreed to pay."
+    }
+  ],
   "types": [
     {
       "name": "Escrow",

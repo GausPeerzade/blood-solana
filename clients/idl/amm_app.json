@@ -448,6 +448,18 @@
       ]
     }
   ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "LimitPassed",
+      "msg": "The price moved past the limits the caller gave."
+    },
+    {
+      "code": 6001,
+      "name": "TooSmall",
+      "msg": "The amounts are too small to be worth anything."
+    }
+  ],
   "types": [
     {
       "name": "Pool",

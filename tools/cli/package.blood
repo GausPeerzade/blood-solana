@@ -2,7 +2,7 @@
 Package {
     name: "blood_solana"
     entry: "blood_solana.main"
-    deps: [Dep { name: "sbpf" }, Dep { name: "toml", source: .Blood }]
+    deps: [Dep { name: "sbpf" }, Dep { name: "idl" }, Dep { name: "toml", source: .Blood }]
     // For the number of processors.
     ffi: Ffi {}
 }

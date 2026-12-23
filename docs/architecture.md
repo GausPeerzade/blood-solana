@@ -198,7 +198,7 @@ several instructions.
 
 ### IDL and clients
 
-`tools/idl` does what the last paragraphs describe, and converts the answer to an Anchor IDL, specification 0.1.0. It
+`blood-solana idl` (`tools/idl`) does what the last paragraphs describe, and converts the answer to an Anchor IDL, specification 0.1.0. It
 copies the program and the packages it needs to a temporary workspace, because only the compiler knows what the derives
 wrote. `idl.generate(root, program, address)` is the library, and `idl` the command.
 

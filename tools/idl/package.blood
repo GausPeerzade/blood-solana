@@ -1,3 +1,3 @@
 /// Writes the interface of a program with declared accounts in Anchor's format (IDL), which wallets,
-/// explorers and client generators read. `idl.generate` is the library, `idl.main` the command.
-Package { name: "idl", entry: "idl.main" }
+/// explorers and client generators read. `idl.generate` is the library, `idl.command` what `blood-solana idl` runs.
+Package { name: "idl" }

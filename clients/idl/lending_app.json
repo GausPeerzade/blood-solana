@@ -188,6 +188,18 @@
       ]
     }
   ],
+  "errors": [
+    {
+      "code": 2,
+      "name": "LoanTooLarge",
+      "msg": "The loan is too large for its collateral. `lending` gives this error."
+    },
+    {
+      "code": 3,
+      "name": "InterestIsOld",
+      "msg": "Interest was not added in this second: call `Assess` first, in the same transaction."
+    }
+  ],
   "types": [
     {
       "name": "Reserve",

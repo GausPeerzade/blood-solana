@@ -108,6 +108,7 @@ To deploy to a validator on your own machine, call the programs there and compar
 | `blood-solana benchmark [GROUP]...` | Measures every implementation in `bench/suite.toml` |
 | `blood-solana benchmark --check` | Fails if a Blood program's compute units or size differ from the published results |
 | `blood-solana verify PROGRAM` | Builds twice and compares bytes, or compares with a file you give |
+| `blood-solana idl PROGRAM` | Writes the interface of a program with declared accounts, for clients |
 | `blood-solana deploy PROGRAM --url URL` | Deploys with the Solana CLI, reads the program back and compares it. Refuses anything but a test network |
 
 ## TypeScript clients
@@ -116,17 +117,17 @@ A program with declared accounts can say what they are, if it has this in its na
 
 ```blood
 /// The price is above the most the taker agreed to.
-pub const ERROR_PRICE_TOO_HIGH: u32 = 1      // optional: `fail .Custom(ERROR_PRICE_TOO_HIGH)` gets a name in clients
+pub const ERROR_PRICE_TOO_HIGH: u32 = 6000   // optional: `fail .Custom(ERROR_PRICE_TOO_HIGH)` gets a name in clients
 
 pub fn describe() -> str { Instruction.describe() }
 ```
 
-`tools/idl` writes that as an Anchor IDL, and [Codama](https://github.com/codama-idl/codama) makes a client for
+`blood-solana idl` writes that as an Anchor IDL, and [Codama](https://github.com/codama-idl/codama) makes a client for
 [`@solana/kit`](https://github.com/anza-xyz/kit) from it. With `$REPO` as the path of this repository, and Node 22.18 or later:
 
 ```sh
-$REPO/scripts/clients.sh tool                                      # once: builds the IDL command, installs Codama
-$REPO/build/idl PROGRAM --address ADDRESS --out PROGRAM.json       # anywhere in your workspace
+$REPO/scripts/clients.sh tool                                      # once: installs Codama
+blood-solana idl PROGRAM --address ADDRESS --out PROGRAM.json      # anywhere in your workspace
 node $REPO/clients/generate.ts PROGRAM.json src/clients            # writes src/clients/PROGRAM/
 ```
 

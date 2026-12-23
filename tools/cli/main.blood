@@ -11,6 +11,8 @@ const USAGE: str = "blood-solana: Solana programs written in Blood
                                          rebuild twice, compare bytes and check the image
   blood-solana deploy PROGRAM --url URL [--program-id KEYPAIR]
                                          deploy with the Solana CLI (never to mainnet) and read it back
+  blood-solana idl PROGRAM [--address ADDRESS] [--out FILE]
+                                         write the interface of a program with declared accounts
 
 Options for build and test: --null-checks keeps the null check on raw pointers.
 "
@@ -43,6 +45,7 @@ priv fn command(verb: str, args: Vec<str>) needs { Machine, std.os.Libc, std.tas
         "test" => test_programs(args)?
         "verify" => verify(args)?
         "deploy" => deploy(args)?
+        "idl" => idl.command(args) catch { idl.Error { message } => fail sbpf.Error { message } }
         "--help" | "-h" | "help" => say(USAGE)?
         _ => fail sbpf.Error { message: "unknown command `$verb`\n\n$USAGE" }
     }

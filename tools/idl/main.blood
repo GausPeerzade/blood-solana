@@ -1,26 +1,15 @@
-/// The command: `idl PROGRAM [--address ADDRESS] [--out FILE]`.
+/// The command: `blood-solana idl PROGRAM [--address ADDRESS] [--out FILE]`.
 namespace idl
 
 const USAGE: str = """
-    usage: idl PROGRAM [--address ADDRESS] [--out FILE]
+    usage: blood-solana idl PROGRAM [--address ADDRESS] [--out FILE]
 
     Writes the interface of PROGRAM, a package of the workspace here or above, in Anchor's IDL format 0.1.0.
     ADDRESS is where it is deployed. Without FILE the IDL goes to standard output.
     """
 
-pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
-    try {
-        command(std.os.args())?
-        0
-    } catch {
-        Error { message } => {
-            std.sys.Stdio.eprintln("idl: $message")
-            1
-        }
-    }
-}
-
-priv fn command(args: Vec<str>) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Error } {
+/// Runs the command with the words after its name.
+pub fn command(args: Vec<str>) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Error } {
     let (program, address, out) = ("", "", "")
     let i: u64 = 0
     while i < args.len() {
