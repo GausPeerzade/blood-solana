@@ -124,10 +124,9 @@ pub fn describe() -> str { Instruction.describe() }
 [`@solana/kit`](https://github.com/anza-xyz/kit) from it. With `$REPO` as the path of this repository, and Node 22.18 or later:
 
 ```sh
-(cd $REPO/tools && ~/.cache/blood-solana/blood/bin/blood build idl.main -o build/idl)  # once
-(cd $REPO/clients && npm ci --ignore-scripts)                                        # once
-$REPO/tools/build/idl PROGRAM --address ADDRESS --out PROGRAM.json                   # anywhere in your workspace
-node $REPO/clients/generate.ts PROGRAM.json src/clients                              # writes src/clients/PROGRAM/
+$REPO/scripts/clients.sh tool                                      # once: builds the IDL command, installs Codama
+$REPO/build/idl PROGRAM --address ADDRESS --out PROGRAM.json       # anywhere in your workspace
+node $REPO/clients/generate.ts PROGRAM.json src/clients            # writes src/clients/PROGRAM/
 ```
 
 ```ts

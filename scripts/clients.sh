@@ -1,9 +1,10 @@
 #!/bin/sh
-# usage: scripts/clients.sh [idl | check | all]
+# usage: scripts/clients.sh [tool | idl | check | all]
 #
+#   tool    builds the IDL command, build/idl, and installs what the generator of clients needs
 #   idl     writes the applications' interfaces again, into clients/idl/
-#   check   fails if one of them is not what its program says today, then generates the TypeScript
-#           clients, compiles them, and tests them without a validator
+#   check   tests the command, and fails if one of them is not what its program says today. Then it generates
+#           the TypeScript clients, compiles them, and tests them without a validator
 #   all     check, then uses every instruction through its client on a private validator (the default)
 #
 # The validator listens on 127.0.0.1, on ports that were free, uses keys made for this run, and is stopped
@@ -13,7 +14,7 @@ set -eu
 cd "$(dirname "$0")/.."
 root=$(pwd)
 what=${1:-all}
-case $what in idl | check | all) ;; *) sed -n '2,10s/^# \{0,1\}//p' "$0" >&2; exit 2 ;; esac
+case $what in tool | idl | check | all) ;; *) sed -n '2,11s/^# \{0,1\}//p' "$0" >&2; exit 2 ;; esac
 programs="amm_app escrow_app lending_app"
 home=${BLOOD_SOLANA_HOME:-$HOME/.cache/blood-solana}
 export NO_PROXY=127.0.0.1 no_proxy=127.0.0.1
@@ -23,18 +24,33 @@ validator=
 trap '[ -z "$validator" ] || { kill "$validator" 2>/dev/null; wait "$validator" 2>/dev/null; } || true; rm -rf "$work"' EXIT
 trap 'exit 1' INT TERM
 
-(cd tools && BLOOD_TOOLCHAIN=local "$home/blood/bin/blood" build idl.main -o "$work/idl" >"$work/build.log" 2>&1) || { cat "$work/build.log" >&2; exit 1; }
-for name in $programs; do (cd "programs/blood/$name" && "$work/idl" "$name" --out "$work/$name.json"); done
+# In a workspace of its own, because the others in tools/ need packages and generated files that this one does not.
+rm -rf build/idl-tool/idl
+mkdir -p build/idl-tool
+cp -R tools/idl build/idl-tool/
+echo 'Workspace { members: ["idl"] }' >build/idl-tool/workspace.blood
+quiet() { "$@" >"$work/log" 2>&1 || { cat "$work/log" >&2; exit 1; }; }
+blood() { (cd build/idl-tool && BLOOD_TOOLCHAIN=local "$home/blood/bin/blood" "$@"); }
+quiet blood build idl.main -o "$root/build/idl"
+modules() { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --ignore-scripts --no-audit --no-fund; }
+if [ "$what" = tool ]; then
+  cd clients
+  modules
+  exit 0
+fi
+
+for name in $programs; do (cd "programs/blood/$name" && "$root/build/idl" "$name" --out "$work/$name.json"); done
 if [ "$what" = idl ]; then
   for name in $programs; do cp "$work/$name.json" clients/idl/; done
   exit 0
 fi
+quiet blood test idl
 for name in $programs; do
   diff -u "clients/idl/$name.json" "$work/$name.json" || { echo "clients: clients/idl/$name.json is out of date: run scripts/clients.sh idl" >&2; exit 1; }
 done
 
 cd clients
-[ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --ignore-scripts --no-audit --no-fund
+modules
 npm run --silent check
 [ "$what" = all ] || exit 0
 cd "$root"
