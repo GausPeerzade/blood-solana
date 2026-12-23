@@ -100,9 +100,17 @@ pub fn test(args: &[String]) -> Result<(), String> {
         let suite = scenario::load(&cases)?;
         let built = build_one(&tools, &root, &name, &root.join("build"), options)?;
         let program = std::fs::read(&built.program).map_err(|e| e.to_string())?;
-        for case in &suite.cases {
+        // Each case has its own VM, so they run side by side.
+        let width = std::thread::available_parallelism().map_or(4, usize::from);
+        let results: Vec<_> = std::thread::scope(|s| {
+            let program = &program;
+            let share = suite.cases.len().div_ceil(width).max(1);
+            let workers: Vec<_> = suite.cases.chunks(share).map(|part| s.spawn(move || part.iter().map(|c| c.run(program)).collect::<Vec<_>>())).collect();
+            workers.into_iter().flat_map(|w| w.join().expect("a test case panicked")).collect()
+        });
+        for (case, result) in suite.cases.iter().zip(results) {
             ran += 1;
-            match case.run(&program) {
+            match result {
                 Ok(o) => println!("ok    {name}: {} ({} CU)", case.name, o.units),
                 Err(e) => {
                     failed += 1;

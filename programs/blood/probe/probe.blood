@@ -1,0 +1,77 @@
+/// One op per first instruction byte, over the two little-endian words after it: what the sBPF
+/// build has to get right that the counter never reaches. `gen_cases.py` computes the answers.
+namespace probe
+
+pub extern service Sys {
+    fn log64(a: u64, b: u64, c: u64, d: u64, e: u64) = "sol_log_64_";
+    fn log(text: [u8]) = "sol_log_";
+    fn height() -> u64 = "sol_get_stack_height";
+    fn sha256(@ptr vals: [u64], n: u64, @ptr mut out: [u64]) -> u64 = "sol_sha256";
+}
+
+@derive(Copy)
+pub struct Wide { w: [u64; 40] }
+
+@inline(never)
+fn wide(x: u64) -> Wide { Wide { w: [x; 40] } }
+
+@inline(never)
+fn wide_sum(mut a: Wide, i: u64, v: u64) -> u64 {
+    a.w[i] = v
+    let s: u64 = 0
+    for x in a.w { s = s ^ x }
+    s
+}
+
+@inline(never)
+fn seven(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64) -> u64 { a + 2 * b + 3 * c + 4 * d + 5 * e + 6 * f + 7 * g }
+
+fn needs_big(x: u64) -> u64 requires x > 10 { x - 10 }
+
+fn run(op: u8, x: u64, y: u64, data: u64) -> u64 needs { Sys, std.Unsafe } {
+    match op {
+        0 => x * y
+        1 => x + y
+        2 => x - y
+        3 => x * 48271
+        4 => (x.to_i64() / y.to_i64()).to_u64()
+        5 => (x.to_i64() % y.to_i64()).to_u64()
+        6 => x / y
+        7 => { let t: [u64; 4] = [x, y, x ^ y, 7]; t[y] }
+        8 => { let w = wide(x); wide_sum(mut w, y, 99) }
+        9 => seven(x, y, 3, 4, 5, 6, 7)
+        10 => needs_big(x)
+        11 => { Sys.log64(x, y, 3, 4, 5); 0 }
+        12 => { Sys.log("hello from blood"); 0 }
+        13 => {
+            let spans: [u64; 2] = [data, 1]
+            let out: [u64; 4] = [0; 4]
+            let _ = Sys.sha256(spans, 1, mut out)
+            out[0]
+        }
+        14 => { assert x == y; 1 }
+        15 => (x.to_i64() * y.to_i64()).to_u64()
+        16 => x << y
+        17 => Sys.height()
+        18 => x.mul_hi(y)
+        19 => x % y
+        20 => x >> y
+        21 => { let t: [u64; 9] = [x; 9]; let u = t; u[y] = 5; let s: u64 = 0; for v in u { s = s ^ v }; s }
+        _ => 0xffff
+    }
+}
+
+@export("entrypoint")
+pub fn entrypoint(input: u64, ix: u64) -> u64 {
+    provide { Sys, std.Unsafe } {
+        let op = std.ffi.Ptr.from_raw<u8>(ix).read()
+        let x = std.ffi.Ptr.from_raw<u64>(ix + 1).read()
+        let y = std.ffi.Ptr.from_raw<u64>(ix + 9).read()
+        let r = run(op, x, y, ix)
+        Sys.log64(op.to_u64(), x, y, r, 0)
+    }
+    0
+}
+
+/// Keeps `entrypoint` reachable: Blood 0.0.19 emits only what `main` reaches.
+pub fn main() -> u8 { entrypoint(0, 0).to_u8() }

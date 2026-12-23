@@ -28,7 +28,7 @@ const DROPPED_ATTRIBUTES: &[&str] = &[
     "unsafe-fp-math",
 ];
 
-const TLS_ADDRESS: &str = "call ptr @llvm.threadlocal.address.p0(ptr @__blood_rt_tls)";
+const TLS_ADDRESS: &str = "call ptr @llvm.threadlocal.address.p0(ptr @";
 const ZERO_TLS: &str = "getelementptr i8, ptr @__bls_zero_tls, i64 0";
 const UMULO: &str = "@llvm.umul.with.overflow.i64(";
 
@@ -127,7 +127,7 @@ pub fn retarget(ir: &str, options: Options) -> Result<String, Error> {
         }
         let mut line = line.replace(UMULO, "@__bls_umulo(");
         if scope == Scope::ExportWrapper {
-            line = line.replace(TLS_ADDRESS, ZERO_TLS).replace("store volatile", "store").replace("load volatile", "load");
+            line = host_state_is_zero(&line).replace("store volatile", "store").replace("load volatile", "load");
         }
         out.push_str(&calls(&line)?);
         out.push('\n');
@@ -137,6 +137,19 @@ pub fn retarget(ir: &str, options: Options) -> Result<String, Error> {
     }
     out.push_str("@__bls_zero_tls = external hidden constant [512 x i8], align 16\n");
     Ok(out)
+}
+
+/// Points an export wrapper's reads of host thread state (arena base, unwind frame) at zeroes, so
+/// its save and restore code is dead. A body that really opens an arena still names the
+/// thread-local itself, and the backend refuses it.
+fn host_state_is_zero(line: &str) -> String {
+    match line.split_once(TLS_ADDRESS) {
+        Some((before, rest)) => match rest.split_once(')') {
+            Some((_, after)) => format!("{before}{ZERO_TLS}{after}"),
+            None => line.to_string(),
+        },
+        None => line.to_string(),
+    }
 }
 
 /// The name a `declare` line declares.
@@ -242,8 +255,8 @@ mod tests {
 
     #[test]
     fn only_export_wrappers_lose_thread_state() {
-        let wrapper = format!("define ccc i64 @entrypoint(i64 %p0) #0 {{\n  %t = {TLS_ADDRESS}\n  store volatile i64 0, ptr %s, align 8\n}}");
-        let body = format!("define hidden fastcc i64 @f() #0 {{\n  %t = {TLS_ADDRESS}\n  store volatile i64 0, ptr %s, align 8\n}}");
+        let wrapper = format!("define ccc i64 @entrypoint(i64 %p0) #0 {{\n  %t = {TLS_ADDRESS}__blood_arena_wm)\n  store volatile i64 0, ptr %s, align 8\n}}");
+        let body = format!("define hidden fastcc i64 @f() #0 {{\n  %t = {TLS_ADDRESS}__blood_arena_wm)\n  store volatile i64 0, ptr %s, align 8\n}}");
         let out = retarget(&shard(&format!("{wrapper}\n{body}")), Options::default()).unwrap();
         assert_eq!(out.matches(TLS_ADDRESS).count(), 1);
         assert_eq!(out.matches("store volatile").count(), 1);

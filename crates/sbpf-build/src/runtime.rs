@@ -112,14 +112,17 @@ define hidden void @abort() cold noreturn nounwind "no-builtins" {{
   unreachable
 }}
 
-; (al + ah * 2^64) * (bl + bh * 2^64) mod 2^128, from four 32-bit partial products.
+; (al + ah * 2^64) * (bl + bh * 2^64) mod 2^128, from four 32-bit partial products. LLVM knows this
+; shape and would turn it back into a 128-bit multiply, which is a call to __multi3: itself. The empty
+; asm hides one partial product from it.
 define hidden {{ i64, i64 }} @__multi3(i64 %al, i64 %ah, i64 %bl, i64 %bh) nounwind memory(none) "no-builtins" {{
   %a0 = and i64 %al, 4294967295
   %a1 = lshr i64 %al, 32
   %b0 = and i64 %bl, 4294967295
   %b1 = lshr i64 %bl, 32
   %p00 = mul i64 %a0, %b0
-  %p01 = mul i64 %a0, %b1
+  %p01v = mul i64 %a0, %b1
+  %p01 = call i64 asm "", "=r,0"(i64 %p01v) nounwind memory(none)
   %p10 = mul i64 %a1, %b0
   %p11 = mul i64 %a1, %b1
   %c0 = lshr i64 %p00, 32
@@ -182,12 +185,13 @@ fn header() -> String {
 }
 
 /// The v3 image layout: read-only data at 0, code at 4 GiB, and nothing writable. `BYTE(0)` keeps
-/// real constants off address 0.
+/// real constants off address 0. Blood aligns functions with loops to 64 bytes; `SUBALIGN` removes the
+/// padding, which the VM would read as an invalid instruction.
 pub const LINKER_SCRIPT: &str = "\
 SECTIONS
 {
   .rodata 0x000000000 : SUBALIGN(8) { BYTE(0); *(.rodata*) *(.data.rel.ro*) . = ALIGN(8); } :rodata
-  .text 0x100000000 : { *(.text*) } :text
+  .text 0x100000000 : SUBALIGN(8) { *(.text*) } :text
   /DISCARD/ : { *(.comment*) *(.eh_frame*) *(*hash*) *(.bss*) *(.data*) *(.rel.dyn*) *(.dynamic) *(.dynsym) *(.dynstr) }
 }
 PHDRS { rodata PT_LOAD FLAGS(4); text PT_LOAD FLAGS(1); other PT_NULL FLAGS(0); }

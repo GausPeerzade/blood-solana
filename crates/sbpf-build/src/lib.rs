@@ -120,22 +120,25 @@ fn link(tools: &Toolchain, ir: &Path, work: &Path, program: &Path, options: reta
         .args(&bitcode))?;
     let object = work.join("program.o");
     let support = work.join("libcalls.o");
-    clang(tools, &["-ffunction-sections", "-fdata-sections", "-fstack-size-section"], &merged, &object)?;
+    clang(tools, &["-ffunction-sections", "-fdata-sections", "-fstack-size-section"], &merged, &object).map_err(explain)?;
     clang(tools, &["-ffunction-sections"], &libcalls, &support)?;
     run(Command::new(&tools.lld)
         .args(image_args(program))
         .args(["-Bsymbolic", "--no-undefined", "--gc-sections", "-s"])
         .args([&object, &support]))
-    .map_err(explain_undefined)?;
+    .map_err(explain)?;
     Ok(object)
 }
 
-/// Most undefined symbols mean one thing: the program reached Blood's hosted runtime.
-fn explain_undefined(log: String) -> String {
-    if !log.contains("undefined") {
+/// Names the usual cause behind the two ways a program that reaches Blood's hosted runtime fails:
+/// thread-local storage in the backend, or an undefined symbol at link.
+fn explain(log: String) -> String {
+    if !log.contains("GlobalTLSAddress") && !log.contains("undefined") {
         return log;
     }
-    format!("the program reaches Blood's hosted runtime, which does not exist on chain. The usual cause is an owned `str`, `Vec`, `Map` or string formatting: on-chain code must not allocate.\n{log}")
+    // The backend prints its own stack after the first two lines.
+    let short: Vec<&str> = log.lines().take_while(|l| !l.starts_with("PLEASE submit")).collect();
+    format!("the program reaches Blood's hosted runtime, which does not exist on chain. The usual cause is an owned `str`, `Vec`, `Map` or string formatting: on-chain code must not allocate.\n{}", short.join("\n"))
 }
 
 fn write(dir: &Path, name: &str, text: &str) -> Result<PathBuf, String> {
