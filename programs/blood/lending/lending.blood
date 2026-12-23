@@ -44,9 +44,9 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Sysvar, solana.Output } 
         let utilization = solana.mul_div(borrowed, ONE, total)?
         let rate = borrow_rate(utilization, state.u64(32), state.u64(40), state.u64(48), state.u64(56))?
         // Interest for the elapsed part of a year, with 1e12 as 100%, rounded up for the lenders.
-        let growth = solana.mul_div_up(solana.checked_mul(rate, 1000)?, now - last, YEAR)?
-        borrowed = sum(borrowed, solana.mul_div_up(borrowed, growth, INDEX_ONE)?)?
-        index = sum(index, solana.mul_div_up(index, growth, INDEX_ONE)?)?
+        let growth = solana.mul_div_up_by(solana.checked_mul(rate, 1000)?, now - last, YEAR)?
+        borrowed = sum(borrowed, solana.mul_div_up_by(borrowed, growth, INDEX_ONE)?)?
+        index = sum(index, solana.mul_div_up_by(index, growth, INDEX_ONE)?)?
         state.set_u64(8, borrowed)
         state.set_u64(16, index)
     }
@@ -54,9 +54,9 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Sysvar, solana.Output } 
     if index < INDEX_ONE { fail .InvalidAccountData }
     state.set_u64(24, now)
 
-    let debt = solana.mul_div_up(data.u64(8), index, INDEX_ONE)?
-    let value = solana.mul_div(data.u64(0), state.u64(72), ONE)?
-    if debt > solana.mul_div(value, state.u64(64), ONE)? { fail .Custom(2) }
+    let debt = solana.mul_div_up_by(data.u64(8), index, INDEX_ONE)?
+    let value = solana.mul_div_by(data.u64(0), state.u64(72), ONE)?
+    if debt > solana.mul_div_by(value, state.u64(64), ONE)? { fail .Custom(2) }
     solana.return_u64(debt)
 }
 

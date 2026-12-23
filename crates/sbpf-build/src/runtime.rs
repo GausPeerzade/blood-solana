@@ -28,6 +28,122 @@ define hidden i32 @__bls_memcmp(ptr %a, ptr %b, i64 %n) alwaysinline nounwind {
   ret i32 %v
 }
 
+; The SDK's working memory at the start of the heap, one pointer for all of it. The empty asm hides that
+; the address is a constant. LLVM would otherwise build each address anew, and would not see that two
+; constant addresses are different places.
+define hidden ptr @__bls_slots() alwaysinline nounwind memory(none) {
+  %p = call align 8 ptr asm "", "=r,0"(i64 12884901888) nounwind memory(none)
+  ret ptr %p
+}
+define hidden i64 @__bls_slot(i64 %off) alwaysinline nounwind {
+  %b = call ptr @__bls_slots()
+  %p = getelementptr i8, ptr %b, i64 %off
+  %v = ptrtoint ptr %p to i64
+  ret i64 %v
+}
+define hidden i8 @__bls_slot_load_u8(i64 %off) alwaysinline nounwind {
+  %b = call ptr @__bls_slots()
+  %p = getelementptr i8, ptr %b, i64 %off
+  %v = load i8, ptr %p, align 1
+  ret i8 %v
+}
+define hidden i64 @__bls_slot_load_u64(i64 %off) alwaysinline nounwind {
+  %b = call ptr @__bls_slots()
+  %p = getelementptr i8, ptr %b, i64 %off
+  %v = load i64, ptr %p, align 1
+  ret i64 %v
+}
+define hidden void @__bls_slot_store_u8(i64 %off, i8 %v) alwaysinline nounwind {
+  %b = call ptr @__bls_slots()
+  %p = getelementptr i8, ptr %b, i64 %off
+  store i8 %v, ptr %p, align 1
+  ret void
+}
+define hidden void @__bls_slot_store_u16(i64 %off, i16 %v) alwaysinline nounwind {
+  %b = call ptr @__bls_slots()
+  %p = getelementptr i8, ptr %b, i64 %off
+  store i16 %v, ptr %p, align 1
+  ret void
+}
+define hidden void @__bls_slot_store_u32(i64 %off, i32 %v) alwaysinline nounwind {
+  %b = call ptr @__bls_slots()
+  %p = getelementptr i8, ptr %b, i64 %off
+  store i32 %v, ptr %p, align 1
+  ret void
+}
+define hidden void @__bls_slot_store_u64(i64 %off, i64 %v) alwaysinline nounwind {
+  %b = call ptr @__bls_slots()
+  %p = getelementptr i8, ptr %b, i64 %off
+  store i64 %v, ptr %p, align 1
+  ret void
+}
+
+@.derived_marker = private unnamed_addr constant [21 x i8] c"ProgramDerivedAddress", align 1
+define hidden i64 @__bls_derived_marker() alwaysinline nounwind memory(none) {
+  ret i64 ptrtoint (ptr @.derived_marker to i64)
+}
+
+; A call's record of one account: its address in the meta at %meta, and at %info the fields of
+; `SolAccountInfo` the runtime reads, which end before the flags and the rent epoch. %at is the account's
+; header. One register steps through the header: the empty asm stops LLVM from computing each address
+; from %at again, which takes a copy more.
+define hidden void @__bls_slot_store_account(i64 %meta, i64 %info, i64 %at) alwaysinline nounwind {
+  %b = call ptr @__bls_slots()
+  %m = getelementptr i8, ptr %b, i64 %meta
+  %i0 = getelementptr i8, ptr %b, i64 %info
+  %i8 = getelementptr i8, ptr %i0, i64 8
+  %i16 = getelementptr i8, ptr %i0, i64 16
+  %i24 = getelementptr i8, ptr %i0, i64 24
+  %i32 = getelementptr i8, ptr %i0, i64 32
+  %h = inttoptr i64 %at to ptr
+  %l = getelementptr i8, ptr %h, i64 80
+  %len = load i64, ptr %l, align 8
+  store i64 %len, ptr %i16, align 8
+  %address = add i64 %at, 8
+  store i64 %address, ptr %m, align 8
+  store i64 %address, ptr %i0, align 8
+  %a = call i64 asm "", "=r,0"(i64 %address) nounwind memory(none)
+  %owner = add i64 %a, 32
+  store i64 %owner, ptr %i32, align 8
+  %o = call i64 asm "", "=r,0"(i64 %owner) nounwind memory(none)
+  %lamports = add i64 %o, 32
+  store i64 %lamports, ptr %i8, align 8
+  %p = call i64 asm "", "=r,0"(i64 %lamports) nounwind memory(none)
+  %data = add i64 %p, 16
+  store i64 %data, ptr %i24, align 8
+  ret void
+}
+
+; The 128-bit product of two u64s, from four 32-bit partial products. The empty asm hides one of them:
+; LLVM would recognise the shape and call __multi3.
+define hidden i128 @__bls_mul_wide(i128 %wa, i128 %wb) alwaysinline nounwind memory(none) {
+  %a = trunc i128 %wa to i64
+  %b = trunc i128 %wb to i64
+  %a0 = and i64 %a, 4294967295
+  %a1 = lshr i64 %a, 32
+  %b0 = and i64 %b, 4294967295
+  %b1 = lshr i64 %b, 32
+  %p00 = mul i64 %a0, %b0
+  %p10 = mul i64 %a1, %b0
+  %p11 = mul i64 %a1, %b1
+  %p01 = mul i64 %a0, %b1
+  %q01 = call i64 asm "", "=r,0"(i64 %p01) nounwind memory(none)
+  %c00 = lshr i64 %p00, 32
+  %middle = add i64 %p10, %c00
+  %ml = and i64 %middle, 4294967295
+  %mh = lshr i64 %middle, 32
+  %carry = add i64 %q01, %ml
+  %ch = lshr i64 %carry, 32
+  %h0 = add i64 %p11, %mh
+  %hi = add i64 %h0, %ch
+  %lo = mul i64 %a, %b
+  %whi = zext i64 %hi to i128
+  %wlo = zext i64 %lo to i128
+  %top = shl i128 %whi, 64
+  %r = or disjoint i128 %top, %wlo
+  ret i128 %r
+}
+
 ; Checked u64 multiply. The backend would widen to 128 bits and call __multi3; one division
 ; decides the same question in 4 to 6 units. The empty asm stops LLVM from recognising the idiom
 ; and turning it back. A constant operand divides at compile time.

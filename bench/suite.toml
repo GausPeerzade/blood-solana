@@ -215,6 +215,9 @@ cargo = "programs/pinocchio/vault"
 [[group.implementation]]
 label = "Native Rust"
 cargo = "programs/native/vault"
+differs = [
+  { case = "cannot withdraw from an address on the curve", why = "Refused before the call: it derives the address with the runtime's own check" },
+]
 
 [[group.implementation]]
 label = "Anchor"
@@ -223,6 +226,9 @@ differs = [
   { case = "refuses an unsigned owner", why = "Anchor reports AccountNotSigner (3010)" },
   { case = "refuses another owner's vault", why = "Anchor reports ConstraintSeeds (2006)" },
   { case = "refuses a wrong bump", why = "Anchor reports ConstraintSeeds (2006)" },
+  { case = "refuses a wrong bump for a deposit", why = "Anchor reports ConstraintSeeds (2006)" },
+  { case = "refuses to deposit where nobody can withdraw", why = "Anchor reports ConstraintSeeds (2006)" },
+  { case = "cannot withdraw from an address on the curve", why = "Anchor reports ConstraintSeeds (2006), before the call" },
   { case = "refuses an unknown action", why = "Anchor reports InstructionFallbackNotFound (101)" },
   { case = "refuses a fake system program", why = "Anchor reports InvalidProgramId (3008)" },
   { case = "refuses long data", why = "Anchor accepts it: bytes after the arguments are ignored" },

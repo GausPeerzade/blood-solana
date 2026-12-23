@@ -12,7 +12,7 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 
 ## Phase 2: native programs
 
-- [x] First milestone: a counter with no Rust on chain, running in LiteSVM, 29 CU
+- [x] First milestone: a counter with no Rust on chain, running in LiteSVM, 28 CU
 - [x] Entrypoint, account access, owner, writable and signer checks, checked arithmetic, errors
 - [x] Scalar baseline kept as a regression test. It is a reconstruction: 43 CU inline and 50 external
       here, 49 and 50 in the original, whose account handler was not available
@@ -30,12 +30,14 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 
 ## Phase 5: tools
 
+- [x] Setup on macOS for Apple silicon, without the validator
 - [x] `init`, `build`, `test`, `benchmark`, `verify`
 - [x] `deploy` with the Solana CLI, read back and compared; refuses anything but a test network
 - [x] Local validator test (`scripts/localnet.sh`, Solana 4.3.2 with mainnet's active features): all eleven
       programs deployed and one upgraded. Seven were called, and every case that is also in the results
       table cost the same units as in LiteSVM. `accounts`, `escrow`, `amm` and `lending` were deployed there
-      but not called
+      but not called. This was before section headers were dropped from the output; programs without them
+      were run in LiteSVM and checked by agave's loader, not yet deployed to a validator
 - [ ] Interface descriptions, clients, declarative constraints, formal verification: looked at only
       (`docs/proposals.md`)
 

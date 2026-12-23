@@ -5,13 +5,14 @@
     "version": 0,
     "file_bytes": 3528,
     "instructions": 324,
-    "rebuild_ms": 164,
+    "rebuild_ms": 145,
     "cases_passed": 10,
     "differs": [],
     "measured": [
       {
         "case": "adds one",
         "units": 43,
+        "own_units": 43,
         "stack_bytes": 8,
         "heap_bytes": 0
       }
@@ -23,13 +24,14 @@
     "version": 0,
     "file_bytes": 3584,
     "instructions": 331,
-    "rebuild_ms": 165,
+    "rebuild_ms": 155,
     "cases_passed": 10,
     "differs": [],
     "measured": [
       {
         "case": "adds one",
         "units": 50,
+        "own_units": 50,
         "stack_bytes": 8,
         "heap_bytes": 0
       }
@@ -41,13 +43,14 @@
     "version": 0,
     "file_bytes": 3584,
     "instructions": 331,
-    "rebuild_ms": 166,
+    "rebuild_ms": 143,
     "cases_passed": 10,
     "differs": [],
     "measured": [
       {
         "case": "adds one",
         "units": 50,
+        "own_units": 50,
         "stack_bytes": 8,
         "heap_bytes": 0
       }
@@ -57,15 +60,16 @@
     "group": "noop",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 624,
+    "file_bytes": 200,
     "instructions": 2,
-    "rebuild_ms": 632,
+    "rebuild_ms": 818,
     "cases_passed": 1,
     "differs": [],
     "measured": [
       {
         "case": "does nothing",
         "units": 2,
+        "own_units": 2,
         "stack_bytes": 0,
         "heap_bytes": 0
       }
@@ -75,15 +79,16 @@
     "group": "noop",
     "label": "Pinocchio",
     "version": 3,
-    "file_bytes": 544,
+    "file_bytes": 200,
     "instructions": 2,
-    "rebuild_ms": 128,
+    "rebuild_ms": 118,
     "cases_passed": 1,
     "differs": [],
     "measured": [
       {
         "case": "does nothing",
         "units": 2,
+        "own_units": 2,
         "stack_bytes": 0,
         "heap_bytes": 0
       }
@@ -93,15 +98,16 @@
     "group": "noop",
     "label": "Native Rust",
     "version": 3,
-    "file_bytes": 8064,
+    "file_bytes": 7736,
     "instructions": 771,
-    "rebuild_ms": 348,
+    "rebuild_ms": 470,
     "cases_passed": 1,
     "differs": [],
     "measured": [
       {
         "case": "does nothing",
         "units": 236,
+        "own_units": 236,
         "stack_bytes": 96,
         "heap_bytes": 128
       }
@@ -111,15 +117,16 @@
     "group": "noop",
     "label": "Anchor",
     "version": 3,
-    "file_bytes": 31040,
+    "file_bytes": 30712,
     "instructions": 3063,
-    "rebuild_ms": 680,
+    "rebuild_ms": 446,
     "cases_passed": 1,
     "differs": [],
     "measured": [
       {
         "case": "does nothing",
         "units": 364,
+        "own_units": 264,
         "stack_bytes": 104,
         "heap_bytes": 128
       }
@@ -129,15 +136,16 @@
     "group": "counter",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 1504,
-    "instructions": 90,
-    "rebuild_ms": 610,
+    "file_bytes": 496,
+    "instructions": 34,
+    "rebuild_ms": 821,
     "cases_passed": 10,
     "differs": [],
     "measured": [
       {
         "case": "adds one",
-        "units": 29,
+        "units": 28,
+        "own_units": 28,
         "stack_bytes": 0,
         "heap_bytes": 0
       }
@@ -147,15 +155,16 @@
     "group": "counter",
     "label": "Pinocchio",
     "version": 3,
-    "file_bytes": 848,
+    "file_bytes": 504,
     "instructions": 35,
-    "rebuild_ms": 140,
+    "rebuild_ms": 122,
     "cases_passed": 10,
     "differs": [],
     "measured": [
       {
         "case": "adds one",
         "units": 27,
+        "own_units": 27,
         "stack_bytes": 0,
         "heap_bytes": 0
       }
@@ -165,15 +174,16 @@
     "group": "counter",
     "label": "Native Rust",
     "version": 3,
-    "file_bytes": 8568,
+    "file_bytes": 8240,
     "instructions": 828,
-    "rebuild_ms": 390,
+    "rebuild_ms": 298,
     "cases_passed": 10,
     "differs": [],
     "measured": [
       {
         "case": "adds one",
         "units": 283,
+        "own_units": 283,
         "stack_bytes": 96,
         "heap_bytes": 128
       }
@@ -183,9 +193,9 @@
     "group": "counter",
     "label": "Anchor",
     "version": 3,
-    "file_bytes": 90104,
+    "file_bytes": 89808,
     "instructions": 8623,
-    "rebuild_ms": 1002,
+    "rebuild_ms": 639,
     "cases_passed": 5,
     "differs": [
       {
@@ -218,6 +228,7 @@
       {
         "case": "adds one",
         "units": 1039,
+        "own_units": 919,
         "stack_bytes": 344,
         "heap_bytes": 176
       }
@@ -227,21 +238,23 @@
     "group": "arithmetic",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 1944,
-    "instructions": 144,
-    "rebuild_ms": 648,
+    "file_bytes": 728,
+    "instructions": 62,
+    "rebuild_ms": 888,
     "cases_passed": 8,
     "differs": [],
     "measured": [
       {
         "case": "ten rounds",
-        "units": 205,
+        "units": 202,
+        "own_units": 102,
         "stack_bytes": 0,
         "heap_bytes": 8
       },
       {
         "case": "a thousand rounds",
-        "units": 8125,
+        "units": 8122,
+        "own_units": 8022,
         "stack_bytes": 0,
         "heap_bytes": 8
       }
@@ -251,21 +264,23 @@
     "group": "arithmetic",
     "label": "Pinocchio",
     "version": 3,
-    "file_bytes": 1344,
+    "file_bytes": 1000,
     "instructions": 97,
-    "rebuild_ms": 151,
+    "rebuild_ms": 127,
     "cases_passed": 8,
     "differs": [],
     "measured": [
       {
         "case": "ten rounds",
         "units": 190,
+        "own_units": 90,
         "stack_bytes": 8,
         "heap_bytes": 0
       },
       {
         "case": "a thousand rounds",
         "units": 7120,
+        "own_units": 7020,
         "stack_bytes": 8,
         "heap_bytes": 0
       }
@@ -275,21 +290,23 @@
     "group": "arithmetic",
     "label": "Pinocchio, plain checked_mul",
     "version": 3,
-    "file_bytes": 1216,
+    "file_bytes": 872,
     "instructions": 82,
-    "rebuild_ms": 135,
+    "rebuild_ms": 126,
     "cases_passed": 8,
     "differs": [],
     "measured": [
       {
         "case": "ten rounds",
         "units": 695,
+        "own_units": 595,
         "stack_bytes": 16,
         "heap_bytes": 0
       },
       {
         "case": "a thousand rounds",
         "units": 58115,
+        "own_units": 58015,
         "stack_bytes": 16,
         "heap_bytes": 0
       }
@@ -299,21 +316,23 @@
     "group": "arithmetic",
     "label": "Native Rust",
     "version": 3,
-    "file_bytes": 8912,
+    "file_bytes": 8584,
     "instructions": 874,
-    "rebuild_ms": 349,
+    "rebuild_ms": 292,
     "cases_passed": 8,
     "differs": [],
     "measured": [
       {
         "case": "ten rounds",
         "units": 718,
+        "own_units": 618,
         "stack_bytes": 56,
         "heap_bytes": 0
       },
       {
         "case": "a thousand rounds",
         "units": 57148,
+        "own_units": 57048,
         "stack_bytes": 56,
         "heap_bytes": 0
       }
@@ -323,9 +342,9 @@
     "group": "arithmetic",
     "label": "Anchor",
     "version": 3,
-    "file_bytes": 80656,
+    "file_bytes": 80328,
     "instructions": 7527,
-    "rebuild_ms": 795,
+    "rebuild_ms": 509,
     "cases_passed": 6,
     "differs": [
       {
@@ -343,12 +362,14 @@
       {
         "case": "ten rounds",
         "units": 860,
+        "own_units": 660,
         "stack_bytes": 48,
         "heap_bytes": 16
       },
       {
         "case": "a thousand rounds",
         "units": 57290,
+        "own_units": 57090,
         "stack_bytes": 48,
         "heap_bytes": 16
       }
@@ -358,21 +379,23 @@
     "group": "accounts",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 872,
-    "instructions": 32,
-    "rebuild_ms": 663,
+    "file_bytes": 456,
+    "instructions": 33,
+    "rebuild_ms": 805,
     "cases_passed": 5,
     "differs": [],
     "measured": [
       {
         "case": "five accounts",
-        "units": 192,
+        "units": 193,
+        "own_units": 93,
         "stack_bytes": 0,
         "heap_bytes": 8
       },
       {
         "case": "eleven accounts",
-        "units": 291,
+        "units": 292,
+        "own_units": 192,
         "stack_bytes": 0,
         "heap_bytes": 8
       }
@@ -382,21 +405,23 @@
     "group": "accounts",
     "label": "Pinocchio",
     "version": 3,
-    "file_bytes": 768,
+    "file_bytes": 424,
     "instructions": 30,
-    "rebuild_ms": 153,
+    "rebuild_ms": 125,
     "cases_passed": 5,
     "differs": [],
     "measured": [
       {
         "case": "five accounts",
         "units": 181,
+        "own_units": 81,
         "stack_bytes": 8,
         "heap_bytes": 0
       },
       {
         "case": "eleven accounts",
         "units": 259,
+        "own_units": 159,
         "stack_bytes": 8,
         "heap_bytes": 0
       }
@@ -406,21 +431,23 @@
     "group": "accounts",
     "label": "Native Rust",
     "version": 3,
-    "file_bytes": 11672,
+    "file_bytes": 11360,
     "instructions": 1184,
-    "rebuild_ms": 416,
+    "rebuild_ms": 292,
     "cases_passed": 5,
     "differs": [],
     "measured": [
       {
         "case": "five accounts",
         "units": 1234,
+        "own_units": 1134,
         "stack_bytes": 104,
         "heap_bytes": 608
       },
       {
         "case": "eleven accounts",
         "units": 2527,
+        "own_units": 2427,
         "stack_bytes": 104,
         "heap_bytes": 1328
       }
@@ -430,21 +457,23 @@
     "group": "accounts",
     "label": "Anchor",
     "version": 3,
-    "file_bytes": 31976,
+    "file_bytes": 31664,
     "instructions": 3144,
-    "rebuild_ms": 650,
+    "rebuild_ms": 436,
     "cases_passed": 5,
     "differs": [],
     "measured": [
       {
         "case": "five accounts",
         "units": 1370,
+        "own_units": 1170,
         "stack_bytes": 104,
         "heap_bytes": 616
       },
       {
         "case": "eleven accounts",
         "units": 2652,
+        "own_units": 2452,
         "stack_bytes": 104,
         "heap_bytes": 1336
       }
@@ -454,22 +483,24 @@
     "group": "pda",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 2424,
-    "instructions": 173,
-    "rebuild_ms": 674,
+    "file_bytes": 840,
+    "instructions": 77,
+    "rebuild_ms": 812,
     "cases_passed": 8,
     "differs": [],
     "measured": [
       {
         "case": "finds the bump",
-        "units": 1586,
-        "stack_bytes": 8,
+        "units": 1557,
+        "own_units": 57,
+        "stack_bytes": 0,
         "heap_bytes": 48
       },
       {
         "case": "checks a known bump",
-        "units": 1596,
-        "stack_bytes": 8,
+        "units": 1562,
+        "own_units": 62,
+        "stack_bytes": 0,
         "heap_bytes": 72
       }
     ]
@@ -478,21 +509,23 @@
     "group": "pda",
     "label": "Pinocchio",
     "version": 3,
-    "file_bytes": 1256,
+    "file_bytes": 912,
     "instructions": 87,
-    "rebuild_ms": 145,
+    "rebuild_ms": 126,
     "cases_passed": 8,
     "differs": [],
     "measured": [
       {
         "case": "finds the bump",
         "units": 1545,
+        "own_units": 45,
         "stack_bytes": 32,
         "heap_bytes": 0
       },
       {
         "case": "checks a known bump",
         "units": 1547,
+        "own_units": 47,
         "stack_bytes": 48,
         "heap_bytes": 0
       }
@@ -502,21 +535,23 @@
     "group": "pda",
     "label": "Native Rust",
     "version": 3,
-    "file_bytes": 9192,
+    "file_bytes": 8880,
     "instructions": 884,
-    "rebuild_ms": 370,
+    "rebuild_ms": 290,
     "cases_passed": 8,
     "differs": [],
     "measured": [
       {
         "case": "finds the bump",
         "units": 1993,
+        "own_units": 493,
         "stack_bytes": 160,
         "heap_bytes": 248
       },
       {
         "case": "checks a known bump",
         "units": 1992,
+        "own_units": 492,
         "stack_bytes": 144,
         "heap_bytes": 248
       }
@@ -526,9 +561,9 @@
     "group": "pda",
     "label": "Anchor",
     "version": 3,
-    "file_bytes": 84000,
+    "file_bytes": 83696,
     "instructions": 7860,
-    "rebuild_ms": 840,
+    "rebuild_ms": 549,
     "cases_passed": 2,
     "differs": [
       {
@@ -566,12 +601,14 @@
       {
         "case": "finds the bump",
         "units": 2151,
+        "own_units": 551,
         "stack_bytes": 240,
         "heap_bytes": 248
       },
       {
         "case": "checks a known bump",
         "units": 2170,
+        "own_units": 570,
         "stack_bytes": 296,
         "heap_bytes": 248
       }
@@ -581,17 +618,18 @@
     "group": "cpi",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 2136,
-    "instructions": 159,
-    "rebuild_ms": 688,
+    "file_bytes": 992,
+    "instructions": 83,
+    "rebuild_ms": 811,
     "cases_passed": 6,
     "differs": [],
     "measured": [
       {
         "case": "transfers",
-        "units": 1192,
+        "units": 1171,
+        "own_units": 75,
         "stack_bytes": 0,
-        "heap_bytes": 208
+        "heap_bytes": 176
       }
     ]
   },
@@ -599,15 +637,16 @@
     "group": "cpi",
     "label": "Pinocchio",
     "version": 3,
-    "file_bytes": 1208,
+    "file_bytes": 864,
     "instructions": 81,
-    "rebuild_ms": 175,
+    "rebuild_ms": 127,
     "cases_passed": 6,
     "differs": [],
     "measured": [
       {
         "case": "transfers",
         "units": 1171,
+        "own_units": 75,
         "stack_bytes": 168,
         "heap_bytes": 0
       }
@@ -617,15 +656,16 @@
     "group": "cpi",
     "label": "Native Rust",
     "version": 3,
-    "file_bytes": 48696,
+    "file_bytes": 48384,
     "instructions": 4898,
-    "rebuild_ms": 705,
+    "rebuild_ms": 400,
     "cases_passed": 6,
     "differs": [],
     "measured": [
       {
         "case": "transfers",
         "units": 2178,
+        "own_units": 1072,
         "stack_bytes": 432,
         "heap_bytes": 520
       }
@@ -635,9 +675,9 @@
     "group": "cpi",
     "label": "Anchor",
     "version": 3,
-    "file_bytes": 101072,
+    "file_bytes": 100760,
     "instructions": 9642,
-    "rebuild_ms": 1069,
+    "rebuild_ms": 588,
     "cases_passed": 3,
     "differs": [
       {
@@ -660,6 +700,7 @@
       {
         "case": "transfers",
         "units": 2203,
+        "own_units": 1007,
         "stack_bytes": 448,
         "heap_bytes": 448
       }
@@ -669,17 +710,18 @@
     "group": "token",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 2368,
-    "instructions": 184,
-    "rebuild_ms": 799,
+    "file_bytes": 1160,
+    "instructions": 100,
+    "rebuild_ms": 858,
     "cases_passed": 6,
     "differs": [],
     "measured": [
       {
         "case": "transfers",
-        "units": 1144,
+        "units": 1115,
+        "own_units": 93,
         "stack_bytes": 0,
-        "heap_bytes": 280
+        "heap_bytes": 232
       }
     ]
   },
@@ -687,15 +729,16 @@
     "group": "token",
     "label": "Pinocchio",
     "version": 3,
-    "file_bytes": 1416,
+    "file_bytes": 1072,
     "instructions": 103,
-    "rebuild_ms": 165,
+    "rebuild_ms": 134,
     "cases_passed": 6,
     "differs": [],
     "measured": [
       {
         "case": "transfers",
         "units": 1119,
+        "own_units": 97,
         "stack_bytes": 232,
         "heap_bytes": 0
       }
@@ -705,15 +748,16 @@
     "group": "token",
     "label": "Native Rust",
     "version": 3,
-    "file_bytes": 13504,
+    "file_bytes": 13176,
     "instructions": 1380,
-    "rebuild_ms": 448,
+    "rebuild_ms": 323,
     "cases_passed": 6,
     "differs": [],
     "measured": [
       {
         "case": "transfers",
         "units": 2454,
+        "own_units": 1411,
         "stack_bytes": 424,
         "heap_bytes": 712
       }
@@ -723,9 +767,9 @@
     "group": "token",
     "label": "Anchor",
     "version": 3,
-    "file_bytes": 101280,
+    "file_bytes": 100968,
     "instructions": 9858,
-    "rebuild_ms": 1283,
+    "rebuild_ms": 714,
     "cases_passed": 2,
     "differs": [
       {
@@ -753,6 +797,7 @@
       {
         "case": "transfers",
         "units": 3904,
+        "own_units": 2712,
         "stack_bytes": 1384,
         "heap_bytes": 688
       }
@@ -762,22 +807,24 @@
     "group": "vault",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 3584,
-    "instructions": 313,
-    "rebuild_ms": 740,
-    "cases_passed": 11,
+    "file_bytes": 2224,
+    "instructions": 236,
+    "rebuild_ms": 836,
+    "cases_passed": 14,
     "differs": [],
     "measured": [
       {
         "case": "deposits",
-        "units": 2796,
-        "stack_bytes": 80,
-        "heap_bytes": 280
+        "units": 2731,
+        "own_units": 135,
+        "stack_bytes": 24,
+        "heap_bytes": 248
       },
       {
         "case": "withdraws",
-        "units": 2801,
-        "stack_bytes": 80,
+        "units": 1384,
+        "own_units": 141,
+        "stack_bytes": 32,
         "heap_bytes": 296
       }
     ]
@@ -786,22 +833,24 @@
     "group": "vault",
     "label": "Pinocchio",
     "version": 3,
-    "file_bytes": 2048,
-    "instructions": 187,
-    "rebuild_ms": 179,
-    "cases_passed": 11,
+    "file_bytes": 1912,
+    "instructions": 209,
+    "rebuild_ms": 136,
+    "cases_passed": 14,
     "differs": [],
     "measured": [
       {
         "case": "deposits",
-        "units": 2709,
-        "stack_bytes": 224,
+        "units": 2711,
+        "own_units": 115,
+        "stack_bytes": 248,
         "heap_bytes": 0
       },
       {
         "case": "withdraws",
-        "units": 2712,
-        "stack_bytes": 240,
+        "units": 1360,
+        "own_units": 117,
+        "stack_bytes": 264,
         "heap_bytes": 0
       }
     ]
@@ -810,21 +859,29 @@
     "group": "vault",
     "label": "Native Rust",
     "version": 3,
-    "file_bytes": 50368,
+    "file_bytes": 50072,
     "instructions": 5083,
-    "rebuild_ms": 634,
-    "cases_passed": 11,
-    "differs": [],
+    "rebuild_ms": 427,
+    "cases_passed": 13,
+    "differs": [
+      {
+        "case": "cannot withdraw from an address on the curve",
+        "result": "InvalidSeeds",
+        "why": "Refused before the call: it derives the address with the runtime's own check"
+      }
+    ],
     "measured": [
       {
         "case": "deposits",
         "units": 3740,
+        "own_units": 1134,
         "stack_bytes": 512,
         "heap_bytes": 520
       },
       {
         "case": "withdraws",
         "units": 3749,
+        "own_units": 1143,
         "stack_bytes": 536,
         "heap_bytes": 520
       }
@@ -834,9 +891,9 @@
     "group": "vault",
     "label": "Anchor",
     "version": 3,
-    "file_bytes": 105616,
+    "file_bytes": 105320,
     "instructions": 10147,
-    "rebuild_ms": 1004,
+    "rebuild_ms": 605,
     "cases_passed": 5,
     "differs": [
       {
@@ -853,6 +910,21 @@
         "case": "refuses a wrong bump",
         "result": "Custom(2006)",
         "why": "Anchor reports ConstraintSeeds (2006)"
+      },
+      {
+        "case": "refuses a wrong bump for a deposit",
+        "result": "Custom(2006)",
+        "why": "Anchor reports ConstraintSeeds (2006)"
+      },
+      {
+        "case": "refuses to deposit where nobody can withdraw",
+        "result": "Custom(2006)",
+        "why": "Anchor reports ConstraintSeeds (2006)"
+      },
+      {
+        "case": "cannot withdraw from an address on the curve",
+        "result": "Custom(2006)",
+        "why": "Anchor reports ConstraintSeeds (2006), before the call"
       },
       {
         "case": "refuses an unknown action",
@@ -874,12 +946,14 @@
       {
         "case": "deposits",
         "units": 3852,
+        "own_units": 1136,
         "stack_bytes": 616,
         "heap_bytes": 448
       },
       {
         "case": "withdraws",
         "units": 3884,
+        "own_units": 1168,
         "stack_bytes": 720,
         "heap_bytes": 448
       }
@@ -889,17 +963,18 @@
     "group": "escrow",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 6872,
-    "instructions": 690,
-    "rebuild_ms": 844,
+    "file_bytes": 4768,
+    "instructions": 531,
+    "rebuild_ms": 923,
     "cases_passed": 16,
     "differs": [],
     "measured": [
       {
         "case": "settles",
-        "units": 5290,
-        "stack_bytes": 136,
-        "heap_bytes": 368
+        "units": 3727,
+        "own_units": 472,
+        "stack_bytes": 72,
+        "heap_bytes": 352
       }
     ]
   },
@@ -907,16 +982,17 @@
     "group": "escrow",
     "label": "Pinocchio",
     "version": 3,
-    "file_bytes": 4392,
-    "instructions": 452,
-    "rebuild_ms": 201,
+    "file_bytes": 4112,
+    "instructions": 456,
+    "rebuild_ms": 153,
     "cases_passed": 16,
     "differs": [],
     "measured": [
       {
         "case": "settles",
-        "units": 5037,
-        "stack_bytes": 400,
+        "units": 3688,
+        "own_units": 433,
+        "stack_bytes": 432,
         "heap_bytes": 0
       }
     ]
@@ -925,15 +1001,16 @@
     "group": "escrow",
     "label": "Native Rust",
     "version": 3,
-    "file_bytes": 27248,
+    "file_bytes": 26952,
     "instructions": 2993,
-    "rebuild_ms": 600,
+    "rebuild_ms": 399,
     "cases_passed": 16,
     "differs": [],
     "measured": [
       {
         "case": "settles",
         "units": 8922,
+        "own_units": 4151,
         "stack_bytes": 1016,
         "heap_bytes": 1624
       }
@@ -943,9 +1020,9 @@
     "group": "escrow",
     "label": "Anchor",
     "version": 3,
-    "file_bytes": 120528,
+    "file_bytes": 120248,
     "instructions": 12093,
-    "rebuild_ms": 1638,
+    "rebuild_ms": 821,
     "cases_passed": 4,
     "differs": [
       {
@@ -1013,6 +1090,7 @@
       {
         "case": "settles",
         "units": 13177,
+        "own_units": 8239,
         "stack_bytes": 2544,
         "heap_bytes": 1608
       }
@@ -1022,23 +1100,25 @@
     "group": "amm",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 7168,
-    "instructions": 728,
-    "rebuild_ms": 808,
+    "file_bytes": 5544,
+    "instructions": 616,
+    "rebuild_ms": 911,
     "cases_passed": 30,
     "differs": [],
     "measured": [
       {
         "case": "small swap",
-        "units": 4038,
-        "stack_bytes": 152,
-        "heap_bytes": 352
+        "units": 2582,
+        "own_units": 407,
+        "stack_bytes": 128,
+        "heap_bytes": 336
       },
       {
         "case": "large reserves",
-        "units": 4229,
-        "stack_bytes": 152,
-        "heap_bytes": 352
+        "units": 2757,
+        "own_units": 582,
+        "stack_bytes": 144,
+        "heap_bytes": 336
       }
     ]
   },
@@ -1046,22 +1126,24 @@
     "group": "amm",
     "label": "Pinocchio",
     "version": 3,
-    "file_bytes": 6400,
-    "instructions": 673,
-    "rebuild_ms": 235,
+    "file_bytes": 6288,
+    "instructions": 677,
+    "rebuild_ms": 158,
     "cases_passed": 30,
     "differs": [],
     "measured": [
       {
         "case": "small swap",
-        "units": 3895,
-        "stack_bytes": 360,
+        "units": 2530,
+        "own_units": 355,
+        "stack_bytes": 392,
         "heap_bytes": 0
       },
       {
         "case": "large reserves",
-        "units": 4059,
-        "stack_bytes": 368,
+        "units": 2694,
+        "own_units": 519,
+        "stack_bytes": 400,
         "heap_bytes": 0
       }
     ]
@@ -1070,21 +1152,23 @@
     "group": "amm",
     "label": "Native Rust",
     "version": 3,
-    "file_bytes": 25248,
+    "file_bytes": 24936,
     "instructions": 2797,
-    "rebuild_ms": 533,
+    "rebuild_ms": 360,
     "cases_passed": 30,
     "differs": [],
     "measured": [
       {
         "case": "small swap",
         "units": 7003,
+        "own_units": 3397,
         "stack_bytes": 744,
         "heap_bytes": 1296
       },
       {
         "case": "large reserves",
         "units": 7381,
+        "own_units": 3775,
         "stack_bytes": 752,
         "heap_bytes": 1296
       }
@@ -1094,9 +1178,9 @@
     "group": "amm",
     "label": "Anchor",
     "version": 3,
-    "file_bytes": 117880,
+    "file_bytes": 117584,
     "instructions": 11807,
-    "rebuild_ms": 1512,
+    "rebuild_ms": 793,
     "cases_passed": 23,
     "differs": [
       {
@@ -1139,12 +1223,14 @@
       {
         "case": "small swap",
         "units": 10836,
+        "own_units": 6992,
         "stack_bytes": 2104,
         "heap_bytes": 1344
       },
       {
         "case": "large reserves",
         "units": 11214,
+        "own_units": 7370,
         "stack_bytes": 2120,
         "heap_bytes": 1344
       }
@@ -1154,22 +1240,24 @@
     "group": "lending",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 7432,
-    "instructions": 752,
-    "rebuild_ms": 840,
+    "file_bytes": 6416,
+    "instructions": 722,
+    "rebuild_ms": 905,
     "cases_passed": 29,
     "differs": [],
     "measured": [
       {
         "case": "a day below the kink",
-        "units": 910,
-        "stack_bytes": 64,
+        "units": 793,
+        "own_units": 583,
+        "stack_bytes": 40,
         "heap_bytes": 40
       },
       {
         "case": "a week above the kink",
-        "units": 920,
-        "stack_bytes": 64,
+        "units": 805,
+        "own_units": 595,
+        "stack_bytes": 40,
         "heap_bytes": 40
       }
     ]
@@ -1178,21 +1266,23 @@
     "group": "lending",
     "label": "Pinocchio",
     "version": 3,
-    "file_bytes": 6944,
+    "file_bytes": 6768,
     "instructions": 738,
-    "rebuild_ms": 208,
+    "rebuild_ms": 160,
     "cases_passed": 29,
     "differs": [],
     "measured": [
       {
         "case": "a day below the kink",
         "units": 748,
+        "own_units": 538,
         "stack_bytes": 56,
         "heap_bytes": 0
       },
       {
         "case": "a week above the kink",
         "units": 752,
+        "own_units": 542,
         "stack_bytes": 56,
         "heap_bytes": 0
       }
@@ -1202,21 +1292,23 @@
     "group": "lending",
     "label": "Native Rust",
     "version": 3,
-    "file_bytes": 19536,
+    "file_bytes": 19208,
     "instructions": 2106,
-    "rebuild_ms": 455,
+    "rebuild_ms": 318,
     "cases_passed": 29,
     "differs": [],
     "measured": [
       {
         "case": "a day below the kink",
         "units": 3051,
+        "own_units": 2841,
         "stack_bytes": 360,
         "heap_bytes": 128
       },
       {
         "case": "a week above the kink",
         "units": 3216,
+        "own_units": 3006,
         "stack_bytes": 360,
         "heap_bytes": 128
       }
@@ -1226,9 +1318,9 @@
     "group": "lending",
     "label": "Anchor",
     "version": 3,
-    "file_bytes": 95672,
+    "file_bytes": 95376,
     "instructions": 9215,
-    "rebuild_ms": 1015,
+    "rebuild_ms": 582,
     "cases_passed": 26,
     "differs": [
       {
@@ -1251,12 +1343,14 @@
       {
         "case": "a day below the kink",
         "units": 3288,
+        "own_units": 2938,
         "stack_bytes": 384,
         "heap_bytes": 136
       },
       {
         "case": "a week above the kink",
         "units": 3454,
+        "own_units": 3104,
         "stack_bytes": 384,
         "heap_bytes": 136
       }

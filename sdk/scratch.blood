@@ -1,30 +1,32 @@
 /// Fixed places in the program heap where the SDK builds what a syscall reads or writes. The
 /// first 8 KiB of the heap belong to the SDK. Nothing is allocated, and a syscall is done with its
 /// arguments when it returns, so every call reuses the same places.
+///
+/// Each `AT_` is an offset from the start of the heap, for `Vm.slot` and its loads and stores.
 namespace solana
 
 /// `sol_invoke_signed_c`'s instruction record: 40 bytes.
-priv const AT_INSTRUCTION: u64 = 0x3_0000_0000
+priv const AT_INSTRUCTION: u64 = 0x0000
 /// The one signer-seeds record: 16 bytes.
-priv const AT_SIGNER: u64 = 0x3_0000_0040
-/// Seed slices, 16 of 16 bytes.
-priv const AT_SEEDS: u64 = 0x3_0000_0100
+priv const AT_SIGNER: u64 = 0x0040
+/// Seed slices, 16 of 16 bytes, and room for the two that end a derived address's hash.
+priv const AT_SEEDS: u64 = 0x00e0
 /// Account metas, 32 of 16 bytes.
-priv const AT_METAS: u64 = 0x3_0000_0200
+priv const AT_METAS: u64 = 0x0200
 /// Account infos, 32 of 56 bytes.
-priv const AT_INFOS: u64 = 0x3_0000_0400
+priv const AT_INFOS: u64 = 0x0400
 /// Bytes of seeds given by value, 16 of 32 bytes.
-priv const AT_SEED_BYTES: u64 = 0x3_0000_0c00
+priv const AT_SEED_BYTES: u64 = 0x0c00
 /// A derived address, then its bump.
-priv const AT_ADDRESS: u64 = 0x3_0000_0e00
-priv const AT_BUMP: u64 = 0x3_0000_0e20
+priv const AT_ADDRESS: u64 = 0x0e00
+priv const AT_BUMP: u64 = 0x0e20
 /// A sysvar's address, then its bytes.
-priv const AT_SYSVAR_ID: u64 = 0x3_0000_0e40
-priv const AT_SYSVAR: u64 = 0x3_0000_0e80
+priv const AT_SYSVAR_ID: u64 = 0x0e40
+priv const AT_SYSVAR: u64 = 0x0e80
 /// Return data: 8 bytes. Apart from `AT_DATA`, so a call that is being built keeps its bytes.
-priv const AT_RETURN: u64 = 0x3_0000_0060
+priv const AT_RETURN: u64 = 0x0060
 /// Instruction data for a call: 4 KiB.
-priv const AT_DATA: u64 = 0x3_0000_1000
+priv const AT_DATA: u64 = 0x1000
 
 priv const MAX_CPI_ACCOUNTS: u64 = 32
 priv const MAX_SEEDS: u64 = 16
@@ -33,14 +35,14 @@ priv const MAX_DATA: u64 = 4096
 /// Counters that move whenever a `Seeds`, or an `Invoke`, is started or added to. Each value remembers
 /// where its counter stood, so one that is out of date, because a newer one or a clone of it wrote to
 /// the same places, traps instead of using those bytes.
-priv const AT_SEEDS_TURN: u64 = 0x3_0000_0050
-priv const AT_INVOKE_TURN: u64 = 0x3_0000_0058
+priv const AT_SEEDS_TURN: u64 = 0x0050
+priv const AT_INVOKE_TURN: u64 = 0x0058
 
 @inline
 @overflow(wrap)
 priv fn turn_next(at: u64) -> u64 needs { Vm } {
-    let turn = Vm.load_u64(at) + 1
-    Vm.store_u64(at, turn)
+    let turn = Vm.slot_load_u64(at) + 1
+    Vm.slot_store_u64(at, turn)
     turn
 }
 
@@ -48,7 +50,7 @@ priv fn turn_next(at: u64) -> u64 needs { Vm } {
 @inline
 @overflow(wrap)
 priv fn turn_take(at: u64, mut turn: u64) needs { Vm } {
-    assert Vm.load_u64(at) == turn
+    assert Vm.slot_load_u64(at) == turn
     turn = turn + 1
-    Vm.store_u64(at, turn)
+    Vm.slot_store_u64(at, turn)
 }

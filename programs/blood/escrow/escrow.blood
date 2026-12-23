@@ -32,7 +32,8 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi } fails 
     seeds.bytes("escrow")
     seeds.address(maker.address())
     seeds.byte(state.u8(104))
-    seeds.require(c.program(), escrow)?
+    // This program owns it, checked above.
+    seeds.require_owned_or_signed(c.program(), escrow)?
 
     // The vault must be this escrow's, and the payment must reach the maker in the wanted mint.
     let held = solana.TokenAccount.load(vault)?
@@ -46,9 +47,10 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi } fails 
     let amount = held.amount()
     if amount == 0 || amount < data.u64(0) { fail .InsufficientFunds }
 
-    solana.token_transfer_from(token, taker_wanted, maker_wanted, taker, state.u64(96))?
-    solana.token_transfer_signed(token, vault, taker_offered, escrow, amount, seeds)?
-    solana.token_close_signed(token, vault, maker, escrow, seeds)?
+    let tokens = solana.TokenProgram.load(token)?
+    solana.token_transfer_from(tokens, taker_wanted, maker_wanted, taker, state.u64(96))
+    solana.token_transfer_signed(tokens, vault, taker_offered, escrow, amount, seeds)
+    solana.token_close_signed(tokens, vault, maker, escrow, seeds)
 
     let refund = maker.lamports().checked_add(escrow.lamports()) ?? fail .ArithmeticOverflow
     escrow.close()

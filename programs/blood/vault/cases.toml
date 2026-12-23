@@ -76,6 +76,37 @@ accounts = [
 ]
 
 [[case]]
+name = "refuses a wrong bump for a deposit"
+expect = "InvalidSeeds"
+data = ["u8:0", "u8:0", "u64:1"]
+accounts = [
+  { name = "owner", signer = true, writable = true, lamports = 10000000000 },
+  { name = "vault", pda = ["str:vault", "key:owner"], writable = true, lamports = 2000000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "refuses to deposit where nobody can withdraw"
+expect = "InvalidSeeds"
+data = ["u8:0", "bump:vault", "u64:1"]
+accounts = [
+  { name = "owner", signer = true, writable = true, lamports = 10000000000 },
+  { name = "vault", pda = ["str:vault", "key:owner"], writable = true, lamports = 2000000000, on_curve = true },
+  { name = "system" },
+]
+
+[[case]]
+name = "cannot withdraw from an address on the curve"
+expect = "ProgramFailedToComplete"
+log = "Provided seeds do not result in a valid address"
+data = ["u8:1", "bump:vault", "u64:1"]
+accounts = [
+  { name = "owner", signer = true, writable = true, lamports = 10000000000 },
+  { name = "vault", pda = ["str:vault", "key:owner"], writable = true, lamports = 2000000000, on_curve = true },
+  { name = "system" },
+]
+
+[[case]]
 name = "refuses zero"
 expect = "InvalidArgument"
 data = ["u8:0", "bump:vault", "u64:0"]

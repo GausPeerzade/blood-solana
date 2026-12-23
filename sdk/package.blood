@@ -5,5 +5,5 @@ Package {
     name: "solana"
     src: "."
     caps: []
-    ffi: Ffi { symbols: ["sol_*", "abort"] }
+    ffi: Ffi { symbols: ["sol_*", "abort", "__bls_*"] }
 }

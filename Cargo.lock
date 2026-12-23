@@ -479,6 +479,7 @@ dependencies = [
  "solana-message",
  "solana-program-runtime",
  "solana-sbpf",
+ "solana-sha256-hasher",
  "solana-signer",
  "solana-syscalls",
  "solana-transaction",

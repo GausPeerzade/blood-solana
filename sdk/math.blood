@@ -37,6 +37,35 @@ pub fn mul_div_up(a: u64, b: u64, d: u64) -> u64 fails { ProgramError } {
     q + 1
 }
 
+/// `mul_div` for a constant `d` that is a power of two times less than 2^32, such as 10_000 or
+/// 1_000_000_000_000; traps for any other. What the constant settles folds away.
+@inline
+@overflow(wrap)
+pub fn mul_div_by(a: u64, b: u64, d: u64) -> u64 fails { ProgramError } { div_by(a.mul_hi(b), a * b, d)? }
+
+/// `mul_div_up`, likewise.
+@inline
+@overflow(wrap)
+pub fn mul_div_up_by(a: u64, b: u64, d: u64) -> u64 fails { ProgramError } {
+    let lo = a * b
+    let raised = lo + (d - 1)
+    div_by(a.mul_hi(b) + (if raised < lo { 1 } else { 0 }), raised, d)?
+}
+
+@inline
+@overflow(wrap)
+priv fn div_by(hi: u64, lo: u64, d: u64) -> u64 fails { ProgramError } {
+    // Dividing by the power of two first leaves a divisor of 32 bits.
+    let shift = d.trailing_zeros()
+    assert d != 0 && (d >> shift) >> 32 == 0
+    let odd = d >> shift
+    if hi == 0 { return lo / d }
+    if hi >= d { fail .ArithmeticOverflow }
+    let low = if shift == 0 { lo } else { (hi << (64 - shift)) | (lo >> shift) }
+    let first = ((hi >> shift) << 32) | (low >> 32)
+    ((first / odd) << 32) | ((((first % odd) << 32) | (low & 0xffff_ffff)) / odd)
+}
+
 /// Quotient and remainder of `(hi * 2^64 + lo) / d` for `hi < d`: Knuth's algorithm D with two
 /// 32-bit digits, so two or three hardware divisions in place of a loop over 64 bits.
 @overflow(wrap)

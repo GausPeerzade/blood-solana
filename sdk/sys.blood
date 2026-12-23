@@ -13,4 +13,19 @@ pub extern service Sys {
     priv fn find_address(seeds: u64, count: u64, program: u64, out: u64, bump: u64) -> u64 = "sol_try_find_program_address";
     priv fn get_sysvar(id: u64, out: u64, offset: u64, len: u64) -> u64 = "sol_get_sysvar";
     priv fn set_return_data(at: u64, len: u64) = "sol_set_return_data";
+
+    priv fn sha256(slices: u64, count: u64, out: u64) -> u64 = "sol_sha256";
+
+    // Not syscalls: the SDK's working memory, by offset. `runtime.rs` defines these as loads and stores
+    // from one pointer, so LLVM knows which of them overlap and drops checks it can prove.
+    priv fn slot(off: u64) -> u64 = "__bls_slot";
+    priv fn slot_load_u8(off: u64) -> u8 = "__bls_slot_load_u8";
+    priv fn slot_load_u64(off: u64) -> u64 = "__bls_slot_load_u64";
+    priv fn slot_store_u8(off: u64, value: u8) = "__bls_slot_store_u8";
+    priv fn slot_store_u16(off: u64, value: u16) = "__bls_slot_store_u16";
+    priv fn slot_store_u32(off: u64, value: u32) = "__bls_slot_store_u32";
+    priv fn slot_store_u64(off: u64, value: u64) = "__bls_slot_store_u64";
+    priv fn slot_store_account(meta: u64, info: u64, account: u64) = "__bls_slot_store_account";
+    /// The address of the text `ProgramDerivedAddress`, which ends what a derived address hashes.
+    priv fn derived_marker() -> u64 = "__bls_derived_marker";
 }

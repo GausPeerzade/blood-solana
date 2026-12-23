@@ -14,7 +14,7 @@ pub fn swap_output(reserve_in: u64, reserve_out: u64, amount_in: u64, fee_bps: u
     if fee_bps >= 10_000 { fail .InvalidAccountData }
     // An empty side has no price: any input would take the whole other side.
     if reserve_in == 0 { fail .InsufficientFunds }
-    let paid = solana.mul_div(amount_in, 10_000 - fee_bps, 10_000)?
+    let paid = solana.mul_div_by(amount_in, 10_000 - fee_bps, 10_000)?
     let total = reserve_in.checked_add(paid) ?? fail .ArithmeticOverflow
     solana.mul_div(reserve_out, paid, total)?
 }
@@ -45,15 +45,17 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi } fails 
     let seeds = solana.Seeds.new()
     seeds.bytes("pool")
     seeds.byte(state.u8(66))
-    seeds.require(c.program(), pool)?
+    // This program owns it, checked above.
+    seeds.require_owned_or_signed(c.program(), pool)?
 
     let reserve_in = solana.TokenAccount.load(vault_in)?.amount()
     let reserve_out = solana.TokenAccount.load(vault_out)?.amount()
     let amount_out = swap_output(reserve_in, reserve_out, amount_in, state.u16(64).to_u64())?
     if amount_out < least_out || amount_out == 0 { fail .Custom(1) }
 
-    solana.token_transfer_from(token, user_in, vault_in, user, amount_in)?
-    solana.token_transfer_signed(token, vault_out, user_out, pool, amount_out, seeds)?
+    let tokens = solana.TokenProgram.load(token)?
+    solana.token_transfer_from(tokens, user_in, vault_in, user, amount_in)
+    solana.token_transfer_signed(tokens, vault_out, user_out, pool, amount_out, seeds)
 }
 
 @export("entrypoint")

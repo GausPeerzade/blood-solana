@@ -17,9 +17,20 @@ pub service Vm {
     priv fn store_u16(at: u64, value: u16)
     priv fn store_u32(at: u64, value: u32)
     priv fn store_u64(at: u64, value: u64)
+
+    /// The address of a place in the SDK's working memory (`scratch.blood`), and access by offset.
+    priv fn slot(off: u64) -> u64
+    priv fn slot_load_u8(off: u64) -> u8
+    priv fn slot_load_u64(off: u64) -> u64
+    priv fn slot_store_u8(off: u64, value: u8)
+    priv fn slot_store_u16(off: u64, value: u16)
+    priv fn slot_store_u32(off: u64, value: u32)
+    priv fn slot_store_u64(off: u64, value: u64)
+    /// Writes an account's address at `meta`, and its `SolAccountInfo` at `info`.
+    priv fn slot_store_account(meta: u64, info: u64, account: u64)
 }
 
-pub layer Vm.Live: Vm needs { std.Unsafe } {
+pub layer Vm.Live: Vm needs { std.Unsafe, Sys } {
     fn load_u8(at: u64) -> u8 { std.ffi.Ptr.from_raw<u8>(at).read() }
     fn load_u16(at: u64) -> u16 { std.ffi.Ptr.from_raw<u16>(at).read() }
     fn load_u32(at: u64) -> u32 { std.ffi.Ptr.from_raw<u32>(at).read() }
@@ -28,4 +39,12 @@ pub layer Vm.Live: Vm needs { std.Unsafe } {
     fn store_u16(at: u64, value: u16) { std.ffi.MutPtr.from_raw<u16>(at).write(value) }
     fn store_u32(at: u64, value: u32) { std.ffi.MutPtr.from_raw<u32>(at).write(value) }
     fn store_u64(at: u64, value: u64) { std.ffi.MutPtr.from_raw<u64>(at).write(value) }
+    fn slot(off: u64) -> u64 { Sys.slot(off) }
+    fn slot_load_u8(off: u64) -> u8 { Sys.slot_load_u8(off) }
+    fn slot_load_u64(off: u64) -> u64 { Sys.slot_load_u64(off) }
+    fn slot_store_u8(off: u64, value: u8) { Sys.slot_store_u8(off, value) }
+    fn slot_store_u16(off: u64, value: u16) { Sys.slot_store_u16(off, value) }
+    fn slot_store_u32(off: u64, value: u32) { Sys.slot_store_u32(off, value) }
+    fn slot_store_u64(off: u64, value: u64) { Sys.slot_store_u64(off, value) }
+    fn slot_store_account(meta: u64, info: u64, account: u64) { Sys.slot_store_account(meta, info, account) }
 }
