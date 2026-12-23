@@ -11,27 +11,27 @@ pub struct TokenAccount { priv data: Data }
 @inline
 pub fn TokenAccount.load(a: Account) -> TokenAccount needs { Vm } fails { ProgramError } {
     if !a.owner().is(TOKEN_PROGRAM) { fail .InvalidAccountOwner }
-    let data = a.data_exact(165)?
-    if data.u8(108) == 0 { fail .UninitializedAccount }
+    let data = a.data_exact(TOKEN_ACCOUNT_LEN)?
+    if data.u8(TOKEN_STATE) == 0 { fail .UninitializedAccount }
     TokenAccount { data }
 }
 
 @inline
-pub fn TokenAccount.mint(t: TokenAccount) -> AddressRef { t.data.address(0) }
+pub fn TokenAccount.mint(t: TokenAccount) -> AddressRef { t.data.address(TOKEN_MINT) }
 @inline
-pub fn TokenAccount.owner(t: TokenAccount) -> AddressRef { t.data.address(32) }
+pub fn TokenAccount.owner(t: TokenAccount) -> AddressRef { t.data.address(TOKEN_OWNER) }
 /// Fails when anyone but the owner has a right to the account: a delegate, even for an amount of 0, or a
 /// close authority. An owner that is not a program can give either later.
 @inline
 pub fn TokenAccount.require_exclusive(t: TokenAccount) needs { Vm } fails { ProgramError } {
-    if t.data.u32(72) != 0 || t.data.u32(129) != 0 { fail .InvalidAccountOwner }
+    if t.data.u32(TOKEN_DELEGATE) != 0 || t.data.u32(TOKEN_CLOSE_AUTHORITY) != 0 { fail .InvalidAccountOwner }
 }
 /// The balance now: a call that moves tokens changes it.
 @inline
-pub fn TokenAccount.amount(t: TokenAccount) -> u64 needs { Vm } { t.data.u64(64) }
+pub fn TokenAccount.amount(t: TokenAccount) -> u64 needs { Vm } { t.data.u64(TOKEN_AMOUNT) }
 @inline
 @overflow(wrap)
-pub fn TokenAccount.account(t: TokenAccount) -> Account { Account { at: t.data.at - 88 } }
+pub fn TokenAccount.account(t: TokenAccount) -> Account { Account { at: t.data.at - ACCOUNT_DATA } }
 @inline
 pub fn TokenAccount.address(t: TokenAccount) -> AddressRef { t.account().address() }
 
@@ -43,26 +43,26 @@ pub struct Mint { priv data: Data }
 @inline
 pub fn Mint.load(a: Account) -> Mint needs { Vm } fails { ProgramError } {
     if !a.owner().is(TOKEN_PROGRAM) { fail .InvalidAccountOwner }
-    let data = a.data_exact(82)?
-    if data.u8(45) == 0 { fail .UninitializedAccount }
+    let data = a.data_exact(MINT_LEN)?
+    if data.u8(MINT_INITIALIZED) == 0 { fail .UninitializedAccount }
     Mint { data }
 }
 
 @inline
 @overflow(wrap)
-pub fn Mint.account(m: Mint) -> Account { Account { at: m.data.at - 88 } }
+pub fn Mint.account(m: Mint) -> Account { Account { at: m.data.at - ACCOUNT_DATA } }
 @inline
 pub fn Mint.address(m: Mint) -> AddressRef { m.account().address() }
 /// The tokens in existence now.
 @inline
-pub fn Mint.supply(m: Mint) -> u64 needs { Vm } { m.data.u64(36) }
+pub fn Mint.supply(m: Mint) -> u64 needs { Vm } { m.data.u64(MINT_SUPPLY) }
 @inline
-pub fn Mint.decimals(m: Mint) -> u8 needs { Vm } { m.data.u8(44) }
+pub fn Mint.decimals(m: Mint) -> u8 needs { Vm } { m.data.u8(MINT_DECIMALS) }
 
 /// Fails unless `authority` may mint. A mint whose supply is fixed has none.
 @inline
 pub fn Mint.require_authority(m: Mint, authority: AddressRef) needs { Vm } fails { ProgramError } {
-    if m.data.u32(0) != 1 || !m.data.address(4).same(authority) { fail .InvalidAccountOwner }
+    if m.data.u32(MINT_AUTHORITY) != 1 || !m.data.address(MINT_AUTHORITY_ADDRESS).same(authority) { fail .InvalidAccountOwner }
 }
 
 @inline
@@ -73,6 +73,20 @@ priv fn token_transfer_call(program: Account, from: Account, to: Account, author
     invoke_account(mut c, authority, .Sign)
     invoke_u8(mut c, 3)
     invoke_u64(mut c, amount)
+    c
+}
+
+/// `mint` and `decimals` are for the token program to compare with the accounts' own.
+@inline
+priv fn token_transfer_checked_call(program: Account, from: Account, mint: Account, to: Account, authority: Account, amount: u64, decimals: u8) -> Invoke needs { Vm } {
+    let c = Invoke.new(program)
+    invoke_account(mut c, from, .Write)
+    invoke_account(mut c, mint, .Read)
+    invoke_account(mut c, to, .Write)
+    invoke_account(mut c, authority, .Sign)
+    invoke_u8(mut c, 12)
+    invoke_u64(mut c, amount)
+    invoke_u8(mut c, decimals)
     c
 }
 
@@ -112,6 +126,20 @@ pub fn TokenProgram.transfer_signed(p: TokenProgram, from: Account, to: Account,
     token_transfer_call(p.account, from, to, authority, amount).call_signed(seeds)
 }
 
+/// Moves tokens, only if `from` holds tokens of `mint` and that mint has `decimals`: the token program compares
+/// both. Pass the decimals that the caller expects. `Mint.decimals` of the same `mint` always agrees, so it
+/// proves nothing. `authority` signed the transaction.
+@inline
+pub fn TokenProgram.transfer_checked(p: TokenProgram, from: Account, mint: Account, to: Account, authority: Account, amount: u64, decimals: u8) needs { Vm, Cpi } {
+    token_transfer_checked_call(p.account, from, mint, to, authority, amount, decimals).call()
+}
+
+/// `transfer_checked`, where `authority` is the address `seeds` give under this program.
+@inline
+pub fn TokenProgram.transfer_checked_signed(p: TokenProgram, from: Account, mint: Account, to: Account, authority: Account, amount: u64, decimals: u8, seeds: Seeds) needs { Vm, Cpi } {
+    token_transfer_checked_call(p.account, from, mint, to, authority, amount, decimals).call_signed(seeds)
+}
+
 /// Closes an empty token account and sends its lamports to `to`; `authority` is the address
 /// `seeds` give.
 @inline
@@ -142,10 +170,6 @@ pub fn TokenProgram.burn(p: TokenProgram, from: Account, mint: Account, authorit
     invoke_u64(mut c, amount)
     c.call()
 }
-
-/// The data bytes of a token account and of a mint.
-pub const TOKEN_ACCOUNT_LEN: u64 = 165
-pub const MINT_LEN: u64 = 82
 
 /// Creates the token account at the address `seeds` give, for tokens of `mint` that `authority` may move.
 /// The token program checks that `mint` is a mint.

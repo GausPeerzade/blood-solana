@@ -1,0 +1,22 @@
+[package]
+name = "bare-pda"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[lib]
+name = "pda"
+crate-type = ["cdylib"]
+
+[dependencies]
+common = { package = "bare-common", path = "../common" }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+# Every sum that could overflow is checked by hand.
+overflow-checks = false

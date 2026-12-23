@@ -331,6 +331,32 @@ def small():
         case("refuses long data", expect="InvalidInstructionData", data=u64s(1) + ["u8:0"], accounts=names + move),
         case("refuses a fake token program", expect="IncorrectProgramId", data=u64s(1), accounts=names + move[:3] + [{"name": "fake", "lamports": RENT}]),
     ])
+    mint = {"name": "mint", "owner": "token", "data": ["mint:6"]}
+    other = {"name": "other", "owner": "token", "data": ["mint:6"]}
+    move = [move[0], mint, *move[1:]]
+    names = names[1:]
+
+    def ask(amount, decimals=6):
+        return u64s(amount) + [f"u8:{decimals}"]
+
+    # The errors with a number are the token program's: 1 too few tokens, 3 another mint, 18 other decimals.
+    write("token_checked", [
+        case("transfers", bench=True, data=ask(400), accounts=names + move, after={"source": {"tokens": 600}, "target": {"tokens": 401}, "mint": {"data": ["mint:6"]}}),
+        case("transfers everything", data=ask(1000), accounts=names + move, after={"source": {"tokens": 0}, "target": {"tokens": 1001}}),
+        case("transfers nothing", data=ask(0), accounts=names + move, after={"source": {"tokens": 1000}, "target": {"tokens": 1}}),
+        case("transfers without decimals", data=ask(400, 0), accounts=names + [move[0], {**mint, "data": ["mint:0"]}, *move[2:]], after={"source": {"tokens": 600}}),
+        case("refuses too many decimals", expect="Custom(18)", data=ask(400, 7), accounts=names + move),
+        case("refuses too few decimals", expect="Custom(18)", data=ask(400, 5), accounts=names + move),
+        case("refuses another mint", expect="Custom(3)", data=ask(400), accounts=names + [{**mint, "hidden": True}, move[0], other, *move[2:]]),
+        case("refuses a target of another mint", expect="Custom(3)", data=ask(400), accounts=names + [{**other, "hidden": True}, *move[:2], tokens("target", "other", "bob", 1), *move[3:]]),
+        case("refuses more than the balance", expect="Custom(1)", data=ask(1001), accounts=names + move),
+        case("refuses somebody else's tokens", expect="Custom(4)", data=ask(1), accounts=[{"name": "alice", "hidden": True, "lamports": RENT}, *move[:3], {"name": "bob", "signer": True, "lamports": RENT}, TOKEN]),
+        case("refuses an unsigned authority", expect="MissingRequiredSignature", data=ask(1), accounts=names + move[:3] + [{**move[3], "signer": False}, TOKEN]),
+        case("refuses short data", expect="InvalidInstructionData", data=u64s(1), accounts=names + move),
+        case("refuses long data", expect="InvalidInstructionData", data=ask(1) + ["u8:0"], accounts=names + move),
+        case("refuses a fake token program", expect="IncorrectProgramId", data=ask(1), accounts=names + move[:4] + [{"name": "fake", "lamports": RENT}]),
+        case("refuses four accounts", expect="NotEnoughAccountKeys", data=ask(1), accounts=names + move[:4]),
+    ])
 
 
 def guards():

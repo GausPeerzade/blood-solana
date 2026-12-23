@@ -474,6 +474,7 @@ dependencies = [
  "solana-keypair",
  "solana-message",
  "solana-program-runtime",
+ "solana-rent",
  "solana-sbpf",
  "solana-signer",
  "solana-syscalls",

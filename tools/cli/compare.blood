@@ -1,0 +1,67 @@
+/// Tests the implementations of each benchmark program against each other, on random instructions. A case says what one
+/// instruction should do. Here nobody wrote down what should happen: programs that say they are the same must agree.
+namespace blood_solana
+
+/// Enough for a check of every change. Give `--runs` for a longer search.
+const RUNS: u64 = 400
+
+priv struct Search { groups: Vec<str>, seed: u64, runs: u64 }
+
+priv fn read_search(args: Vec<str>) -> Search fails { sbpf.Error } {
+    let s = Search { groups: [], seed: 1, runs: RUNS }
+    let at: u64 = 0
+    while at < args.len() {
+        let a = args[at]
+        if a == "--seed" || a == "--runs" {
+            let text = if at + 1 < args.len() { args[at + 1].clone() } else { "" }
+            let n = std.text.parse_u64(text) catch { _ => fail sbpf.Error { message: "$a needs a number" } }
+            if a == "--seed" { s.seed = n } else { s.runs = n }
+            at += 2
+            continue
+        }
+        if a.starts_with("-") { fail sbpf.Error { message: "usage: blood-solana compare [GROUP]... [--seed N] [--runs N]" } }
+        s.groups.push(a.clone())
+        at += 1
+    }
+    if s.runs == 0 { fail sbpf.Error { message: "--runs must be at least 1" } }
+    s
+}
+
+pub fn compare(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error } {
+    let search = read_search(args)?
+    let root = root()?
+    let tools = compilers()?
+    let groups = load_suite(root)?
+    for a in search.groups {
+        if !groups.any({ g => g.name == a }) { fail sbpf.Error { message: "no group named `$a` in bench/suite.toml" } }
+    }
+    let vm = Vm.open(helper_path())?
+    defer Vm.close(move vm)
+    let keys = Keys.new()
+    let wrong: Vec<str> = []
+    for g in groups {
+        if search.groups.len() > 0 && !search.groups.contains(g.name) { continue }
+        let labels: Vec<str> = []
+        let programs: Vec<Vec<u8>> = []
+        for i in g.implementations {
+            // It answers some cases in its own way, and the benchmark says which. Random ones would find those again.
+            if i.differs.len() > 0 { continue }
+            labels.push(i.label.clone())
+            programs.push(build_implementation(tools, mut vm, root, i) catch { e => fail sbpf.Error { message: "${g.name} (${i.label}): ${e.message}" } })
+        }
+        if programs.len() < 2 { fail sbpf.Error { message: "${g.name} has nothing to compare" } }
+        let cases = load_cases("$root/${g.cases}")?
+        let requests = requests_of(mut keys, cases)?
+        let c = vm.compare(programs, requests, search.seed, search.runs)?
+        say("${left(g.name, 14)} ${c.succeeded} done and ${c.refused} refused alike by ${std.text.join(labels, ", ")}; ${c.not_run} never reached a program\n")?
+        for d in c.disagreements {
+            say("FAIL  ${g.name}: ${cases[d.request].name}\n")?
+            for change in d.changes { say("    with $change\n")? }
+            for n in 0..labels.len() { say("    ${left(labels[n], 22)} ${d.results[n]}\n")? }
+        }
+        if c.disagreements.len() > 0 { wrong.push(g.name.clone()) }
+        // A search in which nothing succeeds only compares the first checks.
+        if c.succeeded == 0 { fail sbpf.Error { message: "${g.name}: no random instruction succeeded" } }
+    }
+    if wrong.len() > 0 { fail sbpf.Error { message: "implementations differ: ${std.text.join(wrong, ", ")}" } }
+}

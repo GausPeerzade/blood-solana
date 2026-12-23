@@ -1,0 +1,202 @@
+# Written by programs/blood/gen_cases.py. Do not edit.
+
+[[case]]
+name = "transfers"
+bench = true
+data = ["u64:400", "u8:6"]
+accounts = [
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "source", owner = "token", lamports = 5000000, data = ["tokens:mint,alice,1000"], writable = true },
+  { name = "mint", owner = "token", data = ["mint:6"] },
+  { name = "target", owner = "token", lamports = 5000000, data = ["tokens:mint,bob,1"], writable = true },
+  { name = "alice", signer = true, lamports = 5000000 },
+  { name = "token" },
+]
+after.source = { tokens = 600 }
+after.target = { tokens = 401 }
+after.mint = { data = ["mint:6"] }
+
+[[case]]
+name = "transfers everything"
+data = ["u64:1000", "u8:6"]
+accounts = [
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "source", owner = "token", lamports = 5000000, data = ["tokens:mint,alice,1000"], writable = true },
+  { name = "mint", owner = "token", data = ["mint:6"] },
+  { name = "target", owner = "token", lamports = 5000000, data = ["tokens:mint,bob,1"], writable = true },
+  { name = "alice", signer = true, lamports = 5000000 },
+  { name = "token" },
+]
+after.source = { tokens = 0 }
+after.target = { tokens = 1001 }
+
+[[case]]
+name = "transfers nothing"
+data = ["u64:0", "u8:6"]
+accounts = [
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "source", owner = "token", lamports = 5000000, data = ["tokens:mint,alice,1000"], writable = true },
+  { name = "mint", owner = "token", data = ["mint:6"] },
+  { name = "target", owner = "token", lamports = 5000000, data = ["tokens:mint,bob,1"], writable = true },
+  { name = "alice", signer = true, lamports = 5000000 },
+  { name = "token" },
+]
+after.source = { tokens = 1000 }
+after.target = { tokens = 1 }
+
+[[case]]
+name = "transfers without decimals"
+data = ["u64:400", "u8:0"]
+accounts = [
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "source", owner = "token", lamports = 5000000, data = ["tokens:mint,alice,1000"], writable = true },
+  { name = "mint", owner = "token", data = ["mint:0"] },
+  { name = "target", owner = "token", lamports = 5000000, data = ["tokens:mint,bob,1"], writable = true },
+  { name = "alice", signer = true, lamports = 5000000 },
+  { name = "token" },
+]
+after.source = { tokens = 600 }
+
+[[case]]
+name = "refuses too many decimals"
+expect = "Custom(18)"
+data = ["u64:400", "u8:7"]
+accounts = [
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "source", owner = "token", lamports = 5000000, data = ["tokens:mint,alice,1000"], writable = true },
+  { name = "mint", owner = "token", data = ["mint:6"] },
+  { name = "target", owner = "token", lamports = 5000000, data = ["tokens:mint,bob,1"], writable = true },
+  { name = "alice", signer = true, lamports = 5000000 },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses too few decimals"
+expect = "Custom(18)"
+data = ["u64:400", "u8:5"]
+accounts = [
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "source", owner = "token", lamports = 5000000, data = ["tokens:mint,alice,1000"], writable = true },
+  { name = "mint", owner = "token", data = ["mint:6"] },
+  { name = "target", owner = "token", lamports = 5000000, data = ["tokens:mint,bob,1"], writable = true },
+  { name = "alice", signer = true, lamports = 5000000 },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses another mint"
+expect = "Custom(3)"
+data = ["u64:400", "u8:6"]
+accounts = [
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "mint", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "source", owner = "token", lamports = 5000000, data = ["tokens:mint,alice,1000"], writable = true },
+  { name = "other", owner = "token", data = ["mint:6"] },
+  { name = "target", owner = "token", lamports = 5000000, data = ["tokens:mint,bob,1"], writable = true },
+  { name = "alice", signer = true, lamports = 5000000 },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses a target of another mint"
+expect = "Custom(3)"
+data = ["u64:400", "u8:6"]
+accounts = [
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "other", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "source", owner = "token", lamports = 5000000, data = ["tokens:mint,alice,1000"], writable = true },
+  { name = "mint", owner = "token", data = ["mint:6"] },
+  { name = "target", owner = "token", lamports = 5000000, data = ["tokens:other,bob,1"], writable = true },
+  { name = "alice", signer = true, lamports = 5000000 },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses more than the balance"
+expect = "Custom(1)"
+data = ["u64:1001", "u8:6"]
+accounts = [
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "source", owner = "token", lamports = 5000000, data = ["tokens:mint,alice,1000"], writable = true },
+  { name = "mint", owner = "token", data = ["mint:6"] },
+  { name = "target", owner = "token", lamports = 5000000, data = ["tokens:mint,bob,1"], writable = true },
+  { name = "alice", signer = true, lamports = 5000000 },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses somebody else's tokens"
+expect = "Custom(4)"
+data = ["u64:1", "u8:6"]
+accounts = [
+  { name = "alice", hidden = true, lamports = 5000000 },
+  { name = "source", owner = "token", lamports = 5000000, data = ["tokens:mint,alice,1000"], writable = true },
+  { name = "mint", owner = "token", data = ["mint:6"] },
+  { name = "target", owner = "token", lamports = 5000000, data = ["tokens:mint,bob,1"], writable = true },
+  { name = "bob", signer = true, lamports = 5000000 },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses an unsigned authority"
+expect = "MissingRequiredSignature"
+data = ["u64:1", "u8:6"]
+accounts = [
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "source", owner = "token", lamports = 5000000, data = ["tokens:mint,alice,1000"], writable = true },
+  { name = "mint", owner = "token", data = ["mint:6"] },
+  { name = "target", owner = "token", lamports = 5000000, data = ["tokens:mint,bob,1"], writable = true },
+  { name = "alice", signer = false, lamports = 5000000 },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses short data"
+expect = "InvalidInstructionData"
+data = ["u64:1"]
+accounts = [
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "source", owner = "token", lamports = 5000000, data = ["tokens:mint,alice,1000"], writable = true },
+  { name = "mint", owner = "token", data = ["mint:6"] },
+  { name = "target", owner = "token", lamports = 5000000, data = ["tokens:mint,bob,1"], writable = true },
+  { name = "alice", signer = true, lamports = 5000000 },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses long data"
+expect = "InvalidInstructionData"
+data = ["u64:1", "u8:6", "u8:0"]
+accounts = [
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "source", owner = "token", lamports = 5000000, data = ["tokens:mint,alice,1000"], writable = true },
+  { name = "mint", owner = "token", data = ["mint:6"] },
+  { name = "target", owner = "token", lamports = 5000000, data = ["tokens:mint,bob,1"], writable = true },
+  { name = "alice", signer = true, lamports = 5000000 },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses a fake token program"
+expect = "IncorrectProgramId"
+data = ["u64:1", "u8:6"]
+accounts = [
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "source", owner = "token", lamports = 5000000, data = ["tokens:mint,alice,1000"], writable = true },
+  { name = "mint", owner = "token", data = ["mint:6"] },
+  { name = "target", owner = "token", lamports = 5000000, data = ["tokens:mint,bob,1"], writable = true },
+  { name = "alice", signer = true, lamports = 5000000 },
+  { name = "fake", lamports = 5000000 },
+]
+
+[[case]]
+name = "refuses four accounts"
+expect = "NotEnoughAccountKeys"
+data = ["u64:1", "u8:6"]
+accounts = [
+  { name = "bob", hidden = true, lamports = 5000000 },
+  { name = "source", owner = "token", lamports = 5000000, data = ["tokens:mint,alice,1000"], writable = true },
+  { name = "mint", owner = "token", data = ["mint:6"] },
+  { name = "target", owner = "token", lamports = 5000000, data = ["tokens:mint,bob,1"], writable = true },
+  { name = "alice", signer = true, lamports = 5000000 },
+]

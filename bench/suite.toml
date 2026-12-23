@@ -34,6 +34,10 @@ label = "Blood"
 blood = "noop"
 
 [[group.implementation]]
+label = "Bare Rust"
+cargo = "programs/bare/noop"
+
+[[group.implementation]]
 label = "Pinocchio"
 cargo = "programs/pinocchio/noop"
 
@@ -52,6 +56,10 @@ cases = "programs/blood/counter/cases.toml"
 [[group.implementation]]
 label = "Blood"
 blood = "counter"
+
+[[group.implementation]]
+label = "Bare Rust"
+cargo = "programs/bare/counter"
 
 [[group.implementation]]
 label = "Pinocchio"
@@ -79,6 +87,10 @@ cases = "programs/blood/arithmetic/cases.toml"
 [[group.implementation]]
 label = "Blood"
 blood = "arithmetic"
+
+[[group.implementation]]
+label = "Bare Rust"
+cargo = "programs/bare/arithmetic"
 
 [[group.implementation]]
 label = "Pinocchio"
@@ -110,6 +122,10 @@ label = "Blood"
 blood = "accounts"
 
 [[group.implementation]]
+label = "Bare Rust"
+cargo = "programs/bare/accounts"
+
+[[group.implementation]]
 label = "Pinocchio"
 cargo = "programs/pinocchio/accounts"
 
@@ -128,6 +144,10 @@ cases = "programs/blood/pda/cases.toml"
 [[group.implementation]]
 label = "Blood"
 blood = "pda"
+
+[[group.implementation]]
+label = "Bare Rust"
+cargo = "programs/bare/pda"
 
 [[group.implementation]]
 label = "Pinocchio"
@@ -158,6 +178,10 @@ label = "Blood"
 blood = "cpi"
 
 [[group.implementation]]
+label = "Bare Rust"
+cargo = "programs/bare/cpi"
+
+[[group.implementation]]
 label = "Pinocchio"
 cargo = "programs/pinocchio/cpi"
 
@@ -183,6 +207,10 @@ label = "Blood"
 blood = "token"
 
 [[group.implementation]]
+label = "Bare Rust"
+cargo = "programs/bare/token"
+
+[[group.implementation]]
 label = "Pinocchio"
 cargo = "programs/pinocchio/token"
 
@@ -201,12 +229,47 @@ differs = [
 ]
 
 [[group]]
+name = "token_checked"
+cases = "programs/blood/token_checked/cases.toml"
+
+[[group.implementation]]
+label = "Blood"
+blood = "token_checked"
+
+[[group.implementation]]
+label = "Bare Rust"
+cargo = "programs/bare/token_checked"
+
+[[group.implementation]]
+label = "Pinocchio"
+cargo = "programs/pinocchio/token_checked"
+
+[[group.implementation]]
+label = "Native Rust"
+cargo = "programs/native/token_checked"
+
+[[group.implementation]]
+label = "Anchor"
+cargo = "programs/anchor/token_checked"
+differs = [
+  { case = "refuses an unsigned authority", why = "Anchor reports AccountNotSigner (3010)" },
+  { case = "refuses a fake token program", why = "Anchor reports InvalidProgramId (3008)" },
+  { case = "refuses short data", why = "Anchor reports InstructionDidNotDeserialize (102)" },
+  { case = "refuses long data", why = "Anchor accepts it: bytes after the arguments are ignored" },
+  { case = "refuses four accounts", why = "Anchor reports AccountNotEnoughKeys (3005)" },
+]
+
+[[group]]
 name = "vault"
 cases = "programs/blood/vault/cases.toml"
 
 [[group.implementation]]
 label = "Blood"
 blood = "vault"
+
+[[group.implementation]]
+label = "Bare Rust"
+cargo = "programs/bare/vault"
 
 [[group.implementation]]
 label = "Pinocchio"
@@ -243,6 +306,10 @@ label = "Blood"
 blood = "escrow"
 
 [[group.implementation]]
+label = "Bare Rust"
+cargo = "programs/bare/escrow"
+
+[[group.implementation]]
 label = "Pinocchio"
 cargo = "programs/pinocchio/escrow"
 
@@ -277,6 +344,10 @@ label = "Blood"
 blood = "amm"
 
 [[group.implementation]]
+label = "Bare Rust"
+cargo = "programs/bare/amm"
+
+[[group.implementation]]
 label = "Pinocchio"
 cargo = "programs/pinocchio/amm"
 
@@ -304,6 +375,10 @@ cases = "programs/blood/lending/cases.toml"
 [[group.implementation]]
 label = "Blood"
 blood = "lending"
+
+[[group.implementation]]
+label = "Bare Rust"
+cargo = "programs/bare/lending"
 
 [[group.implementation]]
 label = "Pinocchio"

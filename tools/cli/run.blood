@@ -140,6 +140,16 @@ pub fn run_cases(mut vm: Vm, mut keys: Keys, cases: Vec<Case>, program: [u8], tr
     outcomes
 }
 
+/// The instructions of `cases`, for `Vm.compare`.
+pub fn requests_of(mut keys: Keys, cases: Vec<Case>) -> Vec<Request> fails { sbpf.Error } {
+    let out: Vec<Request> = []
+    for c in cases {
+        let w = world_of(c, mut keys)?
+        out.push(request_of(c, w, mut keys)?)
+    }
+    out
+}
+
 /// Whether the VM is given this account before the instruction.
 priv fn is_set(a: AccountSpec) -> bool { !(a.missing || a.again || is_reserved(a.name)) }
 

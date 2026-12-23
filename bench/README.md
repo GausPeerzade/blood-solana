@@ -14,6 +14,7 @@ the table's notes show what the program really answered, and the run fails if on
 | Implementation | Version | Style |
 |---|---|---|
 | Blood | 0.0.19 | This repository's SDK, as the examples use it |
+| Bare Rust | `solana-define-syscall` 5.4.0 | A control: no framework, only syscalls and pointers. The formulas are the same file as Pinocchio's |
 | Pinocchio | 0.12.0 | Hand-tuned: `program_entrypoint_with_r2!`, no allocator, unsafe zero-copy reads |
 | Native Rust | `solana-program` 6.0.0 | Ordinary: the standard entrypoint, checked parsing, `invoke` |
 | Anchor | 1.2.2 | Ordinary: constraints in `#[derive(Accounts)]`, no type tags so that data is the same |
@@ -33,6 +34,8 @@ repeats the first proof of concept, on sBPF v0.
   paid for every byte. Blood's builds drop them. `cargo build-sbf` keeps the headers, so the benchmark
   drops them from the Rust programs too, or Blood would look a few hundred bytes better than its code is.
   The v0 rows of `baseline` keep theirs.
+  Rust programs also hold the path of a source file for each panic. The benchmark cuts off the folders of this repository and
+  of cargo, or a size would depend on where they are. (Sizes published before Dec 23, 2026 had them, which made some 8 to 40 bytes larger.)
 - **Instructions:** instructions in the code section.
 - **Rebuild:** the median of three rebuilds after an edit to the program's source, with dependencies
   built. It is wall time on one machine, so read it as a rough size.
@@ -53,5 +56,7 @@ repeats the first proof of concept, on sBPF v0.
   their distance in those three groups is this choice and not the language.
 - Most of `cpi`, `token`, `vault`, `escrow` and `amm` is the runtime's own price for a call and what the
   callee uses, the same for all. The difference between rows is the program.
-- Pinocchio's versions were written by the same author as Blood's, and reviewed only here. Corrections
+- Bare Rust shows how much of a difference is Pinocchio and not Rust: nearly none in units. It is behind Blood in the three groups
+  that make one plain call, because the SDK writes the records of a call in an order chosen for sBPF. Rust could do that too.
+- Pinocchio's and the bare versions were written by the same author as Blood's, and reviewed only here. Corrections
   from people who know these frameworks well are welcome.

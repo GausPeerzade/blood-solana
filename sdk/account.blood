@@ -14,35 +14,35 @@ pub struct Data { priv at: u64, priv len: u64 }
 
 @inline
 @overflow(wrap)
-pub fn Account.is_signer(a: Account) -> bool needs { Vm } { Vm.load_u8(a.at + 1) != 0 }
+pub fn Account.is_signer(a: Account) -> bool needs { Vm } { Vm.load_u8(a.at + ACCOUNT_SIGNER) != 0 }
 
 @inline
 @overflow(wrap)
-pub fn Account.is_writable(a: Account) -> bool needs { Vm } { Vm.load_u8(a.at + 2) != 0 }
+pub fn Account.is_writable(a: Account) -> bool needs { Vm } { Vm.load_u8(a.at + ACCOUNT_WRITABLE) != 0 }
 
 @inline
 @overflow(wrap)
-pub fn Account.is_executable(a: Account) -> bool needs { Vm } { Vm.load_u8(a.at + 3) != 0 }
+pub fn Account.is_executable(a: Account) -> bool needs { Vm } { Vm.load_u8(a.at + ACCOUNT_EXECUTABLE) != 0 }
 
 @inline
 @overflow(wrap)
-pub fn Account.address(a: Account) -> AddressRef { AddressRef { at: a.at + 8 } }
+pub fn Account.address(a: Account) -> AddressRef { AddressRef { at: a.at + ACCOUNT_ADDRESS } }
 
 @inline
 @overflow(wrap)
-pub fn Account.owner(a: Account) -> AddressRef { AddressRef { at: a.at + 40 } }
+pub fn Account.owner(a: Account) -> AddressRef { AddressRef { at: a.at + ACCOUNT_OWNER } }
 
 @inline
 @overflow(wrap)
-pub fn Account.lamports(a: Account) -> u64 needs { Vm } { Vm.load_u64(a.at + 72) }
+pub fn Account.lamports(a: Account) -> u64 needs { Vm } { Vm.load_u64(a.at + ACCOUNT_LAMPORTS) }
 
 @inline
 @overflow(wrap)
-pub fn Account.set_lamports(a: Account, value: u64) needs { Vm } { Vm.store_u64(a.at + 72, value) }
+pub fn Account.set_lamports(a: Account, value: u64) needs { Vm } { Vm.store_u64(a.at + ACCOUNT_LAMPORTS, value) }
 
 @inline
 @overflow(wrap)
-pub fn Account.data_len(a: Account) -> u64 needs { Vm } { Vm.load_u64(a.at + 80) }
+pub fn Account.data_len(a: Account) -> u64 needs { Vm } { Vm.load_u64(a.at + ACCOUNT_DATA_LEN) }
 
 /// Empties the account: no lamports, no data, and the system program as its owner, so nothing can
 /// revive it with old contents in the same transaction. Move its lamports first. A `Data` taken
@@ -51,24 +51,24 @@ pub fn Account.data_len(a: Account) -> u64 needs { Vm } { Vm.load_u64(a.at + 80)
 @overflow(wrap)
 pub fn Account.close(a: Account) needs { Vm } {
     a.set_lamports(0)
-    Vm.store_u64(a.at + 80, 0)
-    Vm.store_u64(a.at + 40, 0)
-    Vm.store_u64(a.at + 48, 0)
-    Vm.store_u64(a.at + 56, 0)
-    Vm.store_u64(a.at + 64, 0)
+    Vm.store_u64(a.at + ACCOUNT_DATA_LEN, 0)
+    Vm.store_u64(a.at + ACCOUNT_OWNER, 0)
+    Vm.store_u64(a.at + ACCOUNT_OWNER + 8, 0)
+    Vm.store_u64(a.at + ACCOUNT_OWNER + 16, 0)
+    Vm.store_u64(a.at + ACCOUNT_OWNER + 24, 0)
 }
 
 /// All of the account's data.
 @inline
 @overflow(wrap)
-pub fn Account.data(a: Account) -> Data needs { Vm } { Data { at: a.at + 88, len: a.data_len() } }
+pub fn Account.data(a: Account) -> Data needs { Vm } { Data { at: a.at + ACCOUNT_DATA, len: a.data_len() } }
 
 /// The data of an account that must hold exactly `len` bytes.
 @inline
 @overflow(wrap)
 pub fn Account.data_exact(a: Account, len: u64) -> Data needs { Vm } fails { ProgramError } {
     if a.data_len() != len { fail .InvalidAccountData }
-    Data { at: a.at + 88, len }
+    Data { at: a.at + ACCOUNT_DATA, len }
 }
 
 @inline

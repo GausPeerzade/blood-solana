@@ -198,6 +198,25 @@ pub fn token_transfer<const S: usize>(
     token_call(program, from, to, authority, &Data(3, amount), seeds);
 }
 
+/// Moves tokens, if the mint is the one meant and has that many decimals.
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+pub fn token_transfer_checked<const S: usize>(
+    program: &AccountView,
+    from: &AccountView,
+    mint: &AccountView,
+    to: &AccountView,
+    authority: &AccountView,
+    amount: u64,
+    decimals: u8,
+    seeds: &[&[u8]; S],
+) {
+    #[repr(C, packed)]
+    struct Data(u8, u64, u8);
+    let metas = [Meta::writable(from.address()), Meta::readonly(mint.address()), Meta::writable(to.address()), Meta::readonly_signer(authority.address())];
+    invoke(program.address(), metas, [from, mint, to, authority], &Data(12, amount, decimals), seeds);
+}
+
 /// Closes an empty token account and sends its lamports to `to`. `seeds` as in `invoke`.
 #[inline(always)]
 pub fn token_close<const S: usize>(program: &AccountView, account: &AccountView, to: &AccountView, authority: &AccountView, seeds: &[&[u8]; S]) {

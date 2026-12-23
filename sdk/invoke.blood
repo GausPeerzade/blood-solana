@@ -96,7 +96,7 @@ pub fn Invoke.address(mut c: Invoke, value: Address) needs { Vm } { invoke_take(
 @overflow(wrap)
 priv fn invoke_instruction(c: Invoke) needs { Vm } {
     invoke_current(c)
-    Vm.slot_store_u64(AT_INSTRUCTION, c.program.at + 8)
+    Vm.slot_store_u64(AT_INSTRUCTION, c.program.at + ACCOUNT_ADDRESS)
     Vm.slot_store_u64(AT_INSTRUCTION + 8, Vm.slot(AT_METAS))
     Vm.slot_store_u64(AT_INSTRUCTION + 16, c.count)
     Vm.slot_store_u64(AT_INSTRUCTION + 24, Vm.slot(AT_DATA))

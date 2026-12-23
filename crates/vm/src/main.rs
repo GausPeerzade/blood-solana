@@ -5,6 +5,9 @@
 //! Every message is a `u32` length and that many bytes. `wire.rs` has the encoding, and
 //! `tools/cli/vm.blood` is the other end.
 
+#[cfg(test)]
+mod abi;
+mod compare;
 mod loader;
 mod run;
 mod trace;
@@ -14,9 +17,10 @@ use std::io::{Read, Write};
 use wire::{Reader, Writer};
 
 /// Changed whenever a message changes, so that two versions installed together say so.
-const PROTOCOL: &str = "1";
+const PROTOCOL: &str = "2";
 const CHECK: u8 = 1;
 const RUN: u8 = 2;
+const COMPARE: u8 = 3;
 
 fn answer(request: &[u8]) -> Result<Vec<u8>, String> {
     let mut r = Reader::new(request);
@@ -34,6 +38,27 @@ fn answer(request: &[u8]) -> Result<Vec<u8>, String> {
             r.end()?;
             for result in run::all(&program, &cases, traced) {
                 run::write(&mut w, &result);
+            }
+        }
+        COMPARE => {
+            let programs = r.list(|r| Ok(r.bytes()?.to_vec()))?;
+            let (seed, runs) = (r.u64()?, r.u64()?);
+            let cases = r.list(run::Case::read)?;
+            r.end()?;
+            if programs.len() < 2 || cases.is_empty() {
+                return Err("nothing to compare".into());
+            }
+            let report = compare::programs(&programs, &cases, seed, runs);
+            w.u64(report.succeeded);
+            w.u64(report.refused);
+            w.u64(report.not_run);
+            w.count(report.differences.len());
+            for d in report.differences {
+                w.count(d.case);
+                for list in [d.changes, d.results] {
+                    w.count(list.len());
+                    list.iter().for_each(|s| w.str(s));
+                }
             }
         }
         other => return Err(format!("unknown request {other}")),

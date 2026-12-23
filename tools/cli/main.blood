@@ -7,6 +7,8 @@ const USAGE: str = "blood-solana: Solana programs written in Blood
   blood-solana test [PROGRAM]...         run Blood tests, then the cases in PROGRAM/cases.toml
   blood-solana benchmark [GROUP]...      measure every implementation in bench/suite.toml
   blood-solana benchmark --check         fail if a Blood program's cost or size is not the published one
+  blood-solana compare [GROUP]... [--seed N] [--runs N]
+                                         run random instructions on every implementation, and fail if two differ
   blood-solana verify PROGRAM [--against FILE]
                                          rebuild twice, compare bytes and check the image
   blood-solana deploy PROGRAM --url URL [--program-id KEYPAIR]
@@ -42,6 +44,7 @@ priv fn command(verb: str, args: Vec<str>) needs { Machine, std.os.Libc, std.tas
         "init" => init(args)?
         "build" => build(args)?
         "benchmark" => benchmark(args)?
+        "compare" => compare(args)?
         "test" => test_programs(args)?
         "verify" => verify(args)?
         "deploy" => deploy(args)?
