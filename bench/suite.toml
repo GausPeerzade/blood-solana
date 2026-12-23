@@ -58,6 +58,10 @@ label = "Blood"
 blood = "counter"
 
 [[group.implementation]]
+label = "Blood, declared checks"
+blood = "declared_counter"
+
+[[group.implementation]]
 label = "Bare Rust"
 cargo = "programs/bare/counter"
 
@@ -304,6 +308,10 @@ cases = "programs/blood/escrow/cases.toml"
 [[group.implementation]]
 label = "Blood"
 blood = "escrow"
+
+[[group.implementation]]
+label = "Blood, declared checks"
+blood = "declared_escrow"
 
 [[group.implementation]]
 label = "Bare Rust"
