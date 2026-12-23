@@ -1,0 +1,168 @@
+/// From a program's description to Anchor's IDL. Nothing here touches files or processes.
+namespace idl
+
+/// Why there is no IDL, in words for the person who asked for one.
+@derive(Eq, std.Show)
+pub struct Error { pub message: str }
+
+/// The IDL of the program `name`, as a value; `encode` writes it.
+///
+/// - Accounts of this SDK have no 8 bytes of their own in front, as Anchor's have. A `kind` that comes first is
+///   the discriminator, and is then no field: readers check it and skip it. A `kind` elsewhere stays a
+///   field, the discriminator is empty, and the constant `TYPE_FIELD` holds the number to compare.
+/// - A PDA whose seeds have no form in an IDL (bytes of a plain account, this program's own address) is left out:
+///   a client then has to be given that account.
+pub fn convert(facts: Facts, name: str, version: str, address: str) -> Idl fails { Error } {
+    if address != "" && !is_address(address) { fail Error { message: "`$address` is not an address: 32 bytes in base58" } }
+    if facts.describe.instructions.len() == 0 { fail Error { message: "$name describes no instructions" } }
+    let layouts: Vec<Layout> = []
+    for i in facts.describe.instructions {
+        for layout in i.types {
+            match layouts.find_index({ l => l.name == layout.name }) {
+                .None => layouts.push(layout.clone())
+                .Some(at) => if layouts[at] != layout { fail Error { message: "two different layouts are named ${layout.name}, and an IDL has room for one: rename one" } }
+            }
+        }
+    }
+    let idl = Idl {
+        address: address.clone()
+        metadata: Metadata { name: name.clone(), version: version.clone(), spec: "0.1.0" }
+        instructions: [instruction(i) for i in facts.describe.instructions]
+    }
+    for layout in layouts { add_account(mut idl, layout, marker(facts, layout)?)? }
+    add_errors(mut idl, facts.errors)?
+    idl
+}
+
+/// The IDL as JSON, with a newline at the end. The same IDL always gives the same bytes.
+pub fn encode(idl: Idl) -> str { "${std.json.encode_pretty(idl)}\n" }
+
+priv fn instruction(i: Described) -> Instruction {
+    Instruction {
+        name: i.name.clone(), docs: i.docs.clone(), discriminator: i.discriminator.clone()
+        accounts: [account(a) for a in i.accounts], args: i.args.clone()
+    }
+}
+
+priv fn account(a: Account) -> Account {
+    Account { writable: only_true(a.writable), signer: only_true(a.signer), pda: known_seeds(a.pda), ..a.clone() }
+}
+
+/// Anchor leaves out what is false.
+priv fn only_true(b: Option<bool>) -> Option<bool> { if b is .Some(true) { b } else { .None } }
+
+/// The seeds, if an IDL can say all of them.
+priv fn known_seeds(pda: Option<Pda>) -> Option<Pda> {
+    let .Some(p) = pda else { return .None }
+    for s in p.seeds {
+        if s.kind != "const" && s.kind != "account" && s.kind != "arg" { return .None }
+    }
+    .Some(p.clone())
+}
+
+/// What marks accounts of this layout. Two layouts that read the same but are marked differently cannot be told apart.
+priv fn marker(facts: Facts, layout: Layout) -> Marked fails { Error } {
+    let found: Option<Marked> = .None
+    for m in facts.layouts {
+        if m.layout != layout { continue }
+        if found is .Some(f) && (f.at != m.at || f.size != m.size || f.value != m.value) {
+            fail Error { message: "two layouts named ${layout.name} have the same fields and another `kind`: rename one" }
+        }
+        found = .Some(m.clone())
+    }
+    found ?? fail Error { message: "the layout ${layout.name} was not found in the program or the packages it uses" }
+}
+
+priv fn add_account(mut idl: Idl, layout: Layout, m: Marked) fails { Error } {
+    let fields = layout.fields.clone()
+    let discriminator: Vec<u8> = []
+    if m.size != 0 {
+        let offsets: u64 = 0
+        let field = fields.len()
+        for i in 0..fields.len() {
+            if offsets == m.at { field = i }
+            offsets += size_of(fields[i].kind)?
+        }
+        if field == fields.len() { fail Error { message: "${layout.name} says that its kind is at ${m.at}, where no field starts" } }
+        if field == 0 {
+            for i in 0..m.size { discriminator.push(((m.value >> (i * 8)) & 0xff).to_u8()) }
+            fields = fields.slice(1, fields.len())
+        } else {
+            fields[field].docs.push("Always ${m.value}.")
+            idl.constants.push(Constant { name: "${upper_snake(layout.name)}_${upper_snake(fields[field].name)}", kind: fields[field].kind.clone(), value: "${m.value}" })
+        }
+    }
+    idl.accounts.push(AccountType { name: layout.name.clone(), discriminator })
+    idl.types.push(Type { name: layout.name.clone(), docs: layout.docs.clone(), body: Struct { kind: "struct", fields } })
+}
+
+priv fn size_of(kind: str) -> u64 fails { Error } {
+    match kind {
+        "u8" => 1
+        "u16" => 2
+        "u32" => 4
+        "u64" | "i64" => 8
+        "pubkey" => 32
+        _ => fail Error { message: "`$kind` is no type that a layout can have" }
+    }
+}
+
+priv fn add_errors(mut idl: Idl, errors: Vec<Code>) fails { Error } {
+    let sorted = errors.clone()
+    sorted.sort_by { (a: Code, b: Code) -> std.Ordering => a.code.cmp(b.code) }
+    for i in 0..sorted.len() {
+        if i > 0 && sorted[i].code == sorted[i - 1].code {
+            fail Error { message: "${sorted[i - 1].name} and ${sorted[i].name} are both error ${sorted[i].code}" }
+        }
+        idl.errors.push(Code { name: pascal(sorted[i].name), ..sorted[i].clone() })
+    }
+}
+
+/// `PRICE_TOO_HIGH` as `PriceTooHigh`.
+priv fn pascal(name: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let start = true
+    for c in std.bytes.of_str(name) {
+        if c == '_' { start = true; continue }
+        out.push_byte(if start { upper(c) } else { lower(c) })
+        start = false
+    }
+    std.text.from_utf8_lossy(out)
+}
+
+/// `PoolState` as `POOL_STATE`.
+priv fn upper_snake(name: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let bytes = std.bytes.of_str(name)
+    for i in 0..bytes.len() {
+        if i > 0 && is_upper(bytes[i]) && !is_upper(bytes[i - 1]) && bytes[i - 1] != '_' { out.push_byte('_') }
+        out.push_byte(upper(bytes[i]))
+    }
+    std.text.from_utf8_lossy(out)
+}
+
+priv fn is_upper(c: u8) -> bool { c >= 'A' && c <= 'Z' }
+priv fn upper(c: u8) -> u8 { if c >= 'a' && c <= 'z' { c - 32 } else { c } }
+priv fn lower(c: u8) -> u8 { if is_upper(c) { c + 32 } else { c } }
+
+/// Whether `text` is 32 bytes in base58.
+pub fn is_address(text: str) -> bool {
+    if text.len() < 32 || text.len() > 44 { return false }
+    let digits = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+    // The number so far, least significant byte first, without zeroes at its end.
+    let number: Vec<u8> = []
+    let zeroes: u64 = 0
+    for c in std.bytes.of_str(text) {
+        let carry = digits.len()
+        for d in 0..digits.len() { if digits.byte(d) == c { carry = d } }
+        if carry == digits.len() { return false }
+        if carry == 0 && number.len() == 0 { zeroes += 1 }
+        for byte in mut number {
+            carry += byte.to_u64() * 58
+            byte = (carry & 0xff).to_u8()
+            carry = carry >> 8
+        }
+        if carry != 0 { number.push(carry.to_u8()) }
+    }
+    zeroes + number.len() == 32
+}

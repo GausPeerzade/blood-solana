@@ -1,0 +1,3 @@
+/// Writes the interface of a program with declared accounts in Anchor's format (IDL), which wallets,
+/// explorers and client generators read. `idl.generate` is the library, `idl.main` the command.
+Package { name: "idl", entry: "idl.main" }

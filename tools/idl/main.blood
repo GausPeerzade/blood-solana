@@ -1,0 +1,46 @@
+/// The command: `idl PROGRAM [--address ADDRESS] [--out FILE]`.
+namespace idl
+
+const USAGE: str = """
+    usage: idl PROGRAM [--address ADDRESS] [--out FILE]
+
+    Writes the interface of PROGRAM, a package of the workspace here or above, in Anchor's IDL format 0.1.0.
+    ADDRESS is where it is deployed. Without FILE the IDL goes to standard output.
+    """
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+    try {
+        command(std.os.args())?
+        0
+    } catch {
+        Error { message } => {
+            std.sys.Stdio.eprintln("idl: $message")
+            1
+        }
+    }
+}
+
+priv fn command(args: Vec<str>) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Error } {
+    let (program, address, out) = ("", "", "")
+    let i: u64 = 0
+    while i < args.len() {
+        let a = args[i].clone()
+        if a == "--address" || a == "--out" {
+            i += 1
+            if i == args.len() || args[i] == "" { fail Error { message: "`$a` needs a value\n\n$USAGE" } }
+            if a == "--address" { address = args[i].clone() } else { out = args[i].clone() }
+        } else if a.starts_with("-") {
+            fail Error { message: "unknown option `$a`\n\n$USAGE" }
+        } else if program != "" {
+            fail Error { message: "one program at a time\n\n$USAGE" }
+        } else {
+            program = a
+        }
+        i += 1
+    }
+    if program == "" { fail Error { message: USAGE } }
+    let here = try { std.sys.Fs.resolve(".")? } catch { e => fail io("this folder", e) }
+    let text = generate(find_root(here, program)?, program, address)?
+    if out != "" { return write(out, text)? }
+    try { std.sys.Stdio.write_out(text)? } catch { e => fail io("standard output", e) }
+}

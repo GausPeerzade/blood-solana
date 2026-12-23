@@ -1,0 +1,144 @@
+/// Finds a program and the packages it needs in a workspace, from the manifests' text.
+namespace idl
+
+/// A package of a workspace. `dir` is its folder, from the root.
+pub struct Member { pub name: str, pub dir: str, pub version: str, pub deps: Vec<str> }
+
+/// The nearest folder, from `start` up, whose `workspace.blood` has the package `program`.
+pub fn find_root(start: str, program: str) -> str needs { std.sys.Fs } fails { Error } {
+    let seen = false
+    loop (dir: str = start.clone()) {
+        if exists(std.path.join(dir, "workspace.blood")) {
+            seen = true
+            for m in members(dir)? { if m.name == program { return dir } }
+        }
+        let up = std.path.parent(dir) ?? ""
+        if up == "" || up == dir { break }
+        continue(up)
+    }
+    fail Error { message: if seen { "no package is named `$program` in the workspace" } else { "no workspace.blood here or above" } }
+}
+
+/// The packages of the workspace at `root`, in the order of its manifest and then by folder.
+pub fn members(root: str) -> Vec<Member> needs { std.sys.Fs } fails { Error } {
+    let words = words_of(read(std.path.join(root, "workspace.blood"))?)
+    let found: Vec<Member> = []
+    let at = words.find_index({ w => w == .Name("members") }) ?? words.len()
+    while at < words.len() && words[at] != .Mark(']') {
+        if words[at] is .Text(pattern) {
+            for dir in matching(root, pattern)? {
+                let manifest = std.path.join(std.path.join(root, dir), "package.blood")
+                if exists(manifest) { found.push(member(dir, read(manifest)?)) }
+            }
+        }
+        at += 1
+    }
+    found
+}
+
+/// `program` and every package of the workspace that it needs. The others are left out: Blood itself brings them.
+pub fn with_dependencies(all: Vec<Member>, program: str) -> Vec<Member> {
+    let wanted: Vec<str> = [program.clone()]
+    let picked: Vec<Member> = []
+    let next: u64 = 0
+    while next < wanted.len() {
+        for m in all {
+            if m.name != wanted[next] { continue }
+            for d in m.deps { if !wanted.contains(d) { wanted.push(d.clone()) } }
+            picked.push(m.clone())
+        }
+        next += 1
+    }
+    picked
+}
+
+/// The folders, from `root`, that a pattern of `members` means: `*` is one level, and `**` all of them.
+priv fn matching(root: str, pattern: str) -> Vec<str> needs { std.sys.Fs } fails { Error } {
+    let dirs: Vec<str> = [""]
+    for part in std.text.split(pattern, "/") {
+        if part == "" || part == "." { continue }
+        let next: Vec<str> = []
+        for dir in dirs {
+            if part == "*" { next.append_move(subfolders(root, dir)?) }
+            else if part == "**" { next.append_move(all_below(root, dir)?) }
+            else { next.push(if dir == "" { part.clone() } else { "$dir/$part" }) }
+        }
+        dirs = next
+    }
+    dirs
+}
+
+priv fn all_below(root: str, dir: str) -> Vec<str> needs { std.sys.Fs } fails { Error } {
+    let found = subfolders(root, dir)?
+    let at: u64 = 0
+    while at < found.len() {
+        let below = subfolders(root, found[at])?
+        found.append_move(move below)
+        at += 1
+    }
+    found
+}
+
+priv fn subfolders(root: str, dir: str) -> Vec<str> needs { std.sys.Fs } fails { Error } {
+    let found: Vec<str> = []
+    for e in list(std.path.join(root, dir))? {
+        if e.kind is .Dir && !is_output(e.name) { found.push(if dir == "" { e.name.clone() } else { "$dir/${e.name}" }) }
+    }
+    found
+}
+
+/// Folders that tools write, never sources.
+priv fn is_output(name: str) -> bool {
+    name.starts_with(".") || name == "build" || name == "target" || name == "node_modules"
+}
+
+/// What a manifest says of its package.
+priv fn member(dir: str, manifest: str) -> Member {
+    let words = words_of(manifest)
+    let m = Member { name: "", dir: dir.clone(), version: "0.0.0", deps: [] }
+    let depth: u64 = 0
+    for i in 0..words.len() {
+        if words[i] is .Mark('{') { depth += 1 }
+        if words[i] is .Mark('}') && depth > 0 { depth -= 1 }
+        if i + 2 >= words.len() || words[i + 1] != .Mark(':') { continue }
+        let .Text(value) = words[i + 2] else { continue }
+        if words[i] is .Name(key) {
+            if key == "name" && depth == 1 { m.name = value.clone() }
+            if key == "version" && depth == 1 { m.version = value.clone() }
+            // `Dep { name: ".." }`, in `deps` or `test_deps`: the manifest needs both to be there.
+            if key == "name" && depth == 2 { m.deps.push(value.clone()) }
+        }
+    }
+    m
+}
+
+@derive(Eq)
+priv enum Word { Name(str), Text(str), Mark(u8) }
+
+/// The words, texts and marks of a manifest, without its comments.
+priv fn words_of(source: str) -> Vec<Word> {
+    let words: Vec<Word> = []
+    let n = source.len()
+    let i: u64 = 0
+    while i < n {
+        let c = source.byte(i)
+        let start = i
+        if c == '/' && i + 1 < n && source.byte(i + 1) == '/' {
+            while i < n && source.byte(i) != '\n' { i += 1 }
+        } else if c == '"' {
+            i += 1
+            while i < n && source.byte(i) != '"' { i += if source.byte(i) == '\\' { 2 } else { 1 } }
+            words.push(.Text(source[start + 1..std.num.min(i, n)].clone()))
+            i += 1
+        } else if is_word(c) {
+            while i < n && is_word(source.byte(i)) { i += 1 }
+            words.push(.Name(source[start..i].clone()))
+        } else {
+            if c > ' ' { words.push(.Mark(c)) }
+            i += 1
+        }
+    }
+    words
+}
+
+priv fn is_word(c: u8) -> bool { c == '_' || (c >= '0' && c <= '9') || is_upper(c) || is_upper(upper(c)) }

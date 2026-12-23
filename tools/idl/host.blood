@@ -1,0 +1,68 @@
+/// Files and processes, with errors in words.
+namespace idl
+
+priv fn io(what: str, e: std.sys.IoError) -> Error { Error { message: "$what: ${e.kind.message()}" } }
+
+priv fn exists(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+
+priv fn read(path: str) -> str needs { std.sys.Fs } fails { Error } {
+    try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { kind, .. } => fail Error { message: "$path: ${kind.message()}" }
+        std.Malformed { .. } => fail Error { message: "$path: not UTF-8 text" }
+    }
+}
+
+priv fn list(path: str) -> Vec<std.sys.DirEntry> needs { std.sys.Fs } fails { Error } {
+    try { std.sys.Fs.list(path)? } catch { e => fail io(path, e) }
+}
+
+/// Writes a file, and the folders above it.
+priv fn write(path: str, text: str) needs { std.sys.Fs } fails { Error } {
+    try {
+        std.sys.Fs.make_dir_all(std.path.parent(path) ?? ".")?
+        std.sys.write_text(path, text)?
+    } catch { e => fail io(path, e) }
+}
+
+/// Copies a package without what tools wrote. Links are left out: Blood refuses them.
+priv fn copy(from: str, to: str) needs { std.sys.Fs } fails { Error } {
+    for e in list(from)? {
+        let source = std.path.join(from, e.name)
+        let target = std.path.join(to, e.name)
+        if e.kind is .Dir && !is_output(e.name) { copy(source, target)? }
+        if e.kind is .File {
+            try {
+                std.sys.Fs.make_dir_all(to)?
+                let _ = std.sys.Fs.copy_file(source, target)?
+            } catch { e => fail io(source, e) }
+        }
+    }
+}
+
+/// The pinned Blood, as `scripts/setup.sh` installs it.
+priv fn blood_path() -> str needs { std.sys.Fs, std.sys.Env } fails { Error } {
+    let home = std.sys.Env.var_non_empty("BLOOD_SOLANA_HOME") ?? "${std.sys.Env.var_non_empty("HOME") ?? ""}/.cache/blood-solana"
+    let blood = "$home/blood/bin/blood"
+    if !exists(blood) { fail Error { message: "$blood is missing: run scripts/setup.sh" } }
+    blood
+}
+
+/// Runs Blood in `dir` and gives what it printed.
+priv fn blood_says(blood: str, dir: str, args: Vec<str>, more: Vec<str>) -> str needs { std.sys.Env, std.sys.Process } fails { Error } {
+    let command = std.sys.command(blood)
+    for a in args { command.args.push(a.clone()) }
+    for a in more { command.args.push(a.clone()) }
+    command.cwd = dir.clone()
+    // Without this, `blood` would look for the workspace's version elsewhere, or download it.
+    let env: Vec<str> = ["BLOOD_TOOLCHAIN=local"]
+    for (key, value) in std.sys.Env.vars() { if key != "BLOOD_TOOLCHAIN" { env.push("$key=$value") } }
+    command.env = .Some(env)
+    let out = try { std.sys.Process.run_status(command)? } catch { e => fail io(blood, e) }
+    if out.status is .Code(0) { return out.stdout }
+    let said = "${out.stdout}${out.stderr}"
+    fail Error { message: "Blood refused the program:\n${said.trim()}" }
+}
+
+priv fn parsed<T: std.Json>(text: str) -> T fails { Error } {
+    try { std.json.decode<T>(text)? } catch { e => fail Error { message: "cannot read what the program or Blood printed: ${e.format()}" } }
+}

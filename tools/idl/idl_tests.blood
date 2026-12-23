@@ -1,0 +1,152 @@
+/// The conversion on descriptions written here, and the whole tool on a program written here.
+namespace idl
+
+const ADDRESS: str = "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+
+fn field(name: str, kind: str) -> Field { Field { name: name.clone(), kind: kind.clone() } }
+
+/// `kind` and two more fields, in the order given.
+fn layout(name: str, fields: Vec<Field>) -> Layout { Layout { name: name.clone(), fields: fields.clone() } }
+
+fn described(name: str, accounts: str, types: Vec<Layout>) -> Described {
+    Described { name: name.clone(), discriminator: [3], accounts: std.json.decode(accounts) ?? [], args: [field("amount", "u64")], types: types.clone() }
+}
+
+/// One instruction that uses `l`, whose kind is `value` in the `size` bytes at `at`.
+fn with_layout(l: Layout, at: u64, size: u64, value: u64) -> Facts {
+    Facts { describe: Description { instructions: [described("go", "[]", [l.clone()])] }, layouts: [Marked { layout: l.clone(), at, size, value }], errors: [] }
+}
+
+fn refusal(facts: Facts, address: str) -> str {
+    try { let _ = convert(facts, "p", "0.0.0", address)?; "" } catch { Error { message } => message }
+}
+
+test "an instruction keeps what an IDL can say, and nothing false" {
+    let accounts = r#"[{"name":"who","docs":["Pays."],"writable":false,"signer":true,"checks":{"kind":"account"}},{"name":"pool","writable":true,"signer":false,"pda":{"seeds":[{"kind":"const","value":[1,2]},{"kind":"account","path":"pool.mint","account":"Pool"},{"kind":"arg","path":"amount"}]},"relations":["who"],"checks":{"kind":"state"}},{"name":"other","writable":false,"signer":false,"pda":{"seeds":[{"kind":"const","value":[1]},{"kind":"program"}]},"checks":{"kind":"account"}},{"name":"raw","writable":false,"signer":false,"pda":{"seeds":[{"kind":"bytes","path":"pool","offset":8,"len":32}]},"checks":{"kind":"account"}},{"name":"system","writable":false,"signer":false,"address":"11111111111111111111111111111111","checks":{"kind":"program"}}]"#
+    let facts = Facts { describe: Description { instructions: [described("go", accounts, [])] }, layouts: [], errors: [] }
+    let idl = convert(facts, "p", "1.2.3", ADDRESS)?
+    assert std.json.encode(idl) == r#"{"address":"Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS","metadata":{"name":"p","version":"1.2.3","spec":"0.1.0"},"instructions":[{"name":"go","discriminator":[3],"accounts":[{"name":"who","docs":["Pays."],"signer":true},{"name":"pool","writable":true,"pda":{"seeds":[{"kind":"const","value":[1,2]},{"kind":"account","path":"pool.mint","account":"Pool"},{"kind":"arg","path":"amount"}]},"relations":["who"]},{"name":"other"},{"name":"raw"},{"name":"system","address":"11111111111111111111111111111111"}],"args":[{"name":"amount","type":"u64"}]}]}"#
+    assert encode(idl).ends_with("}\n") && encode(idl) == encode(convert(facts, "p", "1.2.3", ADDRESS)?)
+}
+
+test "a kind in front is the discriminator" {
+    let pool = layout("Pool", [field("kind", "u8"), field("fee", "u16")])
+    let idl = convert(with_layout(pool, 0, 1, 7), "p", "0.0.0", "")?
+    assert std.json.encode(idl.accounts) == r#"[{"name":"Pool","discriminator":[7]}]"#
+    assert std.json.encode(idl.types) == r#"[{"name":"Pool","type":{"kind":"struct","fields":[{"name":"fee","type":"u16"}]}}]"#
+    assert idl.constants.len() == 0
+    // Little-endian, as `solana.Layout` stores it.
+    let wide = layout("Wide", [field("tag", "u32"), field("fee", "u16")])
+    assert convert(with_layout(wide, 0, 4, 0x01020304), "p", "0.0.0", "")?.accounts[0].discriminator == [4u8, 3, 2, 1]
+}
+
+test "a kind elsewhere stays a field, and a constant says what it holds" {
+    let l = layout("BigPool", [field("since", "i64"), field("who", "pubkey"), field("kind", "u16")])
+    let idl = convert(with_layout(l, 40, 2, 300), "p", "0.0.0", "")?
+    assert idl.accounts[0].discriminator.len() == 0
+    assert std.json.encode(idl.types[0].body.fields[2]) == r#"{"name":"kind","docs":["Always 300."],"type":"u16"}"#
+    assert std.json.encode(idl.constants) == r#"[{"name":"BIG_POOL_KIND","type":"u16","value":"300"}]"#
+}
+
+test "a layout without a kind has no discriminator" {
+    let idl = convert(with_layout(layout("Count", [field("value", "u64")]), 0, 0, 0), "p", "0.0.0", "")?
+    assert idl.accounts[0].discriminator.len() == 0 && idl.types[0].body.fields.len() == 1 && idl.constants.len() == 0
+}
+
+test "layouts are listed once, and must be known and unambiguous" {
+    let pool = layout("Pool", [field("fee", "u16")])
+    let facts = with_layout(pool, 0, 0, 0)
+    facts.describe.instructions.push(described("again", "[]", [pool.clone()]))
+    assert convert(facts, "p", "0.0.0", "")?.types.len() == 1
+    facts.layouts.push(Marked { layout: pool.clone(), at: 0, size: 2, value: 9 })
+    assert refusal(facts, "").contains("another `kind`")
+    facts.layouts = []
+    assert refusal(facts, "").contains("Pool was not found")
+    facts.describe.instructions.push(described("more", "[]", [layout("Pool", [field("fee", "u64")])]))
+    assert refusal(facts, "").contains("two different layouts are named Pool")
+}
+
+test "error codes are sorted, renamed and unique" {
+    let facts = with_layout(layout("Count", [field("value", "u64")]), 0, 0, 0)
+    facts.errors = [Code { code: 9, name: "TOO_LATE", msg: "Too late." }, Code { code: 1, name: "EMPTY", msg: "" }]
+    assert std.json.encode(convert(facts, "p", "0.0.0", "")?.errors) == r#"[{"code":1,"name":"Empty"},{"code":9,"name":"TooLate","msg":"Too late."}]"#
+    facts.errors.push(Code { code: 9, name: "ALSO", msg: "" })
+    assert refusal(facts, "").contains("both error 9")
+}
+
+test "addresses are 32 bytes in base58" {
+    assert is_address(ADDRESS) && is_address("11111111111111111111111111111111")
+    assert is_address("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA")
+    for bad in ["", "1", "1111111111111111111111111111111", "111111111111111111111111111111111", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5D0", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"] {
+        assert !is_address(bad)
+    }
+    assert refusal(with_layout(layout("Count", [field("value", "u64")]), 0, 0, 0), "nope").contains("not an address")
+}
+
+test "manifests are read for names, versions and dependencies" {
+    let m = member("programs/a", """
+        /// Package { name: "not this" }
+        Package {
+            name: "a" // "nor this"
+            version: "1.2.3", ffi: Ffi { symbols: ["name"] }
+            deps: [Dep { name: "solana", allow_ffi: true }, Dep { allow_ffi: true, name: "b" }]
+        }
+        """)
+    assert m.name == "a" && m.version == "1.2.3" && m.deps == ["solana", "b"]
+    let all: Vec<Member> = [Member { name: "c", dir: "c", version: "", deps: [] }, m, Member { name: "b", dir: "b", version: "", deps: ["a"] }]
+    let picked = with_dependencies(all, "a")
+    assert picked.len() == 2 && picked[0].name == "a" && picked[1].name == "b"
+}
+
+const PROGRAM: str = """
+    /// Text that must not end up in the IDL: Custom(1) means nothing.
+    namespace tiny
+    /// Nothing is left. Says "no".
+    pub const ERROR_ALL_GONE: u32 = 40 + 2
+    const ERROR_WIDE: u64 = 1
+
+    @derive(solana.Layout)
+    struct Jar { size: u64, @solana.Layout(kind: 5) kind: u8 }
+
+    @derive(solana.Check)
+    struct Open { jar: solana.State<Jar>, by: u8 }
+
+    @derive(solana.Check)
+    enum Instruction { @solana.Check(tag: 8) Open(Open) }
+
+    """
+
+test "the tool asks a program, from its source to its IDL" {
+    provide { std.sys.Host } {
+        // The SDK of this repository, wherever the test runs in it.
+        let repository = loop (dir: str = std.sys.Fs.resolve(".")?) {
+            if exists(std.path.join(dir, "sdk/check.blood")) { break dir }
+            continue(std.path.parent(dir)?)
+        }
+        let temp = std.r#test.TempDir.with_prefix("idl-test")?
+        defer temp.close_quiet()
+        let root = temp.path()
+        copy(std.path.join(repository, "sdk"), std.path.join(root, "sdk"))?
+        write(std.path.join(root, "workspace.blood"), "Workspace { members: [\"sdk\", \"programs/*\"] }")?
+        write(std.path.join(root, "programs/tiny/package.blood"), "Package { name: \"tiny\", version: \"0.3.0\", deps: [Dep { name: \"solana\", allow_ffi: true }] }")?
+        let source = std.path.join(root, "programs/tiny/src/tiny.blood")
+
+        write(source, PROGRAM)?
+        assert find_root(std.path.join(root, "programs/tiny/src"), "tiny")? == root
+        let mute = try generate(root, "tiny", ADDRESS)
+        assert mute is .Err(e) && e.message.contains("tiny does not describe itself")
+
+        write(source, PROGRAM.concat("pub fn describe() -> str { Instruction.describe() }\n"))?
+        let idl: Idl = std.json.decode(generate(root, "tiny", ADDRESS)?)?
+        assert idl.address == ADDRESS && idl.metadata.version == "0.3.0"
+        assert idl.instructions[0].name == "open" && idl.instructions[0].discriminator == [8u8]
+        assert std.json.encode(idl.errors) == r#"[{"code":42,"name":"AllGone","msg":"Nothing is left. Says \"no\"."}]"#
+        assert std.json.encode(idl.constants) == r#"[{"name":"JAR_KIND","type":"u8","value":"5"}]"#
+        // The workspace was only read.
+        assert !exists(std.path.join(root, "programs/tiny/src/blood_solana_idl_facts.blood")) && !exists(std.path.join(root, ".blood"))
+
+        write(source, "namespace tiny\npub fn describe() -> str { nothing() }\n")?
+        let broken = try generate(root, "tiny", "")
+        assert broken is .Err(e) && e.message.contains("nothing")
+    }
+}

@@ -1,0 +1,103 @@
+/// The two JSON formats: what a program says of itself (docs/architecture.md, "Declared accounts") and
+/// Anchor's IDL, specification 0.1.0. They share the shape of accounts, seeds and fields.
+namespace idl
+
+// What the program says.
+
+/// `NAME.describe()`, and what the tool learns from the program besides.
+pub struct Facts {
+    pub describe: Description
+    /// Every layout that the program could mean, with the number that marks its kind.
+    pub layouts: Vec<Marked>
+    /// Its own error codes, named as in the source but without `ERROR_`.
+    pub errors: Vec<Code>
+}
+
+@derive(std.Json)
+pub struct Description { pub instructions: Vec<Described> }
+
+@derive(std.Json)
+pub struct Described {
+    pub name: str
+    pub discriminator: Vec<u8>
+    pub docs: Vec<str> = []
+    pub accounts: Vec<Account>
+    pub args: Vec<Field>
+    pub types: Vec<Layout> = []
+}
+
+/// The layout of a state account's data: its fields, without padding.
+@derive(Eq, std.Json)
+pub struct Layout { pub name: str, pub docs: Vec<str> = [], pub fields: Vec<Field> }
+
+/// A layout whose `size` bytes at `at` always hold `value`. A `size` of 0 means that nothing marks it.
+pub struct Marked { pub layout: Layout, pub at: u64, pub size: u64, pub value: u64 }
+
+// What both have.
+
+@derive(Eq, std.Json)
+pub struct Field { pub name: str, @std.Json(omit_empty: true) pub docs: Vec<str> = [], @std.Json(rename: "type") pub kind: str }
+
+@derive(std.Json)
+pub struct Account {
+    pub name: str
+    @std.Json(omit_empty: true) pub docs: Vec<str> = []
+    @std.Json(omit_empty: true) pub writable: Option<bool>
+    @std.Json(omit_empty: true) pub signer: Option<bool>
+    @std.Json(omit_empty: true) pub address: str
+    @std.Json(omit_empty: true) pub pda: Option<Pda>
+    @std.Json(omit_empty: true) pub relations: Vec<str> = []
+}
+
+@derive(std.Json)
+pub struct Pda { pub seeds: Vec<Seed> }
+
+@derive(std.Json)
+pub struct Seed {
+    pub kind: str
+    @std.Json(omit_empty: true) pub value: Vec<u8> = []
+    @std.Json(omit_empty: true) pub path: str
+    @std.Json(omit_empty: true) pub account: str
+}
+
+/// One of the program's own error codes.
+@derive(std.Json)
+pub struct Code { pub code: u32, pub name: str, @std.Json(omit_empty: true) pub msg: str }
+
+// Anchor's IDL.
+
+@derive(std.Json)
+pub struct Idl {
+    pub address: str
+    pub metadata: Metadata
+    pub instructions: Vec<Instruction>
+    @std.Json(omit_empty: true) pub accounts: Vec<AccountType> = []
+    @std.Json(omit_empty: true) pub errors: Vec<Code> = []
+    @std.Json(omit_empty: true) pub types: Vec<Type> = []
+    @std.Json(omit_empty: true) pub constants: Vec<Constant> = []
+}
+
+@derive(std.Json)
+pub struct Metadata { pub name: str, pub version: str, pub spec: str }
+
+@derive(std.Json)
+pub struct Instruction {
+    pub name: str
+    @std.Json(omit_empty: true) pub docs: Vec<str> = []
+    pub discriminator: Vec<u8>
+    pub accounts: Vec<Account>
+    pub args: Vec<Field>
+}
+
+/// A kind of account: its data are the discriminator and then the fields of the type of that name.
+@derive(std.Json)
+pub struct AccountType { pub name: str, pub discriminator: Vec<u8> }
+
+@derive(std.Json)
+pub struct Type { pub name: str, @std.Json(omit_empty: true) pub docs: Vec<str> = [], @std.Json(rename: "type") pub body: Struct }
+
+@derive(std.Json)
+pub struct Struct { pub kind: str, pub fields: Vec<Field> }
+
+@derive(std.Json)
+pub struct Constant { pub name: str, @std.Json(rename: "type") pub kind: str, pub value: str }

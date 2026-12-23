@@ -1,0 +1,143 @@
+/// Asks a program for its description and writes it as an IDL.
+///
+/// Only the program can say what it declares, because `solana.Check` writes the description while it
+/// compiles. So this copies the program and the packages it needs to a temporary workspace, adds a function
+/// that puts the answers into one text, and a host program that prints it, and runs that. The workspace
+/// itself is only read.
+namespace idl
+
+const FACTS: str = "blood_solana_idl_facts"
+const ERROR: str = "ERROR_"
+const HOST: str = "blood_solana_idl"
+
+/// The IDL of `program`, a package of the workspace at `root`, as JSON in Anchor's format 0.1.0. `address` is where
+/// the program is deployed; it may be empty, and then clients must be given one.
+///
+/// The program shows its declarations as `pub fn describe() -> str`. Its own error codes are the constants
+/// of its namespace that are named `ERROR_..` and typed `u32`, with their comments as messages.
+///
+/// Uses the Blood of `$BLOOD_SOLANA_HOME`, or of `~/.cache/blood-solana`.
+pub fn generate(root: str, program: str, address: str) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Error } {
+    if address != "" && !is_address(address) { fail Error { message: "`$address` is not an address: 32 bytes in base58" } }
+    let all = members(root)?
+    let parts = with_dependencies(all, program)
+    if parts.len() == 0 { fail Error { message: "no package is named `$program` in the workspace" } }
+    let version = parts[0].version.clone()
+    let temp = try { std.r#test.TempDir.with_prefix("blood-solana-idl")? } catch { e => fail io("the temporary folder", e) }
+    let asked = try ask(temp.path(), root, program, parts)
+    temp.close_quiet()
+    encode(convert(asked?, program, version, address)?)
+}
+
+/// Copies the packages into the workspace at `temp`, and has the program answer there.
+priv fn ask(temp: str, root: str, program: str, parts: Vec<Member>) -> Facts needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Error } {
+    for m in parts { copy(std.path.join(root, m.dir), std.path.join(temp, m.dir))? }
+    let lock = std.path.join(root, "package.lock")
+    if exists(lock) { write(std.path.join(temp, "package.lock"), read(lock)?)? }
+    let folders = [m.dir.clone() for m in parts]
+    write_workspace(temp, folders)?
+
+    let blood = blood_path()?
+    // The SDK describes no program, and has layouts of its own only for its tests.
+    let sources = [m.dir.clone() for m in parts if m.name != "solana"]
+    let listed: Listing = parsed(blood_says(blood, temp, ["--json", "map", "--docs", "--limit", "1000000"], sources)?)?
+    let describe = listed.sigs.find_index({ s => s.name == "$program.describe" && s.sig == "pub fn describe() -> str" })
+    let .Some(at) = describe else {
+        fail Error { message: "$program does not describe itself. Declare its accounts with `@derive(solana.Check)`, and add `pub fn describe() -> str { Instruction.describe() }` to its namespace" }
+    }
+
+    let errors = [s.clone() for s in listed.sigs if is_error_code(s, program)]
+    let docs = Shown { items: [] }
+    if errors.len() != 0 {
+        // For a single name `show` prints another form, so it is asked for `describe` too.
+        let names = [s.name.clone() for s in errors]
+        names.push(listed.sigs[at].name.clone())
+        docs = parsed(blood_says(blood, temp, ["--json", "show"], names)?)?
+    }
+    let layouts = [x for s in listed.sigs if layout_of(s, listed.sigs, program) is .Some(x)]
+    let beside = std.path.parent(listed.sigs[at].file) ?? ""
+    write(std.path.join(std.path.join(temp, beside), "$FACTS.blood"), questions(program, layouts, errors))?
+
+    let host = std.path.join(temp, HOST)
+    write(std.path.join(host, "package.blood"), "Package { name: \"$HOST\", deps: [Dep { name: \"$program\", allow_ffi: true }] }\n")?
+    write(std.path.join(host, "$HOST.blood"), """
+        namespace $HOST
+        pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out($program.$FACTS())? }
+
+        """)?
+    folders.push(HOST.clone())
+    write_workspace(temp, folders)?
+    answers(blood_says(blood, temp, ["run", "$HOST.main"], [])?, layouts, errors, docs)?
+}
+
+priv fn write_workspace(root: str, folders: Vec<str>) needs { std.sys.Fs } fails { Error } {
+    let quoted = [std.json.encode(f) for f in folders]
+    write(std.path.join(root, "workspace.blood"), "Workspace { members: [${std.text.join(quoted, ", ")}] }\n")?
+}
+
+/// A function that gives one line for each question. It is part of the program's own package, so that it sees
+/// what the package keeps to itself.
+priv fn questions(program: str, layouts: Vec<str>, errors: Vec<Sig>) -> str {
+    let lines: Vec<str> = ["namespace $program", "pub fn $FACTS() -> str {", "    let lines: Vec<str> = [describe()]"]
+    for t in layouts {
+        lines.push("    lines.push($t.describe())")
+        lines.push("    lines.push(std.json.encode<Vec<u64>>([$t.marker().at, $t.marker().size, $t.marker().value]))")
+    }
+    for e in errors { lines.push("    lines.push(std.json.encode<u32>(${e.name}))") }
+    lines.push("    std.text.join(lines, \"\\n\")\n}\n")
+    std.text.join(lines, "\n")
+}
+
+/// Reads the lines that the function of `questions` gave.
+priv fn answers(text: str, layouts: Vec<str>, errors: Vec<Sig>, docs: Shown) -> Facts fails { Error } {
+    let lines = text.lines()
+    if lines.len() != 1 + layouts.len() * 2 + errors.len() { fail Error { message: "the description is not one line of JSON" } }
+    let facts = Facts { describe: parsed(lines[0])?, layouts: [], errors: [] }
+    for i in 0..layouts.len() {
+        let mark: Vec<u64> = parsed(lines[1 + i * 2 + 1])?
+        facts.layouts.push(Marked { layout: parsed(lines[1 + i * 2])?, at: mark[0], size: mark[1], value: mark[2] })
+    }
+    for i in 0..errors.len() {
+        let name = errors[i].name
+        let cut = (name.find(ERROR) ?? 0) + ERROR.len()
+        facts.errors.push(Code { code: parsed(lines[1 + layouts.len() * 2 + i])?, name: name[cut..name.len()].clone(), msg: comment(docs, name) })
+    }
+    facts
+}
+
+// What `blood --json map` and `blood --json show` print, as far as it is used.
+
+@derive(std.Json)
+priv struct Listing { sigs: Vec<Sig> }
+@derive(std.Json)
+priv struct Sig { name: str, file: str, kind: str, sig: str }
+@derive(std.Json)
+priv struct Shown { items: Vec<Source> }
+@derive(std.Json)
+priv struct Source { name: str, text: str }
+
+priv fn is_error_code(s: Sig, program: str) -> bool {
+    s.kind == "const" && s.name.starts_with("$program.$ERROR") && s.sig.ends_with(": u32")
+}
+
+/// The name of the type that `s` makes a `solana.Layout`, if the program can name it.
+priv fn layout_of(s: Sig, all: Vec<Sig>, program: str) -> Option<str> {
+    let plain = s.sig.replace("r#", "")
+    if s.kind != "impl" || !plain.starts_with("impl solana.Layout for ") { return .None }
+    let ty = plain["impl solana.Layout for ".len()..plain.len()].clone()
+    let cut = s.name.find(".Layout_for_") ?? return .None
+    let home = s.name[0..cut].clone()
+    let full = if ty.contains(".") { ty } else { "$home.$ty" }
+    let seen = home == program || all.find_index({ t => t.name == full && t.sig.starts_with("pub ") }) is .Some(_)
+    if seen { .Some(full) } else { .None }
+}
+
+/// The comment on the constant `name`, as one line.
+priv fn comment(docs: Shown, name: str) -> str {
+    let lines: Vec<str> = []
+    for item in docs.items {
+        if item.name != name { continue }
+        for line in item.text.lines() { if line.starts_with("///") { lines.push(line[3..line.len()].trim()) } }
+    }
+    std.text.join(lines, " ")
+}
