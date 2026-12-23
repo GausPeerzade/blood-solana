@@ -42,10 +42,18 @@ struct Implementation {
     differs: Vec<Difference>,
 }
 
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Difference {
     case: String,
+    why: String,
+}
+
+#[derive(Serialize)]
+struct Differs {
+    case: String,
+    /// What the program answered in this run.
+    result: String,
     why: String,
 }
 
@@ -56,10 +64,11 @@ struct Row {
     version: u32,
     file_bytes: usize,
     instructions: usize,
-    /// Wall time to rebuild after the program's own source changed, dependencies already built.
+    /// Median wall time of three rebuilds, each after a change to the program's own source, with
+    /// dependencies already built.
     rebuild_ms: u128,
     cases_passed: usize,
-    differs: Vec<Difference>,
+    differs: Vec<Differs>,
     measured: Vec<Measured>,
 }
 
@@ -110,27 +119,25 @@ fn measure(tools: &Toolchain, root: &Path, group: &Group, i: &Implementation, ca
             return Err(format!("{} failed", script.display()));
         }
     }
-    let (program, rebuild_ms) = match (&i.blood, &i.cargo) {
-        (Some(name), None) => {
-            let build = || commands::build_one(tools, root, name, &root.join("build"), Options::default());
-            build()?;
-            let source = root.join("programs/blood").join(name).join(format!("{name}.blood"));
-            let (ms, built) = timed_rebuild(&source, || build().map(|b| b.program))?;
-            (built, ms)
-        }
-        (None, Some(dir)) => {
-            let build = || cargo(tools, &root.join(dir), i);
-            build()?;
-            let (ms, built) = timed_rebuild(&root.join(dir).join("src/lib.rs"), build)?;
-            (built, ms)
-        }
+    let bytes = match (&i.blood, &i.cargo) {
+        (Some(name), None) => commands::build_one(tools, root, name, &root.join("build"), Options::default())?.bytes,
+        (None, Some(dir)) => stripped(tools, &cargo(tools, &root.join(dir), i, None)?, root)?,
         _ => return Err("give either `blood` or `cargo`".into()),
     };
-    let bytes = std::fs::read(&program).map_err(|e| format!("{}: {e}", program.display()))?;
     let mut measured = Vec::new();
     let mut passed = 0;
+    let mut differs = Vec::new();
+    if let Some(d) = i.differs.iter().find(|d| !cases.cases.iter().any(|c| c.name == d.case)) {
+        return Err(format!("`differs` names `{}`, which is not a case", d.case));
+    }
     for case in &cases.cases {
-        if i.differs.iter().any(|d| d.case == case.name) {
+        if let Some(d) = i.differs.iter().find(|d| d.case == case.name) {
+            // Run it too, so a note cannot outlive the difference it describes.
+            let (outcome, wrong) = case.attempt(&bytes, litesvm::LiteSVM::new())?;
+            if wrong.is_none() {
+                return Err(format!("case `{}` passes, but `differs` says: {}", case.name, d.why));
+            }
+            differs.push(Differs { case: case.name.clone(), result: outcome.result, why: d.why.clone() });
             continue;
         }
         let outcome = case.run(&bytes).map_err(|e| format!("case `{}`: {e}", case.name))?;
@@ -140,6 +147,10 @@ fn measure(tools: &Toolchain, root: &Path, group: &Group, i: &Implementation, ca
             measured.push(Measured { case: case.name.clone(), units: outcome.units, stack_bytes: memory.stack, heap_bytes: memory.heap });
         }
     }
+    let rebuild_ms = match &i.blood {
+        Some(name) => rebuild_blood(tools, root, name)?,
+        None => rebuild_cargo(tools, &root.join(i.cargo.as_ref().unwrap()), i)?,
+    };
     Ok(Row {
         group: group.name.clone(),
         label: i.label.clone(),
@@ -148,40 +159,109 @@ fn measure(tools: &Toolchain, root: &Path, group: &Group, i: &Implementation, ca
         instructions: elf::count_instructions(&bytes).map_err(|e| e.to_string())?,
         rebuild_ms,
         cases_passed: passed,
-        differs: i.differs.clone(),
+        differs,
         measured,
     })
 }
 
-/// Appends a comment to `source`, times `build`, and restores the file whatever happens.
-fn timed_rebuild(source: &Path, build: impl Fn() -> Result<PathBuf, String>) -> Result<(u128, PathBuf), String> {
-    let original = std::fs::read(source).map_err(|e| format!("{}: {e}", source.display()))?;
-    let mut changed = original.clone();
-    changed.extend(format!("\n// {:?}\n", std::time::SystemTime::now()).bytes());
-    std::fs::write(source, changed).map_err(|e| e.to_string())?;
-    let started = Instant::now();
-    let built = build();
-    let ms = started.elapsed().as_millis();
-    std::fs::write(source, original).map_err(|e| e.to_string())?;
-    // Leave the artifact of the real source behind.
-    built?;
-    Ok((ms, build()?))
+const REBUILDS: usize = 3;
+
+/// A copy that is removed when dropped, so a timed edit never touches the real source.
+struct Copy(PathBuf);
+
+impl Copy {
+    /// Copies the source files of `from` to `to`, a folder that this run owns.
+    fn new(from: &Path, to: PathBuf) -> Result<Copy, String> {
+        fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
+            std::fs::create_dir_all(to)?;
+            for entry in std::fs::read_dir(from)? {
+                let entry = entry?;
+                let name = entry.file_name();
+                if matches!(name.to_str(), Some("target" | "build" | ".blood")) {
+                    continue;
+                }
+                if entry.file_type()?.is_dir() {
+                    copy(&entry.path(), &to.join(name))?;
+                } else {
+                    std::fs::copy(entry.path(), to.join(name))?;
+                }
+            }
+            Ok(())
+        }
+        let made = Copy(to);
+        copy(from, &made.0).map_err(|e| format!("cannot copy {}: {e}", from.display()))?;
+        Ok(made)
+    }
 }
 
-fn cargo(tools: &Toolchain, dir: &Path, i: &Implementation) -> Result<PathBuf, String> {
+impl Drop for Copy {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Builds once to fill the caches, then times rebuilds after appending a new comment to `source`.
+fn median_rebuild(source: &Path, build: impl Fn() -> Result<(), String>) -> Result<u128, String> {
+    build()?;
+    let mut text = std::fs::read_to_string(source).map_err(|e| format!("{}: {e}", source.display()))?;
+    let mut times = Vec::new();
+    for turn in 0..REBUILDS {
+        text += &format!("\n// rebuild {turn}\n");
+        std::fs::write(source, &text).map_err(|e| e.to_string())?;
+        let started = Instant::now();
+        build()?;
+        times.push(started.elapsed().as_millis());
+    }
+    times.sort_unstable();
+    Ok(times[REBUILDS / 2])
+}
+
+fn rebuild_blood(tools: &Toolchain, root: &Path, name: &str) -> Result<u128, String> {
+    let space = Copy::new(&root.join("programs/blood").join(name), root.join("build").join(format!("rebuild-{}", std::process::id())).join("programs").join(name))?;
+    let top = Copy(space.0.ancestors().nth(2).unwrap().to_path_buf());
+    let _sdk = Copy::new(&root.join("sdk"), top.0.join("sdk"))?;
+    let workspace = format!("Workspace {{ members: [\"sdk\", \"programs/{name}\"], toolchain: \"{}\" }}\n", sbpf_build::toolchain::BLOOD_VERSION);
+    std::fs::write(top.0.join("workspace.blood"), workspace).map_err(|e| e.to_string())?;
+    median_rebuild(&space.0.join(format!("{name}.blood")), || commands::build_one(tools, &top.0, name, &top.0.join("build"), Options::default()).map(|_| ()))
+}
+
+fn rebuild_cargo(tools: &Toolchain, dir: &Path, i: &Implementation) -> Result<u128, String> {
+    // Beside the original, so its relative paths still hold.
+    let name = dir.file_name().unwrap_or_default().to_string_lossy();
+    let copy = Copy::new(dir, dir.with_file_name(format!(".rebuild-{}-{name}", std::process::id())))?;
+    let target = dir.join("target/rebuild");
+    median_rebuild(&copy.0.join("src/lib.rs"), || cargo(tools, &copy.0, i, Some(&target)).map(|_| ()))
+}
+
+/// The program without symbols, as `cargo build-sbf` and this project's builds leave it.
+fn stripped(tools: &Toolchain, program: &Path, root: &Path) -> Result<Vec<u8>, String> {
+    let out = root.join("build").join(format!("stripped-{}.so", std::process::id()));
+    std::fs::create_dir_all(root.join("build")).map_err(|e| e.to_string())?;
+    let run = Command::new(tools.clang.with_file_name("llvm-objcopy")).arg("--strip-all").arg(program).arg(&out).output().map_err(|e| format!("cannot run llvm-objcopy: {e}"))?;
+    if !run.status.success() {
+        return Err(String::from_utf8_lossy(&run.stderr).into_owned());
+    }
+    let bytes = std::fs::read(&out).map_err(|e| e.to_string());
+    let _ = std::fs::remove_file(&out);
+    bytes
+}
+
+fn cargo(tools: &Toolchain, dir: &Path, i: &Implementation, shared: Option<&Path>) -> Result<PathBuf, String> {
     let target = i.target.as_deref().unwrap_or("sbpfv3-solana-solana");
+    let target_dir = shared.map_or_else(|| dir.join("target"), Path::to_path_buf);
     let out = Command::new("cargo")
         .current_dir(dir)
         .env("RUSTC", tools.rust.join("rustc"))
         .env_remove("RUSTUP_TOOLCHAIN")
         .env_remove("CARGO")
+        .env("CARGO_TARGET_DIR", &target_dir)
         .args(["build", "--release", "--locked", "--target", target, "--features", &i.features.join(",")])
         .output()
         .map_err(|e| format!("cannot run cargo: {e}"))?;
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).into_owned());
     }
-    let folder = dir.join("target").join(target).join("release");
+    let folder = target_dir.join(target).join("release");
     let mut found: Vec<PathBuf> = std::fs::read_dir(&folder)
         .map_err(|e| format!("{}: {e}", folder.display()))?
         .flatten()
@@ -203,19 +283,19 @@ fn table(rows: &[Row]) -> String {
         if row.group != group {
             group = &row.group;
             out += &format!("\n## {group}\n\n");
-            out += "| Implementation | Case | CU | Stack bytes written | Heap bytes written | Program bytes | Instructions | sBPF | Rebuild ms |\n|---|---|--:|--:|--:|--:|--:|--:|--:|\n";
+            out += "| Implementation | Case | CU | Memory written (stack + heap) | Program bytes | Instructions | sBPF | Rebuild ms |\n|---|---|--:|--:|--:|--:|--:|--:|\n";
         }
         for m in &row.measured {
             out += &format!(
-                "| {} | {} | {} | {} | {} | {} | {} | v{} | {} |\n",
-                row.label, m.case, m.units, m.stack_bytes, m.heap_bytes, row.file_bytes, row.instructions, row.version, row.rebuild_ms
+                "| {} | {} | {} | {} ({} + {}) | {} | {} | v{} | {} |\n",
+                row.label, m.case, m.units, m.stack_bytes + m.heap_bytes, m.stack_bytes, m.heap_bytes, row.file_bytes, row.instructions, row.version, row.rebuild_ms
             );
         }
     }
     let mut notes = String::new();
     for row in rows {
         for d in &row.differs {
-            notes += &format!("- {} / {}, `{}`: {}\n", row.group, row.label, d.case, d.why);
+            notes += &format!("- {} / {}, `{}`: answered `{}`. {}\n", row.group, row.label, d.case, d.result, d.why);
         }
     }
     if !notes.is_empty() {

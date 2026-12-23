@@ -2,7 +2,7 @@
 //! what must be true afterwards. The same file runs against any implementation of a program, which
 //! is what makes the benchmarks compare like with like.
 
-use litesvm::LiteSVM;
+use litesvm::{types::TransactionMetadata, LiteSVM};
 use serde::Deserialize;
 use solana_account::Account;
 use solana_address::Address;
@@ -11,9 +11,10 @@ use solana_keypair::Keypair;
 use solana_message::Message;
 use solana_signer::Signer;
 use solana_transaction::Transaction;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const PROGRAM: [u8; 32] = [7; 32];
+const RESERVED: &[&str] = &["program", "system", "token"];
 const TOKEN: &str = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 
 #[derive(Deserialize)]
@@ -81,6 +82,8 @@ struct AccountSpec {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct After {
+    /// An account whose lamports ran out no longer exists.
+    exists: Option<bool>,
     data: Option<Vec<String>>,
     lamports: Option<u64>,
     /// The balance of an SPL token account.
@@ -90,6 +93,8 @@ struct After {
 
 pub struct Outcome {
     pub units: u64,
+    /// `ok`, or the error's name.
+    pub result: String,
 }
 
 /// Names to addresses for one case. Plain names hash to a fixed keypair, so runs are identical.
@@ -184,13 +189,23 @@ impl Case {
     }
 
     /// Runs the case on `svm`, which must be new.
-    pub fn run_on(&self, program: &[u8], mut svm: LiteSVM) -> Result<Outcome, String> {
+    pub fn run_on(&self, program: &[u8], svm: LiteSVM) -> Result<Outcome, String> {
+        let (outcome, wrong) = self.attempt(program, svm)?;
+        match wrong {
+            None => Ok(outcome),
+            Some(why) => Err(why),
+        }
+    }
+
+    /// Runs the case and also says which expectation failed, if one did. `Err` means that the case
+    /// itself could not be run.
+    pub fn attempt(&self, program: &[u8], mut svm: LiteSVM) -> Result<(Outcome, Option<String>), String> {
         let program_id = Address::new_from_array(PROGRAM);
         let mut world = World { addresses: BTreeMap::new(), bumps: BTreeMap::new() };
         for a in self.accounts.iter().filter(|a| !a.again) {
             let address = match &a.pda {
                 None => match a.name.as_str() {
-                    "program" | "system" | "token" => continue,
+                    name if RESERVED.contains(&name) => continue,
                     name => keypair(name).pubkey(),
                 },
                 Some(seeds) => {
@@ -224,7 +239,7 @@ impl Case {
             if !a.hidden {
                 metas.push(AccountMeta { pubkey: address, is_signer: a.signer, is_writable: a.writable });
             }
-            if a.missing || a.again || matches!(a.name.as_str(), "program" | "system" | "token") {
+            if a.missing || a.again || RESERVED.contains(&a.name.as_str()) {
                 continue;
             }
             let data = world.bytes(&a.data)?;
@@ -244,7 +259,14 @@ impl Case {
                 (inner.unwrap_or(&text).to_string(), e.meta)
             }
         };
-        let fail = |why: String| Err(format!("{why}\n    {}", meta.logs.join("\n    ")));
+        let outcome = Outcome { units: meta.compute_units_consumed, result: result.clone() };
+        let wrong = self.check(&world, &svm, &result, &meta)?;
+        Ok((outcome, wrong.map(|why| format!("{why}\n    {}", meta.logs.join("\n    ")))))
+    }
+
+    /// The first expectation that does not hold.
+    fn check(&self, world: &World, svm: &LiteSVM, result: &str, meta: &TransactionMetadata) -> Result<Option<String>, String> {
+        let fail = |why: String| Ok(Some(why));
         if result != self.expect {
             return fail(format!("expected {}, got {result}", self.expect));
         }
@@ -260,7 +282,11 @@ impl Case {
             }
         }
         for (name, after) in &self.after {
-            let got = svm.get_account(&world.address(name)?).unwrap_or_default();
+            let got = svm.get_account(&world.address(name)?);
+            if after.exists.is_some_and(|want| want != got.is_some()) {
+                return fail(format!("`{name}` {}", if got.is_some() { "still exists" } else { "does not exist" }));
+            }
+            let got = got.unwrap_or_default();
             if let Some(want) = &after.data {
                 let want = world.bytes(want)?;
                 if got.data != want {
@@ -282,11 +308,81 @@ impl Case {
                 }
             }
         }
-        Ok(Outcome { units: meta.compute_units_consumed })
+        Ok(None)
     }
 }
 
 pub fn load(path: &std::path::Path) -> Result<Suite, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
+    parse(&text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn parse(text: &str) -> Result<Suite, String> {
+    let suite: Suite = toml::from_str(text).map_err(|e| e.to_string())?;
+    if suite.cases.is_empty() {
+        return Err("no cases".into());
+    }
+    let mut names = BTreeSet::new();
+    for case in &suite.cases {
+        if !names.insert(&case.name) {
+            return Err(format!("two cases are named `{}`", case.name));
+        }
+        case.validate().map_err(|e| format!("case `{}`: {e}", case.name))?;
+    }
+    Ok(suite)
+}
+
+impl Case {
+    /// Refuses a case that says something the run would quietly ignore.
+    fn validate(&self) -> Result<(), String> {
+        for a in &self.accounts {
+            let contents = a.lamports.is_some() || a.owner.is_some() || !a.data.is_empty();
+            let why = if RESERVED.contains(&a.name.as_str()) && (contents || a.pda.is_some() || a.missing) {
+                "is a name for an existing program, so nothing about it can be set"
+            } else if a.again && (contents || a.pda.is_some() || a.missing || a.hidden) {
+                "is `again`, so only `signer` and `writable` can differ"
+            } else if a.missing && contents {
+                "is `missing`, so it has no lamports, owner or data"
+            } else if a.pda.is_some() && a.signer {
+                "is a program-derived address, which cannot sign a transaction"
+            } else if a.lamports == Some(0) {
+                "has no lamports, so it would not exist; write `missing = true`"
+            } else if a.again && !self.accounts.iter().take_while(|b| !std::ptr::eq(*b, a)).any(|b| b.name == a.name && !b.again) {
+                "is `again` but not listed before"
+            } else {
+                continue;
+            };
+            return Err(format!("account `{}` {why}", a.name));
+        }
+        for name in self.after.keys() {
+            if !self.accounts.iter().any(|a| a.name == *name) {
+                return Err(format!("`after.{name}` is not one of its accounts"));
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+
+    #[test]
+    fn refuses_cases_that_would_not_mean_what_they_say() {
+        let one = |account: &str| parse(&format!("[[case]]\nname = 'x'\naccounts = [{{ name = 'a' }}, {account}]")).map(|_| ());
+        assert_eq!(one("{ name = 'b', data = ['u8:1'] }"), Ok(()));
+        for (account, why) in [
+            ("{ name = 'token', data = ['u8:1'] }", "existing program"),
+            ("{ name = 'a', again = true, lamports = 5 }", "is `again`"),
+            ("{ name = 'b', again = true }", "not listed before"),
+            ("{ name = 'b', missing = true, owner = 'program' }", "is `missing`"),
+            ("{ name = 'b', pda = ['str:b'], signer = true }", "cannot sign"),
+            ("{ name = 'b', lamports = 0, data = ['u8:1'] }", "no lamports"),
+        ] {
+            assert!(one(account).unwrap_err().contains(why), "{account}");
+        }
+        assert!(parse("case = []").is_err());
+        assert!(parse("[[case]]\nname = 'x'\n[[case]]\nname = 'x'").is_err());
+        assert!(parse("[[case]]\nname = 'x'\nafter.b = { lamports = 1 }").is_err());
+    }
 }

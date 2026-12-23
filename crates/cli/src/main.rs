@@ -1,5 +1,6 @@
 mod bench;
 mod commands;
+mod loader;
 mod scenario;
 mod trace;
 
