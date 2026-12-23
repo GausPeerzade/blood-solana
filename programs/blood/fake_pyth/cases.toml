@@ -9,3 +9,9 @@ name = "refuses an account of another length"
 data = ["u64:1"]
 expect = "InvalidAccountData"
 accounts = [{ name = "price", writable = true, owner = "program", data = ["zero:9"] }]
+
+[[case]]
+name = "at Pyth's own address, by its base58"
+data = ["key:at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ"]
+accounts = [{ name = "at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", writable = true, owner = "program", data = ["zero:32"] }]
+after."at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ" = { data = ["0x0cb7fabb52f7a648bb5b317d9a018b9057cb024774fafe01e6c4df98cc385881"] }

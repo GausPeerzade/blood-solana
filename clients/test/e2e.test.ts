@@ -146,7 +146,7 @@ test("lending_app: lend, borrow, earn interest, repay, leave, and a liquidation 
   const books = async () => (await lending.fetchMarket(chain.rpc, market, fresh)).data;
   const start = await books();
   assert.deepEqual({ ...start, discriminator: [...start.discriminator] }, {
-    discriminator: [1], bump, cash: 0n, supplyShares: 0n, debtShares: 0n, index: 1_000_000_000_000n, updated: start.updated, price: 0n, collateralPriced: 0n, loanPriced: 0n,
+    discriminator: [1], bump, cash: 0n, supplyShares: 0n, debtShares: 0n, index: 1_000_000_000_000n, updated: start.updated, price: 0n, priced: 0n,
     creator: creator.address, id: 7n, loanMint, collateralMint, loanVault, collateralVault, collateralDecimals: 6, loanDecimals: 6, ...terms,
   });
 
@@ -173,10 +173,12 @@ test("lending_app: lend, borrow, earn interest, repay, leave, and a liquidation 
   const refresh = (collateralPrice: Address, loanPrice: Address) => lending.getRefreshPriceInstruction({ market, collateralPrice, loanPrice }, app);
   const opened = await chain.clock();
   const [sol, usdc, wild] = [await chain.price(SOL_USD, 25n * dollar, dollar / 100n, opened), await chain.price(USDC_USD, dollar, 1n, opened), await chain.price(SOL_USD, 25n * dollar, dollar, opened)];
+  const past = [await chain.price(SOL_USD, 25n * dollar, 1n, opened - 601n), await chain.price(USDC_USD, dollar, 1n, opened - 601n)] as const;
+  assert.equal(await chain.refusal(app.programAddress, refresh(sol, past[1]), refresh(past[0], usdc)), lending.LENDING_APP_ERROR__PRICES_APART);
   assert.match(String(await chain.refusal(app.programAddress, refresh(lenderLoan, usdc))), /InvalidAccountOwner|invalid account owner/i);
   assert.equal(await chain.refusal(app.programAddress, refresh(usdc, sol)), lending.LENDING_APP_ERROR__OTHER_FEED);
   assert.equal(await chain.refusal(app.programAddress, refresh(wild, usdc)), lending.LENDING_APP_ERROR__PRICE_IS_UNCERTAIN);
-  assert.equal(await chain.refusal(app.programAddress, refresh(await chain.price(SOL_USD, 25n * dollar, 1n, opened - 601n), usdc), borrow(1n)), lending.LENDING_APP_ERROR__PRICE_IS_OLD);
+  assert.equal(await chain.refusal(app.programAddress, refresh(...past), borrow(1n)), lending.LENDING_APP_ERROR__PRICE_IS_OLD);
 
   // 40,000 at 25 are worth a million, of which 75% can be borrowed.
   assert.equal(await chain.refusal(app.programAddress, refresh(sol, usdc), borrow(750_001n * token)), lending.LENDING_APP_ERROR__LOAN_TOO_LARGE);

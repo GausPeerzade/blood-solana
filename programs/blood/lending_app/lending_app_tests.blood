@@ -39,7 +39,7 @@ fn pick_scene(mut random: std.Tape, bits: u64) -> Scene {
     let threshold = random.pick(900_000_000) + 2
     let rates = Rates { base: random.pick(ONE), below: random.pick(ONE), above: random.pick(8 * ONE), kink: random.pick(ONE - 1) + 1 }
     let index = INDEX_ONE + random.pick(2) * pick_amount(mut random, 50)
-    let books = Books { cash: 0, supply_shares: 0, debt_shares: 0, index, updated: 1000, price: pick_amount(mut random, bits), collateral_priced: 1000, loan_priced: 1000 }
+    let books = Books { cash: 0, supply_shares: 0, debt_shares: 0, index, updated: 1000, price: pick_amount(mut random, bits), priced: 1000 }
     Scene { books, rates, unit: pick_amount(mut random, bits), loan_to_value: random.pick(threshold - 1) + 1, threshold, bonus: random.pick(ONE / 10) }
 }
 
@@ -236,7 +236,7 @@ test "a full market still lets everyone repay and leave" (seed: u64, mut random:
     let rates = Rates { base: MOST_RATE, below: 0, above: 0, kink: ONE / 2 }
     let debt = pick_amount(mut random, 62)
     let cash = MOST_SUPPLIED - debt - random.pick(1 << 40)
-    let b = Books { cash, supply_shares: 1 << 62, debt_shares: debt, index: INDEX_ONE, updated: 0, price: 1, collateral_priced: 0, loan_priced: 0 }
+    let b = Books { cash, supply_shares: 1 << 62, debt_shares: debt, index: INDEX_ONE, updated: 0, price: 1, priced: 0 }
     let at: i64 = 0
     for _ in 0..8 {
         at += random.pick(1 << 33).to_i64()

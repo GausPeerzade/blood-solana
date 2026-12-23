@@ -14,15 +14,18 @@
 /// with `RefreshPrice`, in the same transaction as what needs the price.
 ///
 /// - Only prices that Pyth verified in full count, and only from the two feeds.
-/// - Neither price ever goes back in time: an older one than the market has changes nothing, and is no error, so that a
-///   transaction does not fail when someone else was faster.
-/// - A price whose spread is more than `price_spread` of it is refused.
-/// - The market's price is as old as the older of the two. Past `price_lasts` seconds nobody can borrow, take out collateral
-///   while they owe anything, or liquidate; lenders can still leave, and loans can still be repaid.
+/// - The two must be from within 10 seconds of each other. Otherwise someone could pair real prices of two moments into one that never was.
+///   Pyth signs all its feeds together, so whoever fetches both at once has such a pair.
+/// - The market's price is as old as the older of the two, and that time only ever goes forward. An older pair changes
+///   nothing, and is no error, so that a transaction does not fail when someone else was faster.
+/// - A newer price whose spread is more than `price_spread` of it is refused.
+/// - When the market's price is more than `price_lasts` seconds old nobody can borrow, take out collateral while they owe
+///   anything, or liquidate; lenders can still leave, and loans can still be repaid.
 ///
-/// Until someone refreshes it, a price within `price_lasts` counts, though a newer one exists. So a borrower can choose the
-/// best of those seconds: keep `price_lasts` short, and see "Choosing terms". And when Pyth has no price, or an uncertain one,
-/// no loan can be liquidated until it has.
+/// Until someone refreshes it, a price within `price_lasts` counts, though a newer one exists or Pyth is uncertain by now. So
+/// a borrower, or whoever liquidates, can choose the best for them of the prices since the last refresh in those seconds: keep `price_lasts`
+/// as short as those who use the market can bear, and see "Choosing terms". Past it, when Pyth has no price or only an uncertain one, no loan can
+/// be liquidated until it has.
 ///
 /// ## Books
 ///
@@ -62,10 +65,13 @@
 ///
 /// ## Choosing terms
 ///
-/// Lenders lose when a new price is below `loan_to_value * (1 + liquidation_bonus)` of the last one, because someone may have
-/// borrowed all they could just before. So the price should not move that far in `price_lasts` seconds, or before someone
-/// liquidates. The two spreads count too: a price may be off by that much. `price_unit` should be so large that the price has six
-/// digits or more, and small enough that it can still grow. The smallest unit of the
+/// Lenders lose when the price falls below `liquidation_threshold * (1 + liquidation_bonus)` of the last one before anyone
+/// liquidates: at the last one a loan may have been just within the threshold. So it should not fall that far in the time that
+/// liquidators need, and `price_lasts` is part of that time. The two spreads count too: a price may be off by that much. A
+/// borrower who knows of a fall that the market does not can also borrow all they can and keep the loan, which pays below `loan_to_value` of the last price.
+///
+/// `price_unit` should be so large that the price has eight digits or more, and small enough that it can still grow. The first price must have six,
+/// because rounding is the liquidator's gain when there are few. The smallest unit of the
 /// collateral should be worth much less than any loan: a liquidation gives whole units only, rounded down.
 ///
 /// ## Not covered
@@ -99,8 +105,10 @@ pub const ERROR_BUY_ALL_COLLATERAL: u32 = 6008
 pub const ERROR_OTHER_FEED: u32 = 6009
 /// Pyth is not certain enough of the price.
 pub const ERROR_PRICE_IS_UNCERTAIN: u32 = 6010
-/// The price has no digits left in this market's unit.
-pub const ERROR_PRICE_IS_ZERO: u32 = 6011
+/// The price has too few digits in this market's unit.
+pub const ERROR_PRICE_TOO_SMALL: u32 = 6011
+/// The two prices are not from the same moment, or from the future.
+pub const ERROR_PRICES_APART: u32 = 6012
 
 const ONE: u64 = 1_000_000_000
 const INDEX_ONE: u64 = 1_000_000_000_000
@@ -109,9 +117,15 @@ const YEAR: u64 = 31_536_000
 const MOST_RATE: u64 = 10_000_000_000
 /// The least that a loan can grow, or its collateral fall, from the largest loan to a liquidation: 1% of the collateral's value.
 const LEAST_ROOM: u64 = 10_000_000
-/// No market can use a price for longer than a day, or one whose spread is above 10%.
-const MOST_PRICE_LASTS: u64 = 86_400
+/// No market can use a price for longer than ten minutes, or one whose spread is above 10%.
+const MOST_PRICE_LASTS: u64 = 600
 const MOST_PRICE_SPREAD: u64 = 100_000_000
+/// The most seconds between the two prices.
+const MOST_APART: i64 = 10
+/// Pyth's clock can be a little ahead of the chain's. Further ahead, a price would keep later ones out.
+const MOST_AHEAD: i64 = 60
+/// The least first price.
+const LEAST_FIRST_PRICE: u64 = 100_000
 /// A market never owes its lenders more than this, but for the units that repayments round up. Interest stops there, so that sums always fit and
 /// nobody's tokens get stuck.
 const MOST_SUPPLIED: u64 = 1 << 63
@@ -129,9 +143,8 @@ pub struct Books {
     updated: i64
     /// `price_unit` units of collateral are worth `price` units of the loan's token. 0 until the first `RefreshPrice`.
     price: u64
-    /// When Pyth published the two prices it comes from.
-    collateral_priced: i64
-    loan_priced: i64
+    /// When Pyth published the older of the two prices that it comes from.
+    priced: i64
 }
 
 /// A market: `Books` stand first after `kind` and `bump`, field by field.
@@ -145,8 +158,7 @@ pub struct Market {
     index: u64
     updated: i64
     price: u64
-    collateral_priced: i64
-    loan_priced: i64
+    priced: i64
     creator: solana.AddressRef
     id: u64
     loan_mint: solana.AddressRef
@@ -451,8 +463,7 @@ priv fn current(market: solana.State<Market>, at: i64) -> Books needs { solana.V
 
 @inline
 priv fn require_price(b: Books, price_lasts: u64, at: i64) fails { solana.ProgramError } {
-    let priced = if b.collateral_priced < b.loan_priced { b.collateral_priced } else { b.loan_priced }
-    if b.price == 0 || (at > priced && (at - priced).to_u64() > price_lasts) { fail .Custom(ERROR_PRICE_IS_OLD) }
+    if b.price == 0 || (at > b.priced && (at - b.priced).to_u64() > price_lasts) { fail .Custom(ERROR_PRICE_IS_OLD) }
 }
 
 /// The seeds of an account that belongs to the market.
@@ -487,6 +498,7 @@ priv fn create_market(c: solana.Context, a: CreateMarket) needs { solana.Vm, sol
     let most_paid = solana.mul_div_up_by(a.liquidation_threshold, ONE + a.liquidation_bonus, ONE) ?? fail .InvalidArgument
     if most_paid > ONE { fail .InvalidArgument }
     if !a.pyth.is(solana.PYTH_RECEIVER) && !a.pyth.is(solana.PYTH_COMPATIBLE_RECEIVER) { fail .InvalidArgument }
+    if a.collateral_feed.same(a.loan_feed) { fail .InvalidArgument }
     if a.price_lasts > MOST_PRICE_LASTS || a.price_spread > MOST_PRICE_SPREAD { fail .InvalidArgument }
 
     let at = a.market.address()
@@ -501,7 +513,7 @@ priv fn create_market(c: solana.Context, a: CreateMarket) needs { solana.Vm, sol
     seeds.byte(a.market_bump.value)
     let data = a.market.create(a.system, a.creator, c.program(), seeds)?.data()
     Market.write(data, Market {
-        kind: 1, bump: a.market_bump.value, cash: 0, supply_shares: 0, debt_shares: 0, index: INDEX_ONE, updated: now()?, price: 0, collateral_priced: 0, loan_priced: 0
+        kind: 1, bump: a.market_bump.value, cash: 0, supply_shares: 0, debt_shares: 0, index: INDEX_ONE, updated: now()?, price: 0, priced: 0
         creator: a.creator.address(), id: a.id, loan_mint: a.loan_mint.address(), collateral_mint: a.collateral_mint.address()
         loan_vault: a.loan_vault.address(), collateral_vault: a.collateral_vault.address()
         pyth: a.pyth, collateral_feed: a.collateral_feed, loan_feed: a.loan_feed, collateral_decimals: a.collateral_mint.decimals(), loan_decimals: a.loan_mint.decimals()
@@ -511,30 +523,28 @@ priv fn create_market(c: solana.Context, a: CreateMarket) needs { solana.Vm, sol
     })
 }
 
-/// A price of `feed`, certain enough.
-priv fn price_from(account: solana.Account, pyth: solana.AddressRef, feed: solana.AddressRef, most_spread: u64) -> solana.PythPrice needs { solana.Vm } fails { solana.ProgramError } {
+/// A price of `feed`, from an account of Pyth's.
+priv fn price_from(account: solana.Account, pyth: solana.AddressRef, feed: solana.AddressRef) -> solana.PythPrice needs { solana.Vm } fails { solana.ProgramError } {
     let p = solana.PythPrice.load(account, pyth)?
     if !p.feed.same(feed) { fail .Custom(ERROR_OTHER_FEED) }
-    if !p.is_within(most_spread)? { fail .Custom(ERROR_PRICE_IS_UNCERTAIN) }
     p
 }
 
 @inline
 priv fn refresh_price(a: RefreshPrice) needs { solana.Vm, solana.Sysvar } fails { solana.ProgramError } {
     let m = Market.read(a.market.data())
-    let collateral = price_from(a.collateral_price, m.pyth, m.collateral_feed, m.price_spread)?
-    let loan = price_from(a.loan_price, m.pyth, m.loan_feed, m.price_spread)?
-    // Pyth's clock can be a little ahead of the chain's.
-    let at = now()?
-    let collateral_priced = if collateral.time < at { collateral.time } else { at }
-    let loan_priced = if loan.time < at { loan.time } else { at }
-    if collateral_priced < m.collateral_priced || loan_priced < m.loan_priced { return () }
-    if collateral_priced == m.collateral_priced && loan_priced == m.loan_priced { return () }
+    let collateral = price_from(a.collateral_price, m.pyth, m.collateral_feed)?
+    let loan = price_from(a.loan_price, m.pyth, m.loan_feed)?
+    let (older, newer) = if collateral.time < loan.time { (collateral.time, loan.time) } else { (loan.time, collateral.time) }
+    if older <= m.priced { return () }
+    // `older` is above 0, so neither difference overflows.
+    if newer - older > MOST_APART || newer - now()? > MOST_AHEAD { fail .Custom(ERROR_PRICES_APART) }
+    if !collateral.is_within(m.price_spread)? || !loan.is_within(m.price_spread)? { fail .Custom(ERROR_PRICE_IS_UNCERTAIN) }
 
     let price = collateral.quote(m.collateral_decimals, loan, m.loan_decimals, m.price_unit)?
-    if price == 0 { fail .Custom(ERROR_PRICE_IS_ZERO) }
+    if price == 0 || (m.price == 0 && price < LEAST_FIRST_PRICE) { fail .Custom(ERROR_PRICE_TOO_SMALL) }
     let books = books_of(a.market)
-    Books.write(books, Books { price, collateral_priced, loan_priced, ..Books.read(books) })
+    Books.write(books, Books { price, priced: older, ..Books.read(books) })
 }
 
 @inline

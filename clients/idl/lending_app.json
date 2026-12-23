@@ -726,8 +726,13 @@
     },
     {
       "code": 6011,
-      "name": "PriceIsZero",
-      "msg": "The price has no digits left in this market's unit."
+      "name": "PriceTooSmall",
+      "msg": "The price has too few digits in this market's unit."
+    },
+    {
+      "code": 6012,
+      "name": "PricesApart",
+      "msg": "The two prices are not from the same moment, or from the future."
     }
   ],
   "types": [
@@ -768,11 +773,7 @@
             "type": "u64"
           },
           {
-            "name": "collateral_priced",
-            "type": "i64"
-          },
-          {
-            "name": "loan_priced",
+            "name": "priced",
             "type": "i64"
           },
           {

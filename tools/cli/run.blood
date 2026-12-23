@@ -173,6 +173,8 @@ priv fn world_of(c: Case, mut keys: Keys) -> World fails { sbpf.Error } {
             address
         } else if is_reserved(a.name) {
             continue
+        } else if a.name.starts_with("at:") {
+            w.address(a.name)?
         } else {
             keys.address(a.name)
         }

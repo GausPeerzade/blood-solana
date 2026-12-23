@@ -98,7 +98,7 @@ describe("Anchor's library reads the same IDL", () => {
     const [pyth, collateralFeed, loanFeed] = [await someone(), await someone(), await someone()];
     const [creator, loanMint, collateralMint, loanVault, collateralVault] = [await someone(), await someone(), await someone(), await someone(), await someone()];
     const bytes = lending.getMarketEncoder().encode({
-      bump: 11, cash: 1, supplyShares: 2, debtShares: 3, index: 4, updated: -5, price: 6, collateralPriced: 7, loanPriced: 8,
+      bump: 11, cash: 1, supplyShares: 2, debtShares: 3, index: 4, updated: -5, price: 6, priced: 7,
       creator, id: 12, loanMint, collateralMint, loanVault, collateralVault, pyth, collateralFeed, loanFeed, collateralDecimals: 9, loanDecimals: 6, priceUnit: 13, priceLasts: 14, priceSpread: 22,
       baseRate: 15, slopeBelow: 16, slopeAbove: 17, kink: 18, loanToValue: 19, liquidationThreshold: 20, liquidationBonus: 21,
     });
