@@ -1,7 +1,7 @@
 # Research notes
 
 Working notes from 2026-12-23, kept as they were written. They cite the exact sources and say which
-claims were measured. Paths under `/root/w` are folders of the machine the work was done on. Where a
+claims were measured. `$WORK` is a folder of the machine the work was done on, which is not in this repository. Where a
 note and `../architecture.md` differ, `architecture.md` is newer.
 
 - `compiler-internals.md`: Blood 0.0.19 from source to LLVM IR, and what an sBPF target touches.

@@ -1,53 +1,66 @@
 # Blood Solana
 
-Solana programs written entirely in [Blood](https://github.com/anomalyco/blood): no Rust on chain, no
-allocations, and compute costs near those of hand-tuned
-[Pinocchio](https://github.com/anza-xyz/pinocchio).
+[![ci](https://github.com/GausPeerzade/blood-solana/actions/workflows/ci.yml/badge.svg)](https://github.com/GausPeerzade/blood-solana/actions/workflows/ci.yml)
 
-**Status: pre-alpha.** It runs in LiteSVM and on a local Solana 4.3.2 validator. It was never deployed to a
-public network and is not audited: the reviews listed in [PROGRESS.md](PROGRESS.md) are no outside audit,
-and [docs/verification.md](docs/verification.md) says what each check can and cannot show. Do not
-use it with real funds. PROGRESS.md also says what is finished, and [ROADMAP.md](ROADMAP.md) what is not.
+Solana programs written entirely in [Blood](https://github.com/anomalyco/blood). You declare accounts and their checks, as in
+[Anchor](https://github.com/solana-foundation/anchor), and pay compute units close to those of hand-tuned
+[Pinocchio](https://github.com/anza-xyz/pinocchio). There is no Rust on chain, and nothing is allocated.
 
 ```blood
-fn process(c: solana.Context) needs { solana.Vm } fails { solana.ProgramError } {
-    let counter = c.first()?
-    counter.require_writable()?
-    counter.require_owner(c.program())?
-    let data = counter.data_exact(8)?
-    let value = data.u64(0)
-    if value == std.u64.MAX { fail .ArithmeticOverflow }
-    data.set_u64(0, value + 1)
+/// Adds `amount` to one's own counter.
+@derive(Copy, solana.Check)
+pub struct Add {
+    @solana.Check(signer) user: solana.Account
+    @solana.Check(writable, seeds: "'counter', user", bump: "counter.bump") counter: solana.State<Counter>
+    amount: u64
+}
+
+fn add(a: Add) needs { solana.Vm } fails { solana.ProgramError } {
+    if a.amount == 0 { fail .Custom(ERROR_NOTHING_TO_ADD) }
+    let counter = Counter.read(a.counter.data())
+    let count = counter.count.checked_add(a.amount) ?? fail .ArithmeticOverflow
+    Counter.write(a.counter.data(), Counter { count, ..counter })
 }
 ```
 
-`needs` lists the effects a function can have. This one can touch account memory, and could not log or
-call another program without saying so.
+- **Checks are declared.** Every check that a struct names runs before your code. A declaration that is misspelled, contradicts itself or
+  trusts unchecked bytes stops the build.
+- **Effects are typed.** `needs` lists what a function can reach. `add` can change accounts, and could not call another program without saying so.
+- **Costs are measured.** Each of the twelve benchmark programs is also written in bare Rust, Pinocchio, native Rust and Anchor, and runs the same tests.
+- **The tools are Blood too:** the build pipeline, the command, the test runner and the IDL generator. Only the helper that runs Solana's own VM is Rust.
 
-Accounts and checks can also be declared, as in Anchor:
+## Status: pre-alpha, do not use it with real funds
 
-```blood
-@derive(Copy, solana.Layout)
-pub struct Escrow { maker: solana.AddressRef, vault: solana.AddressRef, amount: u64, bump: u8 }
+- It runs in LiteSVM and on a local Solana 4.3.2 validator. **It was never deployed to a public network**, devnet included.
+- **It is not audited.** [PROGRESS.md](PROGRESS.md) lists six reviews and what they found. The reviewers were AI agents, not an outside firm.
+- [docs/verification.md](docs/verification.md) says what each check in this repository shows, and what it cannot.
+- It works with exactly one version of Blood, 0.0.19, which is itself young.
+- `blood-solana deploy` refuses mainnet.
 
-@derive(Copy, solana.Check)
-pub struct Cancel {
-    @solana.Check(signer, writable) maker: solana.Account
-    @solana.Check(writable, seeds: "'escrow', maker", bump: "escrow.bump") escrow: solana.State<Escrow>
-    @solana.Check(writable, address: "escrow.vault") vault: solana.TokenAccount
-    token: solana.TokenProgram
-}
+PROGRESS.md also says what is finished, and [ROADMAP.md](ROADMAP.md) what is not.
 
-@derive(Copy, solana.Check)
-pub enum Instruction { Cancel(Cancel) }
+## Try it
+
+On Linux x86-64 or macOS on Apple silicon, with [rustup](https://rustup.rs) and clang 16 or later:
+
+```sh
+git clone https://github.com/GausPeerzade/blood-solana && cd blood-solana
+scripts/setup.sh                     # the pinned Blood and Solana compilers, about 660 MB, into ~/.cache/blood-solana
+scripts/install.sh                   # builds blood-solana and its helper, into ~/.cache/blood-solana/bin
+export PATH="$HOME/.cache/blood-solana/bin:$PATH"
+cd ..
+blood-solana init tally              # a counter for each person, with its tests
+cd tally
+blood-solana test
 ```
 
-`Instruction.load(context)?` then reads the tag and the accounts and runs every check. Where both were
-measured, this costs about the same as writing the checks by hand: the counter takes 29 units against 28, and the
-escrow 3,761 against 3,725, with six more checks. A declaration that is misspelled, contradicts itself or trusts
-unchecked bytes stops the build. [sdk/check.blood](sdk/check.blood) lists what can be declared.
+**[docs/guide.md](docs/guide.md) goes on from there:** what the program says, how to write tests, how to run it on a validator on your machine, and how
+to call it from TypeScript.
 
 ## Results
+
+The declared checks cost about the same as checks by hand, where both were measured: a counter takes 29 units against 28, and the escrow 3,761
+against 3,725, with six more checks. The rows below are the versions by hand.
 
 Compute units for one successful instruction, measured in LiteSVM 0.18.5 with the same accounts and the
 same test cases for every implementation. All rows, sizes, memory and build times are in
@@ -90,36 +103,11 @@ price: a vault deposit runs 135 instructions of its own out of 2,731 units. And 
 withdrawals check an address by its hash in the Blood and Pinocchio versions, which saves about 1,350 units
 that the native and Anchor versions still pay. [bench/README.md](bench/README.md) says when that is safe.
 
-## Try it
-
-On Linux x86-64 or macOS on Apple silicon, with [rustup](https://rustup.rs) and clang 16 or later:
-
-```sh
-scripts/setup.sh                     # the pinned Blood and Solana compilers, into ~/.cache/blood-solana
-scripts/install.sh                   # blood-solana and its helper, into ~/.cache/blood-solana/bin
-export PATH="$HOME/.cache/blood-solana/bin:$PATH"
-blood-solana init tally
-cd tally
-blood-solana test
-```
-
-To deploy to a validator on your own machine, call the programs there and compare the costs, run
-`scripts/setup.sh --with-solana` and then `scripts/localnet.sh`.
-
-To try the lending market on devnet with real prices of Pyth's, from a machine of yours:
-
-```sh
-scripts/setup.sh --with-solana
-scripts/devnet.sh            # says what it needs: an API key of Pyth's, and about 0.7 devnet SOL
-scripts/devnet.sh --clean    # closes the program, and gives most of the SOL back
-```
-
-It uses a key of its own and never your wallets. **Nobody has run it on devnet yet.** It was rehearsed on a local validator with Pyth's own two
-programs, built from their source, and prices signed by test guardians.
+## Commands
 
 | Command | What it does |
 |---|---|
-| `blood-solana init NAME` | Starts a workspace with the SDK and one program |
+| `blood-solana init NAME` | Starts a workspace with the SDK, one program and its tests |
 | `blood-solana build [PROGRAM]...` | Compiles to `build/PROGRAM.so` and checks it with the Solana loader |
 | `blood-solana test [PROGRAM]...` | Runs Blood's tests, then every case in `cases.toml` in LiteSVM |
 | `blood-solana benchmark [GROUP]...` | Measures every implementation in `bench/suite.toml` |
@@ -128,6 +116,19 @@ programs, built from their source, and prices signed by test guardians.
 | `blood-solana verify PROGRAM` | Builds twice and compares bytes, or compares with a file you give |
 | `blood-solana idl PROGRAM` | Writes the interface of a program with declared accounts, for clients |
 | `blood-solana deploy PROGRAM --url URL` | Deploys with the Solana CLI, reads the program back and compares it. Refuses anything but a test network |
+
+Scripts in this repository do the larger checks:
+
+| Script | What it does |
+|---|---|
+| `scripts/localnet.sh` | Deploys the programs to a validator on this machine, calls them, and compares the costs. Needs `scripts/setup.sh --with-solana` |
+| `scripts/clients.sh` | Uses every instruction of the three applications from TypeScript, on such a validator |
+| `scripts/stories.sh` | Runs new random uses of the three applications, step by step, against their specification |
+| `scripts/devnet.sh` | Tries the lending market on devnet with real prices of Pyth's |
+
+**Nobody has run `scripts/devnet.sh` on devnet yet.** It was rehearsed on a local validator with Pyth's own two programs, built from their
+source, and prices signed by test guardians. It uses a key of its own and never your wallets, says what it needs (an API key of Pyth's, and
+about 0.7 devnet SOL), and `scripts/devnet.sh --clean` closes the program and gives most of the SOL back.
 
 ## TypeScript clients
 
@@ -172,15 +173,22 @@ is lost.
   starts as a child process
 - `tools/idl/`: writes a program's interface as an Anchor IDL
 - `clients/`: the applications' IDLs, the generator of TypeScript clients, and their tests
-- `programs/blood/`: example programs, with `guards`, `declared` and `probe` as regression tests, `fake_pyth` for tests on a local validator, and
-  `declared_counter` and `declared_escrow` to compare declared accounts with hand-written checks
+- `programs/blood/`: programs in Blood. `starter` is what `init` gives, and twelve are the ones in the table above. `declared_counter` and
+  `declared_escrow` compare declared accounts with checks by hand. `guards`, `declared`, `probe` and `fake_pyth` are for tests only
 - `programs/blood/{escrow_app,amm_app,lending_app}/`: an escrow, a pool and a lending market that can be set up and used
   from start to finish, built on the programs above
 - `programs/{bare,pinocchio,native,anchor}/`: the same programs for comparison
 - `baseline/`: one scalar Blood function inside a Pinocchio program, kept as a regression test
 - `patches/`: a native sBPF target for the Blood compiler
-- `docs/`: [architecture](docs/architecture.md), [what is checked and what that shows](docs/verification.md), [proposals](docs/proposals.md) and [research notes](docs/research/)
+- `docs/`: [guide](docs/guide.md), [architecture](docs/architecture.md), [what is checked and what that shows](docs/verification.md), [proposals](docs/proposals.md) and [research notes](docs/research/)
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to build, test and change things here. Please report a security problem in private, as
+[SECURITY.md](SECURITY.md) says. Corrections to the Pinocchio, native and Anchor versions are as welcome as those to Blood's: the comparison is
+only worth something if they are good.
 
 ## License
 
-MIT. The compilers that `setup.sh` downloads have their own licenses.
+[MIT](LICENSE). [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) names what comes from others. The compilers that `setup.sh` downloads have
+their own licenses. This project is not affiliated with Blood, Anza, the Solana Foundation or Pyth.

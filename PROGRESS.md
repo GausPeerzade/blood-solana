@@ -44,6 +44,8 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
       programs built from source (pyth-crosschain `22d1532`), and updates that 19 test guardians signed. There Pyth's programs refused a changed
       signature, message or price, and the market made of the prices exactly what a second calculation did
 - [ ] That run on devnet itself
+- [x] New random uses of the three applications on demand (`scripts/stories.sh`), against the model in `gen_cases.py`. 120 of each, with seeds 2000 to 2059 and
+      3000 to 3059: 13,167 on-chain cases, none failed. CI runs others on every push
 
 ## Phase 4: benchmarks
 
@@ -52,8 +54,9 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 
 ## Phase 5: tools
 
-- [x] Setup on macOS for Apple silicon, without the validator
+- [x] Setup on macOS for Apple silicon. Solana's tools for it are pinned too, but nobody has run those yet
 - [x] `init`, `build`, `test`, `benchmark`, `verify`
+- [x] A program to start from (`programs/blood/starter`) and [a guide](docs/guide.md) from an empty folder to a TypeScript client. `scripts/guide.sh` runs it
 - [x] The command and the build pipeline written in Blood (`tools/`), in place of the Rust ones. Compared with them before
       those were removed: identical bytes for all 19 programs, also with `--null-checks`; the same report for all 917 cases;
       the same `init`; the same numbers from a full `benchmark`, apart from rebuild times; and the same words for 98 kinds of
@@ -74,6 +77,8 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 - [ ] Formal verification of the compiled programs: nothing here does that
 
 ## Review
+
+All reviewers so far were AI agents that had not written the code they reviewed. No outside firm or person has audited anything here.
 
 Two reviewers who had not written the code tested the SDK and the build pipeline, and a third then
 checked the fixes. What they found and what was done:

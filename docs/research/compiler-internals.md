@@ -233,7 +233,7 @@ A real entrypoint shard linked with a stub defining ten symbols: export enter/le
 | Integer helpers | `__multi3`, `__divdi3`, `__moddi3` | compiler_builtins or the rt unit |
 | Float helpers | `__muldf3` and others | compiler_builtins, only if floats are used |
 
-Prebuilt compiler_builtins archives exist per CPU version under `/root/w/pt/x/rust/lib/rustlib/sbpf*-solana-solana/lib/`. Linking them puts Rust-compiled code in the image, so a strict "no Rust on chain" goal needs these few helpers written in the rt unit. The wasm runtime already defines `__multi3` in IR (`compiler/llvm/runtime/wasm.blood:358`).
+Prebuilt compiler_builtins archives exist per CPU version under `$WORK/pt/x/rust/lib/rustlib/sbpf*-solana-solana/lib/`. Linking them puts Rust-compiled code in the image, so a strict "no Rust on chain" goal needs these few helpers written in the rt unit. The wasm runtime already defines `__multi3` in IR (`compiler/llvm/runtime/wasm.blood:358`).
 
 ### 5.4 The freestanding wasm runtime
 
@@ -384,7 +384,7 @@ Blood can also compile in process through libLLVM (`compiler/emit/libllvm.blood`
 
 - `llvm/runtime/sigs.blood:682` keeps `thread_local`, because wasm-ld supports it. The SBF backend **crashes** on TLS on every CPU version, and `-femulated-tls` does not help **[measured]**. Dropping the keyword is not enough either: `@llvm.threadlocal.address` requires a thread-local operand and fails IR verification otherwise. That intrinsic is written in 23 non-test files under `compiler/llvm`.
 - `llvm/unit/export.blood:1266` *forces* arena tracking on wasm.
-- The wasm runtime keeps its state in writable globals. The Solana loader rejects `.bss` and writable `.data` (`/root/w/sbpf/src/elf.rs:874`).
+- The wasm runtime keeps its state in writable globals. The Solana loader rejects `.bss` and writable `.data` (`$WORK/sbpf/src/elf.rs:874`).
 
 ## 10. Adding an `sbpf` target
 

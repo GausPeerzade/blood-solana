@@ -40,6 +40,10 @@ jobs:
       # The IDLs in clients/idl/ are what the programs say today, and the clients made from them compile and work.
       # The full run, on a validator, needs the Solana tools: scripts/clients.sh
       - run: scripts/clients.sh check
+      # The guide's code is the starter's, and `init` gives a project whose tests pass and that can have a client.
+      - run: scripts/guide.sh check
+      # Random uses of the three applications, others each time. The seed is the number of the run.
+      - run: scripts/stories.sh "$GITHUB_RUN_NUMBER" 5
       # Every program has the bytes that were committed, whichever machine built them.
       - run: scripts/reproduce.sh
       # The same random instructions give the same results in every implementation.

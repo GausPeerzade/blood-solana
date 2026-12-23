@@ -1,10 +1,10 @@
 # sBPF as a Blood compilation target
 
 Status: research, verified 2026-12-23. Every claim is from source (`file:line`) or from an experiment that was run.
-Path shorthands: `CR/` = `/root/w/exp-sbpf/crates/` (crates.io sources at the exact versions LiteSVM locks), `EX/` = `/root/w/exp-sbpf/`, `B` = `/root/w/pt/x/llvm/bin`, `LL/` = `/root/w/llvm-sbf/` (anza llvm-project `f8f60e9`, the commit platform-tools v1.59 clang reports).
-Experiments are run with `EX/target/release/harness prog.so [ixdata-hex] [acct:LEN[:r][:foreign]] [dup] [--payer] [--nofeat]` (source `EX/harness/src/main.rs`; LiteSVM 0.18.5 from `/root/w/litesvm`).
+Path shorthands: `CR/` = `$WORK/exp-sbpf/crates/` (crates.io sources at the exact versions LiteSVM locks), `EX/` = `$WORK/exp-sbpf/`, `B` = `$WORK/pt/x/llvm/bin`, `LL/` = `$WORK/llvm-sbf/` (anza llvm-project `f8f60e9`, the commit platform-tools v1.59 clang reports).
+Experiments are run with `EX/target/release/harness prog.so [ixdata-hex] [acct:LEN[:r][:foreign]] [dup] [--payer] [--nofeat]` (source `EX/harness/src/main.rs`; LiteSVM 0.18.5 from `$WORK/litesvm`).
 
-**Version trap.** `/root/w/sbpf` is `solana-sbpf` 0.32.0 (git main, 28af9bd). LiteSVM 0.18.5 / agave 4.3.2 use **0.23.0** (`litesvm/Cargo.lock`). `program.rs` predicates are equivalent for v0..v4, but line numbers and some checks differ; loader/VM citations below are 0.23.0 unless marked.
+**Version trap.** `$WORK/sbpf` is `solana-sbpf` 0.32.0 (git main, 28af9bd). LiteSVM 0.18.5 / agave 4.3.2 use **0.23.0** (`litesvm/Cargo.lock`). `program.rs` predicates are equivalent for v0..v4, but line numbers and some checks differ; loader/VM citations below are 0.23.0 unless marked.
 
 ## 0. Decisions this forces on Blood
 
@@ -19,7 +19,7 @@ Experiments are run with `EX/target/release/harness prog.so [ixdata-hex] [acct:L
 
 ### 1.1 Differences
 
-Source: predicates `CR/solana-sbpf-0.23.0/src/program.rs:14-100`; semantics `/root/w/sbpf/doc/bytecode.md`.
+Source: predicates `CR/solana-sbpf-0.23.0/src/program.rs:14-100`; semantics `$WORK/sbpf/doc/bytecode.md`.
 
 | | v0 | v1 (SIMD-0166) | v2 (0173, 0174) | v3 (0178, 0189, 0377) | v4 (0177) |
 |---|---|---|---|---|---|
@@ -247,7 +247,7 @@ call void inttoptr (i64 u0x207559BD to ptr)(ptr @m, i64 2)    ; sol_log_
 ```
 Hashes with the top bit set work as zero-extended `i64` (`abort` = 0xb6fc1a11 encodes correctly).
 
-**v3 hazard.** `declare void @sol_log_` compiles and, without `--no-undefined`, links. The unresolved `call -1` has src=1, i.e. jump to self. Observed failure: "exceeded max BPF to BPF call depth" after 67 CU. A wrong hash is not caught at load either: the 0.23.0 verifier accepts any `CALL_IMM` (`verifier.rs:401`), despite `/root/w/sbpf/doc/syscalls.md` saying otherwise. Generate hashes from names; unit-test the table. `EX/mm3.py NAME...` prints them.
+**v3 hazard.** `declare void @sol_log_` compiles and, without `--no-undefined`, links. The unresolved `call -1` has src=1, i.e. jump to self. Observed failure: "exceeded max BPF to BPF call depth" after 67 CU. A wrong hash is not caught at load either: the 0.23.0 verifier accepts any `CALL_IMM` (`verifier.rs:401`), despite `$WORK/sbpf/doc/syscalls.md` saying otherwise. Generate hashes from names; unit-test the table. `EX/mm3.py NAME...` prints them.
 
 So Blood needs one syscall intrinsic with two lowerings, selected by version.
 
@@ -268,7 +268,7 @@ So Blood needs one syscall intrinsic with two lowerings, selected by version.
 
 Args 1-5 in r1-r5; with more than 5, r5 carries the caller frame pointer and the rest are stored on the stack. Two i64 return in r0,r2; larger returns go through a hidden pointer. Atomics lower to plain load/store sequences (single-threaded VM).
 
-Blood check: compiling the shards in `/root/w/exp/c1/m_linux-arm64.ll/` unmodified fails for `0021-rt.ll` and shards 0, 240, 242-245, 254, 255 on TLS (`__blood_rt_tls`, `__blood_arena_base`, `__blood_active_scope`, `__blood_heap_deadline`), and shard 241 on a result-splitting error. The runtime, not user code, is the obstacle.
+Blood check: compiling the shards in `$WORK/exp/c1/m_linux-arm64.ll/` unmodified fails for `0021-rt.ll` and shards 0, 240, 242-245, 254, 255 on TLS (`__blood_rt_tls`, `__blood_arena_base`, `__blood_active_scope`, `__blood_heap_deadline`), and shard 241 on a result-splitting error. The runtime, not user code, is the obstacle.
 
 ## 5. LTO with platform-tools only
 
@@ -405,7 +405,7 @@ r6-r9 and r10 are saved by the VM at no cost.
 
 ## 7. Solang
 
-`/root/w/solang` a683077.
+`$WORK/solang` a683077.
 - Backend: inkwell on a patched **LLVM 16** (`Cargo.toml:31`), triple `sbf-unknown-unknown`, features `+solana` (`src/emit/mod.rs:322-350`). It is **v0 only**; nothing sets a CPU or static syscalls.
 - Runtime library: C files (`stdlib/{solana,bigint,format,stdlib,ripemd160,heap}.c`) precompiled with `clang --target=sbf -emit-llvm -O3 -ffreestanding -fno-builtin` (`stdlib/Makefile`), embedded with `include_bytes!`, linked in memory into the contract module (`src/emit/binary.rs:1300-1350`).
 - Then `internalize` with an allow-list of `entrypoint` + syscalls (`src/emit/solana/mod.rs:73-86`), a short legacy pass list (mem2reg, inline, globaldce, constmerge; `binary.rs:209-217`), one object, and lld with the same script as rustc v0 and `-z notext -shared --Bdynamic` (`src/linker/bpf.rs`).
@@ -421,7 +421,7 @@ Lessons:
 
 ## 8. How Pinocchio gets low CU
 
-Sources: `/root/w/pinocchio/sdk/src/entrypoint/{mod,lazy}.rs`, 0.12.0 in `CR/pinocchio-0.12.0`.
+Sources: `$WORK/pinocchio/sdk/src/entrypoint/{mod,lazy}.rs`, 0.12.0 in `CR/pinocchio-0.12.0`.
 
 - **`AccountView` is one pointer into the input buffer** (`RuntimeAccount`, `repr(C)`, the 88-byte header of §3). No `AccountInfo`, `Rc`, `RefCell` or copies. Borrow state is stored in place of the 0xFF marker byte.
 - `program_entrypoint!(f, MAX)`: walks accounts into an uninitialized stack array. First account skips the duplicate test, two-account case is special-cased, the rest unrolled by 5; duplicates are `cold`; alignment is integer arithmetic, not `align_offset`.

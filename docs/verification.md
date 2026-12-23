@@ -6,6 +6,7 @@ CI runs all of them on every push.
 | Check | Command | What it shows | What it does not |
 |---|---|---|---|
 | Cases | `blood-solana test` | One instruction, its accounts, and exactly what must be true afterwards, on Solana's VM. Expected numbers come from Python's integers, never from a program | Anything that nobody wrote a case for |
+| Random uses | `scripts/stories.sh` | New long uses of `escrow_app`, `amm_app` and `lending_app`, in which every step leaves what a model of the specification says, and nothing is made, lost or taken from someone else | Accounts that an attacker would swap in, and a mistake that the model shares |
 | Comparison | `blood-solana compare` | Random instructions give the same error, return data and accounts in every implementation | A mistake that all implementations share. The same author wrote them, from one contract |
 | Proofs of formulas | `scripts/prove.py` | No whole numbers break the claims about rounding, reserves and shares | That the compiled program computes the formula |
 | Layouts | `cargo test` | Every offset in `sdk/abi.blood` is where Solana's own code puts the thing | What the network does with features that are not active on mainnet yet |

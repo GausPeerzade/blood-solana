@@ -1,7 +1,7 @@
 # Blood 0.0.19: a native `sbpf-solana-solana` target
 
 Patch: `blood-0.0.19-sbpf-target.patch` (three commits on tag `v0.0.19`; `git apply --check` passes on a clean tree).
-Local branch: `sbpf-target` in `/root/w/blood-sbpf`. Nothing was pushed.
+Local branch: `sbpf-target` in `$WORK/blood-sbpf`. Nothing was pushed.
 
 ## Use
 
@@ -33,7 +33,7 @@ CC=/path/to/platform-tools/llvm/bin/clang sh out/bootstrap.sh    # writes out/pr
 
 ## Measured
 
-LiteSVM harness `/root/w/exp-sbpf`, platform-tools clang 22.1.2, sBPF v3, compiler built from this tree.
+LiteSVM harness `$WORK/exp-sbpf`, platform-tools clang 22.1.2, sBPF v3, compiler built from this tree.
 
 | Program | Result | Current text-pass pipeline |
 |---|---|---|
@@ -41,7 +41,7 @@ LiteSVM harness `/root/w/exp-sbpf`, platform-tools clang 22.1.2, sBPF v3, compil
 | `noop.main` | 2 CU, 544-byte `.so` | 2 CU, 624-byte `.so`, `.text` byte-identical |
 | `probe` (41 cases) | 41 of 41 match independently computed results | clang crashed on it; cause not determined |
 
-- The probe covers checked add/sub/mul, signed and unsigned division, bounds, asserts, `requires`, shifts, a 7-argument call, a 320-byte record by value, and four syscalls (`sol_log_`, `sol_log_64_`, `sol_sha256`, `sol_get_stack_height`). It lives in `/root/w/exp-target-ws/programs/blood/probe`, not in the patch.
+- The probe covers checked add/sub/mul, signed and unsigned division, bounds, asserts, `requires`, shifts, a 7-argument call, a 320-byte record by value, and four syscalls (`sol_log_`, `sol_log_64_`, `sol_sha256`, `sol_get_stack_height`). It lives in `$WORK/exp-target-ws/programs/blood/probe`, not in the patch.
 - Building by package name (`counter`, `--target solana`) gives 29 CU too. A program with no `main` builds and runs.
 - Refused as intended: a 6,016-byte frame, `sol_not_a_syscall`, a program that grows a `Vec`, and a Solana build without `--emit ir`.
 
