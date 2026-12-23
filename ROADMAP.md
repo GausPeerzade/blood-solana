@@ -43,4 +43,5 @@ the order it should happen in.
 ## Decisions waiting for the owner
 
 - License: the files say MIT, which was assumed.
-- Where to publish, and under which name. Nothing has been pushed or posted anywhere.
+- When to make the repository public. It is a private GitHub repository so far, and nothing was posted
+  anywhere.
