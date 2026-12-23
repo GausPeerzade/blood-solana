@@ -148,9 +148,7 @@ pub fn verify(args: &[String]) -> Result<(), String> {
     println!("{name}: may use {}", if image.syscalls.is_empty() { "no syscalls".to_string() } else { image.syscalls.join(", ") });
     if let Some(file) = against {
         let other = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-        // An on-chain program account is padded with zeroes past the image.
-        let same = other.len() >= images[0].bytes.len() && other.starts_with(&images[0].bytes) && other[images[0].bytes.len()..].iter().all(|b| *b == 0);
-        if !same {
+        if !same_program(&other, &images[0].bytes) {
             return Err(format!("{} was not built from this source with this toolchain", file.display()));
         }
         println!("{name}: matches {}", file.display());
@@ -159,21 +157,53 @@ pub fn verify(args: &[String]) -> Result<(), String> {
 }
 
 pub fn deploy(args: &[String]) -> Result<(), String> {
-    let [name, flag, url] = args else { return Err("usage: blood-solana deploy PROGRAM --url URL".into()) };
-    if flag != "--url" {
-        return Err("usage: blood-solana deploy PROGRAM --url URL".into());
-    }
+    let (name, url, address) = match args {
+        [name, flag, url] if flag == "--url" => (name, url, None),
+        [name, flag, url, id, address] if flag == "--url" && id == "--program-id" => (name, url, Some(address)),
+        _ => return Err("usage: blood-solana deploy PROGRAM --url URL [--program-id KEYPAIR]".into()),
+    };
     if !is_test_network(url) {
         return Err(format!("`{url}` is not localhost, devnet or testnet. This project is pre-alpha and does not deploy to mainnet"));
     }
     verify(std::slice::from_ref(name))?;
-    let program = root()?.join("build/verify-1").join(format!("{name}.so"));
-    let status = Command::new("solana")
-        .args(["program", "deploy", "--url", url])
-        .arg(&program)
-        .status()
-        .map_err(|e| format!("cannot run the Solana CLI: {e}"))?;
-    if status.success() { Ok(()) } else { Err("the Solana CLI did not deploy the program".into()) }
+    let folder = root()?.join("build/verify-1");
+    let program = folder.join(format!("{name}.so"));
+    let mut command = solana();
+    command.args(["program", "deploy", "--output", "json", "--url", url]);
+    if let Some(address) = address {
+        command.args(["--program-id", address]);
+    }
+    // The CLI prints how to resume on stderr, also when nothing is left to resume.
+    let out = command.arg(&program).output().map_err(|e| format!("cannot run the Solana CLI: {e}; run scripts/setup.sh --with-solana"))?;
+    if !out.status.success() {
+        return Err(format!("the Solana CLI did not deploy the program:\n{}", String::from_utf8_lossy(&out.stderr)));
+    }
+    let answer: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| format!("cannot read the Solana CLI's answer: {e}"))?;
+    let id = answer["programId"].as_str().ok_or("the Solana CLI gave no program address")?;
+
+    // Read it back: what counts is what the cluster holds.
+    let copy = folder.join(format!("{name}.deployed.so"));
+    let out = solana().args(["program", "dump", "--url", url, id]).arg(&copy).output().map_err(|e| format!("cannot run the Solana CLI: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("deployed as {id}, but it could not be read back:\n{}", String::from_utf8_lossy(&out.stderr)));
+    }
+    let read = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
+    if !same_program(&read(&copy)?, &read(&program)?) {
+        return Err(format!("deployed as {id}, but the cluster holds other bytes than this build"));
+    }
+    println!("{name}: deployed as {id}, and the cluster holds exactly this build");
+    Ok(())
+}
+
+/// The Solana CLI that `setup.sh --with-solana` installed, or the one on the path.
+fn solana() -> Command {
+    let pinned = sbpf_build::toolchain::home().join("solana/bin/solana");
+    Command::new(if pinned.is_file() { pinned } else { "solana".into() })
+}
+
+/// Whether an account holds `built`. The loader pads a program account with zeroes past the image.
+fn same_program(held: &[u8], built: &[u8]) -> bool {
+    held.strip_prefix(built).is_some_and(|rest| rest.iter().all(|b| *b == 0))
 }
 
 /// An allow-list: an unknown address could be a mainnet node. A URL with any part that could make

@@ -14,7 +14,8 @@ blood-solana: Solana programs written in Blood
   blood-solana benchmark [GROUP]...      measure every implementation in bench/suite.toml
   blood-solana verify PROGRAM [--against FILE]
                                          rebuild twice, compare bytes and check the image
-  blood-solana deploy PROGRAM --url URL  deploy with the Solana CLI (never to mainnet)
+  blood-solana deploy PROGRAM --url URL [--program-id KEYPAIR]
+                                         deploy with the Solana CLI (never to mainnet) and read it back
 
 Options for build and test: --null-checks keeps the null check on raw pointers.
 ";

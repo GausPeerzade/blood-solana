@@ -1,11 +1,20 @@
 #!/bin/sh
+# usage: scripts/setup.sh [--with-solana]
+#
 # Installs the two pinned compilers into $BLOOD_SOLANA_HOME (default ~/.cache/blood-solana) and checks
 # their SHA-256 before unpacking. Nothing outside that folder changes. Rust for the host tools comes
-# from rustup, by rust-toolchain.toml.
+# from rustup, by rust-toolchain.toml. --with-solana also installs Solana's command-line tools and test
+# validator, which only `blood-solana deploy` and `scripts/localnet.sh` need.
 set -eu
 
 BLOOD=0.0.19
 TOOLS=v1.59
+AGAVE=v4.3.2
+case "${1:-}" in
+  "") with_solana= ;;
+  --with-solana) with_solana=1 ;;
+  *) echo "usage: scripts/setup.sh [--with-solana]" >&2; exit 2 ;;
+esac
 home=${BLOOD_SOLANA_HOME:-$HOME/.cache/blood-solana}
 
 case "$(uname -s)-$(uname -m)" in
@@ -14,6 +23,8 @@ case "$(uname -s)-$(uname -m)" in
     blood_sum=1ed9c1a22f26a5de04901a0cd2ac4e5dc86fc74dc1151231d30cc01f88a1b9c8
     tools_file=platform-tools-linux-x86_64.tar.bz2
     tools_sum=638ec41a63206a612885bfa8622c75f175f02a39d18f37e765b77b19f3bd7e0a
+    solana_file=solana-release-x86_64-unknown-linux-gnu.tar.bz2
+    solana_sum=5c9599d7fa397375df69d58e8d4f550ee45463dd6d1ecad9e5a1f053ce8e0933
     ;;
   *)
     echo "setup: only Linux on x86-64 is pinned and tested so far, not $(uname -s) on $(uname -m)" >&2
@@ -46,6 +57,15 @@ if [ ! -x "$home/platform-tools/llvm/bin/clang" ]; then
   mkdir "$work/platform-tools"
   tar -xjf "$work/$tools_file" -C "$work/platform-tools" --no-same-owner
   mv "$work/platform-tools" "$home/platform-tools"
+fi
+
+if [ -n "$with_solana" ]; then
+  if [ ! -x "$home/solana/bin/solana" ]; then
+    fetch "https://github.com/anza-xyz/agave/releases/download/$AGAVE/$solana_file" "$solana_file" "$solana_sum"
+    tar -xjf "$work/$solana_file" -C "$work" --no-same-owner
+    mv "$work/solana-release" "$home/solana"
+  fi
+  "$home/solana/bin/solana" --version
 fi
 
 BLOOD_TOOLCHAIN=local "$home/blood/bin/blood" --version
