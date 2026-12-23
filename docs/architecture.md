@@ -255,15 +255,15 @@ a day after interest was last added, unless there is none to add:
 
 | Instruction | CU | Instruction | CU |
 |---|---:|---|---:|
-| create market | 16,451 | add collateral | 1,258 |
+| create market | 16,464 | add collateral | 1,258 |
 | set price | 210 | remove collateral | 2,100 |
-| open position | 4,519 | borrow | 2,413 |
-| deposit | 2,328 | repay | 2,112 |
-| withdraw | 2,181 | liquidate | 3,487 |
+| open position | 4,519 | borrow | 2,412 |
+| deposit | 2,328 | repay | 2,108 |
+| withdraw | 2,181 | liquidate | 3,600 |
 | | | close position | 104 |
 
 Creating an account searches for its address, so those two depend on the keys. There is no such program in Pinocchio to
-compare with, so these are not benchmarks; the program is 42,088 bytes.
+compare with, so these are not benchmarks; the program is 42,080 bytes.
 
 What they do about hostile input, each with a case that fails without it:
 
@@ -290,8 +290,10 @@ What they do about hostile input, each with a case that fails without it:
   refused, and interest stops there, or where the index no longer fits. Everyone can still repay and leave.
 - **A price that is too old** stops loans, liquidations, and taking out collateral while something is owed. Lenders can
   still leave, and loans can still be repaid. Nothing protects a market from its own oracle.
-- **A loan that is worth more than its collateral.** Whoever liquidates it pays for all the collateral, and the rest of the
-  debt goes off the books in the same instruction. So no debt without collateral is ever counted as the lenders'.
+- **A loan that its collateral no longer pays for** can only be liquidated whole: whoever does it pays for all the collateral, and
+  the rest of the debt goes off the books in the same instruction. A part would let a lender put cash into an empty
+  market, leave with it at the full price, and leave the loss to the others. Until someone liquidates it, such a loan still
+  counts in full, as in other markets of this kind.
 
 ## Checks on every build
 

@@ -32,8 +32,8 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 - [x] `escrow_app` (make, take, cancel), `amm_app` (create, add and remove liquidity with a mint of shares, swap),
       with declared accounts. docs/architecture.md says what is left out
 - [x] `lending_app` with real tokens: markets, positions, deposits, withdrawals, collateral, loans, repayments and liquidations
-      that take a loss off the books. It replaces the version that only kept books. 583 on-chain cases, of which 297 are
-      steps of six long random uses, and two random tests of who gains and loses. Its price is
+      that take a loss off the books. It replaces the version that only kept books. 604 on-chain cases, of which 297 are
+      steps of six long random uses, and four random tests of who gains and loses. Its price is
       reported by one key that the market names, not read from Pyth or Switchboard
 - [x] The three used from start to finish on a local validator (Solana 4.3.2 with mainnet's active features),
       again after the changes of the second review below (`scripts/clients.sh`)
@@ -127,3 +127,18 @@ that builds a wrong program. Most of the faults in the command were in the Rust 
 | Cases said things that were ignored or could not be sent to a network | Low | Refused: an empty `log`, `on_curve` without `pda`, times, names of several lines, more than 1,232 bytes |
 | `deploy` took the subscription address from the user's Solana configuration | Low | It follows `--url` |
 | An object without frame sizes, an answer that is too long, `verify --null-checks` | Low | Refused |
+
+### Fourth review: the lending market with real tokens
+
+Two agents who had not written it reviewed commit `2028fcc` on 2026-12-23: one tried to take money from it, the other changed the program in
+236 ways to see whether the tests notice. That is no outside audit either. Neither found a wrong account that is accepted,
+or a wrong expected value. Every finding was shown with numbers:
+
+| Finding | Severity | Result |
+|---|---|---|
+| Liquidating a part of a loan that was already lost kept the loss off the books, and let a lender leave whole with the cash they had just paid in: 500 of 1,000 for one, 3 units for the other | Medium to high | Such a loan is liquidated whole or not at all, and the loss shows at once |
+| Terms could leave no room between the largest loan and a liquidation | Low to medium | At least 1% is required. The header says which price moves cost the lenders money |
+| Collateral with few decimals: a liquidator could pay and get nothing | Low | Refused, and the header says to use small units |
+| "No more than 1,000% a year" left out that interest compounds | Low | Corrected |
+| 14 of the 236 changes went unnoticed, all at the ends of the number range | Tests | A case for each that still applies. 7 more change nothing |
+| The random test hardly ever liquidated a loan | Tests | It now does so often, and a test counts that. |
