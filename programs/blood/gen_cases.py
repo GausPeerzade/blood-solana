@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """Writes cases.toml for the programs whose answers need arithmetic. The answers come from Python's
-unbounded integers and the specification in each program's header, never from a program's output."""
+unbounded integers and the specification in each program's header, never from a program's output.
+
+    gen_cases.py                              writes the cases that are committed
+    gen_cases.py --stories SEED COUNT FOLDER  writes COUNT new random uses of each application, from SEED on, to
+                                              FOLDER/PROGRAM/cases.toml. scripts/stories.sh runs them"""
 import json
 import random
+import sys
 from fractions import Fraction
 from math import isqrt
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+FRESH = None  # the seeds of --stories, and the folder
 TOP = 2**64 - 1
 ONE, INDEX_ONE, YEAR = 10**9, 10**12, 31_536_000
 
@@ -37,8 +43,16 @@ def case(name, **fields):
 
 
 def write(program, cases):
+    if FRESH:
+        cases = [c for c in cases if c.startswith(('[[case]]\nname = "story ', '[[case]]\nname = "crash '))]
+        (FRESH[1] / program).mkdir()
     text = "# Written by programs/blood/gen_cases.py. Do not edit.\n\n" + "\n".join(cases)
-    (HERE / program / "cases.toml").write_text(text)
+    ((FRESH[1] if FRESH else HERE) / program / "cases.toml").write_text(text)
+
+
+def stories(*usual):
+    """The number in a story's title and its seed. The usual ones are committed."""
+    return [(seed, seed) for seed in FRESH[0]] if FRESH else list(enumerate(usual, 1))
 
 
 def u64s(*values):
@@ -708,38 +722,39 @@ def escrow_app():
     out.append(case("cancel: gives back an empty vault", data=["u8:2"], accounts=[{"name": k, **r} for k, r in (cancel | {"vault": {**vault, **bag("offered", "escrow", 0)}}).items()], after=gone | {"maker_offered": {"tokens": 100}}))
     # A story: each case starts from what the one before it must have left, so together they are one long use.
     # The specification alone says what that is, and tokens and lamports must add up in it at every step.
-    rng = random.Random(17)
-    mine, theirs, lamports = {"offered": 10**6, "wanted": 0}, {"offered": 0, "wanted": 10**6}, 10**10
-    rents = rent(138), rent(165)
-    deal = None
-    for i in range(24):
-        have = {"maker_offered": bag("offered", "maker", mine["offered"]), "maker_wanted": bag("wanted", "maker", mine["wanted"]),
-                "taker_offered": bag("offered", "taker", theirs["offered"]), "taker_wanted": bag("wanted", "taker", theirs["wanted"])}
-        maker, wrong = {"maker": {**signer, "lamports": lamports}}, {}
-        if not deal:
-            what, deal = "make", (rng.randint(1, mine["offered"] // 3), rng.randint(1, 30_000))
-            data, given = ["u8:0", *u64s(*deal)], make | maker
-            mine["offered"] -= deal[0]
-            lamports -= sum(rents)
-        else:
-            what = rng.choice(["take", "take", "cancel", "take for less", "take more"])
-            given = (cancel | maker if what == "cancel" else take | {"maker0": {"name": "maker", "hidden": True, "lamports": lamports}}) | {
-                "escrow": {**state, "data": record(deal[1]), "lamports": rents[0]}, "vault": {**vault, **bag("offered", "escrow", deal[0]), "lamports": rents[1]}}
-            data = ["u8:2"] if what == "cancel" else ["u8:1", *u64s(deal[0] + (what == "take more"), deal[1] - (what == "take for less"))]
-            wrong = {"take for less": {"expect": "Custom(6000)"}, "take more": {"expect": "InsufficientFunds"}}.get(what, {})
-            if not wrong:
-                (mine if what == "cancel" else theirs)["offered"] += deal[0]
-                if what == "take":
-                    mine["wanted"] += deal[1]
-                    theirs["wanted"] -= deal[1]
-                lamports += sum(rents)
-                deal = None
-        given = {k: r | have.get(k, {}) for k, r in given.items()}
-        held = {"maker_offered": mine["offered"], "maker_wanted": mine["wanted"], "taker_offered": theirs["offered"], "taker_wanted": theirs["wanted"], "vault": deal[0] if deal else 0}
-        assert held["maker_offered"] + held["taker_offered"] + held["vault"] == 10**6 == held["maker_wanted"] + held["taker_wanted"]
-        assert lamports + (sum(rents) if deal else 0) == 10**10
-        ends = {k: {"tokens": n} for k, n in held.items() if k in given and (k != "vault" or deal)} | {"maker": {"lamports": lamports}} | ({} if deal else gone)
-        out.append(case(f"story, step {i + 1}: {what}", data=data, accounts=[{"name": k, **r} for k, r in given.items()], after=ends, **wrong))
+    for number, seed in stories(17):
+        rng = random.Random(seed)
+        mine, theirs, lamports = {"offered": 10**6, "wanted": 0}, {"offered": 0, "wanted": 10**6}, 10**10
+        rents = rent(138), rent(165)
+        deal = None
+        for i in range(24):
+            have = {"maker_offered": bag("offered", "maker", mine["offered"]), "maker_wanted": bag("wanted", "maker", mine["wanted"]),
+                    "taker_offered": bag("offered", "taker", theirs["offered"]), "taker_wanted": bag("wanted", "taker", theirs["wanted"])}
+            maker, wrong = {"maker": {**signer, "lamports": lamports}}, {}
+            if not deal:
+                what, deal = "make", (rng.randint(1, mine["offered"] // 3), rng.randint(1, 30_000))
+                data, given = ["u8:0", *u64s(*deal)], make | maker
+                mine["offered"] -= deal[0]
+                lamports -= sum(rents)
+            else:
+                what = rng.choice(["take", "take", "cancel", "take for less", "take more"])
+                given = (cancel | maker if what == "cancel" else take | {"maker0": {"name": "maker", "hidden": True, "lamports": lamports}}) | {
+                    "escrow": {**state, "data": record(deal[1]), "lamports": rents[0]}, "vault": {**vault, **bag("offered", "escrow", deal[0]), "lamports": rents[1]}}
+                data = ["u8:2"] if what == "cancel" else ["u8:1", *u64s(deal[0] + (what == "take more"), deal[1] - (what == "take for less"))]
+                wrong = {"take for less": {"expect": "Custom(6000)"}, "take more": {"expect": "InsufficientFunds"}}.get(what, {})
+                if not wrong:
+                    (mine if what == "cancel" else theirs)["offered"] += deal[0]
+                    if what == "take":
+                        mine["wanted"] += deal[1]
+                        theirs["wanted"] -= deal[1]
+                    lamports += sum(rents)
+                    deal = None
+            given = {k: r | have.get(k, {}) for k, r in given.items()}
+            held = {"maker_offered": mine["offered"], "maker_wanted": mine["wanted"], "taker_offered": theirs["offered"], "taker_wanted": theirs["wanted"], "vault": deal[0] if deal else 0}
+            assert held["maker_offered"] + held["taker_offered"] + held["vault"] == 10**6 == held["maker_wanted"] + held["taker_wanted"]
+            assert lamports + (sum(rents) if deal else 0) == 10**10
+            ends = {k: {"tokens": n} for k, n in held.items() if k in given and (k != "vault" or deal)} | {"maker": {"lamports": lamports}} | ({} if deal else gone)
+            out.append(case(f"story {number}, step {i + 1}: {what}", data=data, accounts=[{"name": k, **r} for k, r in given.items()], after=ends, **wrong))
     out.append(case("refuses an unknown instruction", expect="InvalidInstructionData", data=["u8:3"]))
     out.append(case("refuses no data", expect="InvalidInstructionData"))
     write("escrow_app", out)
@@ -961,8 +976,8 @@ def amm_app():
     out.append(case("remove: refuses shares too few to be worth anything", expect="Custom(6001)", data=["u8:3"] + u64s(5, 0, 0), accounts=rows(pool(10**5, 10**5, 10**6, 0, 0, 5))))
     # Stories: each case starts from what the one before it must have left, so together they are one long use. The
     # owner makes one deposit in between, and the stranger does anything they like with what they have.
-    for seed in range(3):
-        rng = random.Random(100 + seed)
+    for number, seed in stories(100, 101, 102):
+        rng = random.Random(seed)
         ra, rb, supply, fee = 0, 0, 0, rng.choice([0, 30, 300])
         who = {n: [10**9, 10**9, 0] for n in ("stranger", "owner")}
         ra, rb = rng.randint(0, 5), rng.randint(0, 500)
@@ -974,7 +989,7 @@ def amm_app():
             has = who[name]
             what = "add" if i in (0, 3) else "remove" if i == 23 else rng.choice(["add", "swap", "swap", "remove", "give"])
             before = pool(ra, rb, supply, *has, fee=fee)
-            title, wrong = f"story {seed + 1}, step {i + 1}: {name}, {what}", {}
+            title, wrong = f"story {number}, step {i + 1}: {name}, {what}", {}
             if what == "give":  # needs no instruction of the pool
                 a, b = rng.randint(0, 10**5), rng.randint(0, 10**5)
                 ra, rb, has[0], has[1] = ra + a, rb + b, has[0] - a, has[1] - b
@@ -1020,7 +1035,7 @@ def amm_app():
                 part = Fraction(ra * rb * (who["owner"][2] + LOCKED) ** 2, (supply + LOCKED) ** 2)
                 assert part >= deposited
                 deposited = part
-        assert deposited and not who["stranger"][2]
+        assert FRESH or deposited and not who["stranger"][2]
     out.append(case("refuses an unknown instruction", expect="InvalidInstructionData", data=["u8:4"]))
     write("amm_app", out)
 
@@ -1727,8 +1742,8 @@ def lending_app():
     # --- Stories: each case starts from what the one before it must have left, so together they are one long use by three
     # people who do anything they like, while time passes and the price moves.
     all_lost, refused, early = [], 0, 0
-    for seed, chosen in enumerate([50, 123, 198, 222, 224, 307, 376, 400]):  # in each of these someone is liquidated
-        rng = random.Random(chosen)
+    for number, seed in stories(50, 123, 198, 222, 224, 307, 376, 400):  # in each of these someone is liquidated
+        rng = random.Random(seed)
         t = dict(terms, price_unit=rng.choice([1, 10**6, ONE]), above=rng.choice([ONE, 3 * ONE]), price_lasts=600)
         fair = rng.choice([1, 3, 25]) * t["price_unit"] // rng.choice([1, 2])
         fair = max(fair, 2)
@@ -1844,11 +1859,13 @@ def lending_app():
             w = swap(given(what, w))
             if target != name:
                 w = {target: plain | {"hidden": True}} | w
-            title = f"story {seed + 1}, step {i + 1}: {name}, {what}" if what != "price" else f"story {seed + 1}, step {i + 1}: a new price"
+            title = f"story {number}, step {i + 1}: {name}, {what}" if what != "price" else f"story {number}, step {i + 1}: a new price"
             fields = dict(now=at, data=[tags[what]] + u64s(*numbers), accounts=rows(w))
             if error:
                 if not ending or what != "repay" or held[2]:
                     out.append(case(title, expect=error, **fields))
+                if FRESH and ending and what == "repay" and error == "Custom(1)":
+                    break  # they have too few tokens left for their interest, so nobody ends this story
                 assert not ending or not held[2] or what == "withdraw", (title, error)
                 continue
             done.add(what)
@@ -1869,15 +1886,17 @@ def lending_app():
             value = [Fraction(total(x) + 1, x["supply"] + 1) for x in (b, after_b)]
             assert value[1] >= value[0] or (what == "liquidate" and new[1:] == [0, 0]), title
             b = after_b
-        # Whoever is left with shares has none that cash does not cover, and what nobody owns is less than a few units.
-        assert not b["debt"] and not b["supply"] and all(p["held"] == [0, 0, 0] for p in people.values()), b
-        assert {"liquidate", "borrow", "repay", "withdraw", "remove"} <= done
-        assert b["cash"] <= 1
+        else:
+            # Whoever is left with shares has none that cash does not cover, and what nobody owns is less than a few units.
+            assert not b["debt"] and not b["supply"] and all(p["held"] == [0, 0, 0] for p in people.values()), b
+            assert FRESH or {"liquidate", "borrow", "repay", "withdraw", "remove"} <= done
+            assert b["cash"] <= 1
         all_lost.append(lost)
     # --- A crash: two lenders with as much each, and loans of many people, of which several are bad at once. One lender does all to leave
     # before the losses show: they liquidate loans themselves, and withdraw all they can after each. The other one waits for the end.
-    for seed, (count, fall, bits, lending) in enumerate([(10, 0.5, 30, 200), (16, 0.62, 40, 55), (24, 0.7, 24, 52), (12, 0.3, 45, 60)]):
-        rng = random.Random(seed + 50)
+    for (number, seed), usual in zip(stories(50, 51, 52, 53), [(10, 0.5, 30, 200), (16, 0.62, 40, 55), (24, 0.7, 24, 52), (12, 0.3, 45, 60)] if not FRESH else FRESH[0]):
+        rng = random.Random(seed)
+        count, fall, bits, lending = usual if not FRESH else (rng.randint(8, 30), rng.uniform(0.25, 0.75), rng.randint(20, 48), rng.randint(51, 200))
         t = terms
         was_price = 25 * 10**6
         loans = {}
@@ -1891,7 +1910,9 @@ def lending_app():
         got = {"user": 0, "ben": 0}
         everyone = lambda *without: [x for n, x in loans.items() if n not in without]
         loss = true_loss(b, everyone())
-        assert loss > lent // 1000 and sum(true_loss(b, [x]) > 0 for x in everyone()) > 2
+        if FRESH and loss <= lent // 1000:
+            continue  # no crash
+        assert FRESH or loss > lent // 1000 and sum(true_loss(b, [x]) > 0 for x in everyone()) > 2
 
         def leaves(who, step):
             nonlocal b
@@ -1903,7 +1924,7 @@ def lending_app():
             w = world(b, left[who], 0, 0, others=everyone(), all_collateral=sum(c for c, _ in loans.values()))
             before, left[who], got[who] = b, left[who] - shares, got[who] + amount
             b = b | {"cash": b["cash"] - amount, "supply": b["supply"] - shares}
-            out.append(case(f"crash {seed + 1}, step {step}: {'the fast' if who == 'user' else 'the slow'} lender leaves", now=now, data=[tags["withdraw"]] + u64s(shares, amount), accounts=rows(given("withdraw", w)),
+            out.append(case(f"crash {number}, step {step}: {'the fast' if who == 'user' else 'the slow'} lender leaves", now=now, data=[tags["withdraw"]] + u64s(shares, amount), accounts=rows(given("withdraw", w)),
                             after=ends(b, position=(left[who], 0, 0), others=everyone(), loan_vault=b["cash"], user_loan=amount)))
             # Those who stay have no less for it, with the losses counted.
             assert (total(b) - loss_left() + 1) * (before["supply"] + 1) >= (total(before) - loss_left() + 1 - edge_part) * (b["supply"] + 1)
@@ -1921,22 +1942,28 @@ def lending_app():
             w = world(b, 0, collateral, debt, others=everyone(n), all_collateral=sum(c for c, _ in loans.values()), owner="mallory", have_loan=cost)
             loans[n] = [collateral - seized, debt - ended]
             b = b | {"cash": b["cash"] + cost, "debt": b["debt"] - ended}
-            out.append(case(f"crash {seed + 1}, step {2 * step + 2}: a loan is liquidated", now=now, data=[tags["liquidate"]] + u64s(TOP, seized), accounts=rows(given("liquidate", w)),
+            out.append(case(f"crash {number}, step {2 * step + 2}: a loan is liquidated", now=now, data=[tags["liquidate"]] + u64s(TOP, seized), accounts=rows(given("liquidate", w)),
                             after=ends(b, position=(0, *loans[n]), owner="mallory", others=everyone(n), loan_vault=b["cash"], user_loan=0, user_collateral=seized)))
             if left["user"]:
                 leaves("user", 2 * step + 3)
         assert loss_left() == 0 == unbooked(b, everyone())
         # The other one's shares are worth as much as the first one got, but for a part of the one group that is not exact, and rounding.
         fair, first_, rest = share - loss // 2, got["user"] + worth(b, left["user"]), worth(b, share)
-        assert got["user"] > share // 10 and (lending > 100 or step > 2)
+        assert FRESH or got["user"] > share // 10 and (lending > 100 or step > 2)
         assert abs(first_ - fair) <= edge_part + 2 * count and abs(rest - fair) <= edge_part + 2 * count, (first_, fair, rest, edge_part)
         assert edge_part <= loss // 20 + 3, (edge_part, loss)
 
-    assert 0 in all_lost and max(all_lost) > 10**6 and refused >= 9 and early >= 9, (all_lost, refused, early)
+    assert FRESH or 0 in all_lost and max(all_lost) > 10**6 and refused >= 9 and early >= 9, (all_lost, refused, early)
     out.append(case("refuses an unknown instruction", expect="InvalidInstructionData", data=["u8:11"]))
     write("lending_app", out)
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--stories"]:
+        first, count, folder = int(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4])
+        FRESH = range(first, first + count), folder
+        for make in (escrow_app, amm_app, lending_app):
+            make()
+        sys.exit()
     for make in (arithmetic, accounts, amm, lending, vault, escrow, small, guards, declared, escrow_app, amm_app, lending_app):
         make()

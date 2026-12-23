@@ -1204,7 +1204,7 @@ after.vault = { exists = false }
 after.maker_offered = { tokens = 100 }
 
 [[case]]
-name = "story, step 1: make"
+name = "story 1, step 1: make"
 data = ["u8:0", "u64:273670", "u64:13572"]
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
@@ -1222,7 +1222,7 @@ after.vault = { tokens = 273670 }
 after.maker = { lamports = 9998560575 }
 
 [[case]]
-name = "story, step 2: cancel"
+name = "story 1, step 2: cancel"
 data = ["u8:2"]
 accounts = [
   { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
@@ -1241,7 +1241,7 @@ after.escrow = { exists = false }
 after.vault = { exists = false }
 
 [[case]]
-name = "story, step 3: make"
+name = "story 1, step 3: make"
 data = ["u8:0", "u64:191693", "u64:9491"]
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
@@ -1259,7 +1259,7 @@ after.vault = { tokens = 191693 }
 after.maker = { lamports = 9998560575 }
 
 [[case]]
-name = "story, step 4: take"
+name = "story 1, step 4: take"
 data = ["u8:1", "u64:191693", "u64:9491"]
 accounts = [
   { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
@@ -1284,7 +1284,7 @@ after.escrow = { exists = false }
 after.vault = { exists = false }
 
 [[case]]
-name = "story, step 5: make"
+name = "story 1, step 5: make"
 data = ["u8:0", "u64:145898", "u64:3610"]
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
@@ -1302,7 +1302,7 @@ after.vault = { tokens = 145898 }
 after.maker = { lamports = 9998560575 }
 
 [[case]]
-name = "story, step 6: take"
+name = "story 1, step 6: take"
 data = ["u8:1", "u64:145898", "u64:3610"]
 accounts = [
   { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
@@ -1327,7 +1327,7 @@ after.escrow = { exists = false }
 after.vault = { exists = false }
 
 [[case]]
-name = "story, step 7: make"
+name = "story 1, step 7: make"
 data = ["u8:0", "u64:65249", "u64:12589"]
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
@@ -1345,7 +1345,7 @@ after.vault = { tokens = 65249 }
 after.maker = { lamports = 9998560575 }
 
 [[case]]
-name = "story, step 8: take for less"
+name = "story 1, step 8: take for less"
 data = ["u8:1", "u64:65249", "u64:12588"]
 accounts = [
   { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
@@ -1370,7 +1370,7 @@ after.vault = { tokens = 65249 }
 after.maker = { lamports = 9998560575 }
 
 [[case]]
-name = "story, step 9: cancel"
+name = "story 1, step 9: cancel"
 data = ["u8:2"]
 accounts = [
   { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
@@ -1389,7 +1389,7 @@ after.escrow = { exists = false }
 after.vault = { exists = false }
 
 [[case]]
-name = "story, step 10: make"
+name = "story 1, step 10: make"
 data = ["u8:0", "u64:131493", "u64:26293"]
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
@@ -1407,7 +1407,7 @@ after.vault = { tokens = 131493 }
 after.maker = { lamports = 9998560575 }
 
 [[case]]
-name = "story, step 11: cancel"
+name = "story 1, step 11: cancel"
 data = ["u8:2"]
 accounts = [
   { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
@@ -1426,7 +1426,7 @@ after.escrow = { exists = false }
 after.vault = { exists = false }
 
 [[case]]
-name = "story, step 12: make"
+name = "story 1, step 12: make"
 data = ["u8:0", "u64:167910", "u64:27733"]
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
@@ -1444,7 +1444,7 @@ after.vault = { tokens = 167910 }
 after.maker = { lamports = 9998560575 }
 
 [[case]]
-name = "story, step 13: take for less"
+name = "story 1, step 13: take for less"
 data = ["u8:1", "u64:167910", "u64:27732"]
 accounts = [
   { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
@@ -1469,7 +1469,7 @@ after.vault = { tokens = 167910 }
 after.maker = { lamports = 9998560575 }
 
 [[case]]
-name = "story, step 14: take"
+name = "story 1, step 14: take"
 data = ["u8:1", "u64:167910", "u64:27733"]
 accounts = [
   { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
@@ -1494,7 +1494,7 @@ after.escrow = { exists = false }
 after.vault = { exists = false }
 
 [[case]]
-name = "story, step 15: make"
+name = "story 1, step 15: make"
 data = ["u8:0", "u64:144490", "u64:2038"]
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
@@ -1512,7 +1512,7 @@ after.vault = { tokens = 144490 }
 after.maker = { lamports = 9998560575 }
 
 [[case]]
-name = "story, step 16: take"
+name = "story 1, step 16: take"
 data = ["u8:1", "u64:144490", "u64:2038"]
 accounts = [
   { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
@@ -1537,7 +1537,7 @@ after.escrow = { exists = false }
 after.vault = { exists = false }
 
 [[case]]
-name = "story, step 17: make"
+name = "story 1, step 17: make"
 data = ["u8:0", "u64:106511", "u64:25940"]
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
@@ -1555,7 +1555,7 @@ after.vault = { tokens = 106511 }
 after.maker = { lamports = 9998560575 }
 
 [[case]]
-name = "story, step 18: take"
+name = "story 1, step 18: take"
 data = ["u8:1", "u64:106511", "u64:25940"]
 accounts = [
   { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
@@ -1580,7 +1580,7 @@ after.escrow = { exists = false }
 after.vault = { exists = false }
 
 [[case]]
-name = "story, step 19: make"
+name = "story 1, step 19: make"
 data = ["u8:0", "u64:19781", "u64:28928"]
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
@@ -1598,7 +1598,7 @@ after.vault = { tokens = 19781 }
 after.maker = { lamports = 9998560575 }
 
 [[case]]
-name = "story, step 20: take more"
+name = "story 1, step 20: take more"
 data = ["u8:1", "u64:19782", "u64:28928"]
 accounts = [
   { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
@@ -1623,7 +1623,7 @@ after.vault = { tokens = 19781 }
 after.maker = { lamports = 9998560575 }
 
 [[case]]
-name = "story, step 21: take more"
+name = "story 1, step 21: take more"
 data = ["u8:1", "u64:19782", "u64:28928"]
 accounts = [
   { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
@@ -1648,7 +1648,7 @@ after.vault = { tokens = 19781 }
 after.maker = { lamports = 9998560575 }
 
 [[case]]
-name = "story, step 22: take"
+name = "story 1, step 22: take"
 data = ["u8:1", "u64:19781", "u64:28928"]
 accounts = [
   { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
@@ -1673,7 +1673,7 @@ after.escrow = { exists = false }
 after.vault = { exists = false }
 
 [[case]]
-name = "story, step 23: make"
+name = "story 1, step 23: make"
 data = ["u8:0", "u64:43390", "u64:17694"]
 accounts = [
   { name = "mallory", lamports = 5000000, hidden = true },
@@ -1691,7 +1691,7 @@ after.vault = { tokens = 43390 }
 after.maker = { lamports = 9998560575 }
 
 [[case]]
-name = "story, step 24: take"
+name = "story 1, step 24: take"
 data = ["u8:1", "u64:43390", "u64:17694"]
 accounts = [
   { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
