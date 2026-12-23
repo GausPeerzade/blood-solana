@@ -60,9 +60,10 @@ pub fn PythPrice.is_within(p: PythPrice, part: u64) -> bool fails { ProgramError
 pub fn PythPrice.quote(p: PythPrice, decimals: u8, quote: PythPrice, quote_decimals: u8, amount: u64) -> u64 fails { ProgramError } {
     let shift = p.exponent - quote.exponent + quote_decimals.to_i64() - decimals.to_i64()
     if shift >= 0 { return mul_div(checked_mul(amount, power_of_ten(shift.to_u64()) ?? fail .ArithmeticOverflow)?, p.price, quote.price)? }
-    // Rounding down twice is the same as once, when the second divisor is a whole number.
-    let worth = mul_div(amount, p.price, quote.price)?
-    worth / (power_of_ten((-shift).to_u64()) ?? return 0)
+    let tens = power_of_ten((-shift).to_u64()) ?? return 0
+    // When the divisor does not fit, divide twice: rounding down each time is the same as once, for whole divisors.
+    let divisor = checked_mul(quote.price, tens) ?? return mul_div(amount, p.price, quote.price)? / tens
+    mul_div(amount, p.price, divisor)?
 }
 
 /// `None` when it does not fit.

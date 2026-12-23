@@ -14,17 +14,19 @@
 /// with `RefreshPrice`, in the same transaction as what needs the price.
 ///
 /// - Only prices that Pyth verified in full count, and only from the two feeds.
-/// - The two must be from within 10 seconds of each other. Otherwise someone could pair real prices of two moments into one that never was.
-///   Pyth signs all its feeds together, so whoever fetches both at once has such a pair.
-/// - The market's price is as old as the older of the two, and that time only ever goes forward. An older pair changes
-///   nothing, and is no error, so that a transaction does not fail when someone else was faster.
+/// - The two must have the same time, to the second. Otherwise someone could pair real prices of two moments into one that never
+///   was, first too high and then too low, and borrow and liquidate in between. So ask Pyth for both feeds at one time. When one feed is
+///   behind, ask for the other one's price of that second.
+/// - That time only ever goes forward. A pair of the same second or an older one changes nothing, and is no error, so that a
+///   transaction does not fail when someone else was faster.
+/// - A pair that is already older than `price_lasts`, or more than a minute ahead of the chain's clock, is refused.
 /// - A newer price whose spread is more than `price_spread` of it is refused.
 /// - When the market's price is more than `price_lasts` seconds old nobody can borrow, take out collateral while they owe
 ///   anything, or liquidate; lenders can still leave, and loans can still be repaid.
 ///
 /// Until someone refreshes it, a price within `price_lasts` counts, though a newer one exists or Pyth is uncertain by now. So
 /// a borrower, or whoever liquidates, can choose the best for them of the prices since the last refresh in those seconds: keep `price_lasts`
-/// as short as those who use the market can bear, and see "Choosing terms". Past it, when Pyth has no price or only an uncertain one, no loan can
+/// as short as those who use the market can bear, though a few seconds are hard to meet, and see "Choosing terms". Past it, when Pyth has no price or only an uncertain one, no loan can
 /// be liquidated until it has.
 ///
 /// ## Books
@@ -107,7 +109,7 @@ pub const ERROR_OTHER_FEED: u32 = 6009
 pub const ERROR_PRICE_IS_UNCERTAIN: u32 = 6010
 /// The price has too few digits in this market's unit.
 pub const ERROR_PRICE_TOO_SMALL: u32 = 6011
-/// The two prices are not from the same moment, or from the future.
+/// The two prices are not of the same second, or too far ahead of the chain's clock.
 pub const ERROR_PRICES_APART: u32 = 6012
 
 const ONE: u64 = 1_000_000_000
@@ -120,8 +122,6 @@ const LEAST_ROOM: u64 = 10_000_000
 /// No market can use a price for longer than ten minutes, or one whose spread is above 10%.
 const MOST_PRICE_LASTS: u64 = 600
 const MOST_PRICE_SPREAD: u64 = 100_000_000
-/// The most seconds between the two prices.
-const MOST_APART: i64 = 10
 /// Pyth's clock can be a little ahead of the chain's. Further ahead, a price would keep later ones out.
 const MOST_AHEAD: i64 = 60
 /// The least first price.
@@ -143,7 +143,7 @@ pub struct Books {
     updated: i64
     /// `price_unit` units of collateral are worth `price` units of the loan's token. 0 until the first `RefreshPrice`.
     price: u64
-    /// When Pyth published the older of the two prices that it comes from.
+    /// When Pyth published the two prices that it comes from.
     priced: i64
 }
 
@@ -535,16 +535,19 @@ priv fn refresh_price(a: RefreshPrice) needs { solana.Vm, solana.Sysvar } fails 
     let m = Market.read(a.market.data())
     let collateral = price_from(a.collateral_price, m.pyth, m.collateral_feed)?
     let loan = price_from(a.loan_price, m.pyth, m.loan_feed)?
-    let (older, newer) = if collateral.time < loan.time { (collateral.time, loan.time) } else { (loan.time, collateral.time) }
-    if older <= m.priced { return () }
-    // `older` is above 0, so neither difference overflows.
-    if newer - older > MOST_APART || newer - now()? > MOST_AHEAD { fail .Custom(ERROR_PRICES_APART) }
+    let time = collateral.time
+    if time != loan.time { fail .Custom(ERROR_PRICES_APART) }
+    if time <= m.priced { return () }
+    // Both are above 0, so the difference fits.
+    let ahead = time - now()?
+    if ahead > MOST_AHEAD { fail .Custom(ERROR_PRICES_APART) }
+    if ahead < 0 && (-ahead).to_u64() > m.price_lasts { fail .Custom(ERROR_PRICE_IS_OLD) }
     if !collateral.is_within(m.price_spread)? || !loan.is_within(m.price_spread)? { fail .Custom(ERROR_PRICE_IS_UNCERTAIN) }
 
     let price = collateral.quote(m.collateral_decimals, loan, m.loan_decimals, m.price_unit)?
     if price == 0 || (m.price == 0 && price < LEAST_FIRST_PRICE) { fail .Custom(ERROR_PRICE_TOO_SMALL) }
     let books = books_of(a.market)
-    Books.write(books, Books { price, priced: older, ..Books.read(books) })
+    Books.write(books, Books { price, priced: time, ..Books.read(books) })
 }
 
 @inline

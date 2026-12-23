@@ -174,7 +174,8 @@ test("lending_app: lend, borrow, earn interest, repay, leave, and a liquidation 
   const opened = await chain.clock();
   const [sol, usdc, wild] = [await chain.price(SOL_USD, 25n * dollar, dollar / 100n, opened), await chain.price(USDC_USD, dollar, 1n, opened), await chain.price(SOL_USD, 25n * dollar, dollar, opened)];
   const past = [await chain.price(SOL_USD, 25n * dollar, 1n, opened - 601n), await chain.price(USDC_USD, dollar, 1n, opened - 601n)] as const;
-  assert.equal(await chain.refusal(app.programAddress, refresh(sol, past[1]), refresh(past[0], usdc)), lending.LENDING_APP_ERROR__PRICES_APART);
+  // Two real prices, a second apart.
+  assert.equal(await chain.refusal(app.programAddress, refresh(sol, await chain.price(USDC_USD, dollar, 1n, opened - 1n))), lending.LENDING_APP_ERROR__PRICES_APART);
   assert.match(String(await chain.refusal(app.programAddress, refresh(lenderLoan, usdc))), /InvalidAccountOwner|invalid account owner/i);
   assert.equal(await chain.refusal(app.programAddress, refresh(usdc, sol)), lending.LENDING_APP_ERROR__OTHER_FEED);
   assert.equal(await chain.refusal(app.programAddress, refresh(wild, usdc)), lending.LENDING_APP_ERROR__PRICE_IS_UNCERTAIN);
