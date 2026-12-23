@@ -1,0 +1,23 @@
+[package]
+name = "native-cpi"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[lib]
+name = "cpi"
+crate-type = ["cdylib"]
+
+[dependencies]
+solana-program = "=6.0.0"
+solana-system-interface = { version = "=3.3.0", features = ["bincode"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+# As most Solana programs have it: arithmetic that is not checked by hand still traps.
+overflow-checks = true

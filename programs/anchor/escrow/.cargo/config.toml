@@ -1,0 +1,6 @@
+# With fat LTO, Cargo builds dependencies as bitcode alone. rustc 1.95 shortens object names over 143
+# bytes, then no longer knows the object of `spl-token-confidential-transfer-proof-extraction` (144)
+# for Rust's own and hands the bitcode to the linker, which refuses it. Building machine code next to
+# the bitcode avoids that. LTO still sees every crate, so the program is the same.
+[target.sbpfv3-solana-solana]
+rustflags = ["-Clinker-plugin-lto=no"]
