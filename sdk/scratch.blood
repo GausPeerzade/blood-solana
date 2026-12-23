@@ -1,0 +1,29 @@
+/// Fixed places in the program heap where the SDK builds what a syscall reads or writes. The
+/// first 8 KiB of the heap belong to the SDK. Nothing is allocated, and a syscall is done with its
+/// arguments when it returns, so every call reuses the same places.
+namespace solana
+
+/// `sol_invoke_signed_c`'s instruction record: 40 bytes.
+priv const AT_INSTRUCTION: u64 = 0x3_0000_0000
+/// The one signer-seeds record: 16 bytes.
+priv const AT_SIGNER: u64 = 0x3_0000_0040
+/// Seed slices, 16 of 16 bytes.
+priv const AT_SEEDS: u64 = 0x3_0000_0100
+/// Account metas, 32 of 16 bytes.
+priv const AT_METAS: u64 = 0x3_0000_0200
+/// Account infos, 32 of 56 bytes.
+priv const AT_INFOS: u64 = 0x3_0000_0400
+/// Bytes of seeds given by value, 16 of 32 bytes.
+priv const AT_SEED_BYTES: u64 = 0x3_0000_0c00
+/// A derived address, then its bump.
+priv const AT_ADDRESS: u64 = 0x3_0000_0e00
+priv const AT_BUMP: u64 = 0x3_0000_0e20
+/// A sysvar's address, then its bytes.
+priv const AT_SYSVAR_ID: u64 = 0x3_0000_0e40
+priv const AT_SYSVAR: u64 = 0x3_0000_0e80
+/// Instruction data for a call, and return or event data: 4 KiB.
+priv const AT_DATA: u64 = 0x3_0000_1000
+
+priv const MAX_CPI_ACCOUNTS: u64 = 32
+priv const MAX_SEEDS: u64 = 16
+priv const MAX_DATA: u64 = 4096

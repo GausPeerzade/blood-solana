@@ -1,0 +1,493 @@
+# Written by programs/blood/gen_cases.py. Do not edit.
+
+[[case]]
+name = "small swap"
+bench = true
+data = ["u64:10000", "u64:19743"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:30", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1000000"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,2000000"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,10001"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 1010000 }
+after.vault_b = { tokens = 1980257 }
+after.user_in = { tokens = 1 }
+after.user_out = { tokens = 19743 }
+
+[[case]]
+name = "large reserves"
+bench = true
+data = ["u64:1000000000000000000", "u64:797839351805541662"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:30", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,9000000000000000000"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,8000000000000000000"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000000000000000001"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 10000000000000000000 }
+after.vault_b = { tokens = 7202160648194458338 }
+after.user_in = { tokens = 1 }
+after.user_out = { tokens = 797839351805541662 }
+
+[[case]]
+name = "other direction"
+bench = false
+data = ["u64:12345", "u64:1896"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:100", "bump:pool"] },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,5000000"], writable = true },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,777777"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,12346"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_b = { tokens = 5012345 }
+after.vault_a = { tokens = 775881 }
+after.user_in = { tokens = 1 }
+after.user_out = { tokens = 1896 }
+
+[[case]]
+name = "no fee"
+bench = false
+data = ["u64:1000000000", "u64:999000999"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:0", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1000000000000"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1000000000000"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000000001"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 1001000000000 }
+after.vault_b = { tokens = 999000999001 }
+after.user_in = { tokens = 1 }
+after.user_out = { tokens = 999000999 }
+
+[[case]]
+name = "random 0"
+bench = false
+data = ["u64:58823", "u64:564801"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:548", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,167279807973"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1699308824208"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,58824"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 167279866796 }
+after.vault_b = { tokens = 1699308259407 }
+after.user_in = { tokens = 1 }
+after.user_out = { tokens = 564801 }
+
+[[case]]
+name = "random 1"
+bench = false
+data = ["u64:658052122964", "u64:131097239397626374"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:88", "bump:pool"] },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,24540968"], writable = true },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,131102171858486965"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,658052122965"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_b = { tokens = 658076663932 }
+after.vault_a = { tokens = 4932460860591 }
+after.user_in = { tokens = 1 }
+after.user_out = { tokens = 131097239397626374 }
+
+[[case]]
+name = "random 2"
+bench = false
+data = ["u64:451225448766", "u64:728128923"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:579", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,9832976176284"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,17570478617"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,451225448767"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 10284201625050 }
+after.vault_b = { tokens = 16842349694 }
+after.user_in = { tokens = 1 }
+after.user_out = { tokens = 728128923 }
+
+[[case]]
+name = "random 3"
+bench = false
+data = ["u64:34827665219889", "u64:11299408436"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:590", "bump:pool"] },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,127164547"], writable = true },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,11299452280"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,34827665219890"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_b = { tokens = 34827792384436 }
+after.vault_a = { tokens = 43844 }
+after.user_in = { tokens = 1 }
+after.user_out = { tokens = 11299408436 }
+
+[[case]]
+name = "random 4"
+data = ["u64:308677", "u64:0"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:429", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,7146573881203221"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,8791005680"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,308678"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+expect = "Custom(1)"
+
+[[case]]
+name = "random 5"
+bench = false
+data = ["u64:1203148340", "u64:61450171"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:835", "bump:pool"] },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,290278526"], writable = true },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,77626738"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,1203148341"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_b = { tokens = 1493426866 }
+after.vault_a = { tokens = 16176567 }
+after.user_in = { tokens = 1 }
+after.user_out = { tokens = 61450171 }
+
+[[case]]
+name = "random 6"
+bench = false
+data = ["u64:6252794", "u64:599712"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:99", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,950521141494289804"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,92077134843590057"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,6252795"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 950521141500542598 }
+after.vault_b = { tokens = 92077134842990345 }
+after.user_in = { tokens = 1 }
+after.user_out = { tokens = 599712 }
+
+[[case]]
+name = "random 7"
+bench = false
+data = ["u64:16661906", "u64:305659444"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:696", "bump:pool"] },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,2262213872903203"], writable = true },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,44604339432540148"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,16661907"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_b = { tokens = 2262213889565109 }
+after.vault_a = { tokens = 44604339126880704 }
+after.user_in = { tokens = 1 }
+after.user_out = { tokens = 305659444 }
+
+[[case]]
+name = "random 8"
+bench = false
+data = ["u64:658682985696", "u64:29431753"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:254", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,14001307458646143"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,641950871888"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,658682985697"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 14001966141631839 }
+after.vault_b = { tokens = 641921440135 }
+after.user_in = { tokens = 1 }
+after.user_out = { tokens = 29431753 }
+
+[[case]]
+name = "random 9"
+bench = false
+data = ["u64:1127855896", "u64:7299561901"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:506", "bump:pool"] },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1501079115"], writable = true },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,17532433791"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,1127855897"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_b = { tokens = 2628935011 }
+after.vault_a = { tokens = 10232871890 }
+after.user_in = { tokens = 1 }
+after.user_out = { tokens = 7299561901 }
+
+[[case]]
+name = "random 10"
+bench = false
+data = ["u64:12737", "u64:3289"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:524", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,986680454433"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,268904431420"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,12738"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_a = { tokens = 986680467170 }
+after.vault_b = { tokens = 268904428131 }
+after.user_in = { tokens = 1 }
+after.user_out = { tokens = 3289 }
+
+[[case]]
+name = "random 11"
+bench = false
+data = ["u64:345408569329", "u64:11908505637"]
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:985", "bump:pool"] },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,53275482846421"], writable = true },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,2049353168789"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,345408569330"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,0"], writable = true },
+  { name = "token" },
+]
+after.vault_b = { tokens = 53620891415750 }
+after.vault_a = { tokens = 2037444663152 }
+after.user_in = { tokens = 1 }
+after.user_out = { tokens = 11908505637 }
+
+[[case]]
+name = "refuses a worse price than asked"
+data = ["u64:500", "u64:498"]
+expect = "Custom(1)"
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:30", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1000000"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1000000"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses an output of zero"
+data = ["u64:1", "u64:0"]
+expect = "Custom(1)"
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:30", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1000000"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1000000"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses a zero input"
+data = ["u64:0", "u64:0"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:30", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1000000"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1000000"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses more than the user holds"
+data = ["u64:1001", "u64:0"]
+expect = "Custom(1)"
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:30", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1000000"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1000000"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses an unsigned user"
+data = ["u64:500", "u64:0"]
+expect = "MissingRequiredSignature"
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = false, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:30", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1000000"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1000000"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses a forged pool"
+data = ["u64:500", "u64:0"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "system", data = ["key:vault_a", "key:vault_b", "u16:30", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1000000"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1000000"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses a pool at another address"
+data = ["u64:500", "u64:0"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:poof"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:30", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1000000"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1000000"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses a fee of 100%"
+data = ["u64:500", "u64:0"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:10000", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1000000"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1000000"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses a vault of another pool"
+data = ["u64:500", "u64:0"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:pool", "key:vault_b", "u16:30", "bump:pool"] },
+  { name = "vault_x", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1000000"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1000000"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]
+
+[[case]]
+name = "refuses a fake token program"
+data = ["u64:500", "u64:0"]
+expect = "IncorrectProgramId"
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:30", "bump:pool"] },
+  { name = "vault_a", owner = "token", lamports = 5000000, data = ["tokens:mint_a,pool,1000000"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1000000"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "fake", lamports = 5000000 },
+]
+
+[[case]]
+name = "refuses a vault the token program does not own"
+data = ["u64:500", "u64:0"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
+  { name = "user", signer = true, lamports = 5000000 },
+  { name = "pool", pda = ["str:pool"], owner = "program", data = ["key:vault_a", "key:vault_b", "u16:30", "bump:pool"] },
+  { name = "vault_a", owner = "program", lamports = 5000000, data = ["tokens:mint_a,pool,1000000"], writable = true },
+  { name = "vault_b", owner = "token", lamports = 5000000, data = ["tokens:mint_b,pool,1000000"], writable = true },
+  { name = "user_in", owner = "token", lamports = 5000000, data = ["tokens:mint_a,user,1000"], writable = true },
+  { name = "user_out", owner = "token", lamports = 5000000, data = ["tokens:mint_b,user,0"], writable = true },
+  { name = "token" },
+]

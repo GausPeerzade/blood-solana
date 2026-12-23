@@ -1,0 +1,8 @@
+Package {
+    name: "arithmetic"
+    src: "."
+    entry: "arithmetic.main"
+    caps: []
+    deps: [Dep { name: "solana", allow_ffi: true }]
+    ffi: Ffi { symbols: ["entrypoint"] }
+}

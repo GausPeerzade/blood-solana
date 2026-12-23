@@ -1,0 +1,46 @@
+# Written by programs/blood/gen_cases.py. Do not edit.
+
+[[case]]
+name = "ten rounds"
+data = ["u64:12345", "u64:678", "u64:10"]
+bench = true
+return_data = ["u64:581690787"]
+
+[[case]]
+name = "a thousand rounds"
+data = ["u64:7", "u64:9999991", "u64:1000"]
+bench = true
+return_data = ["u64:6912803779470"]
+
+[[case]]
+name = "no rounds"
+data = ["u64:99", "u64:1", "u64:0"]
+bench = false
+return_data = ["u64:99"]
+
+[[case]]
+name = "zero factor"
+data = ["u64:5", "u64:0", "u64:3"]
+bench = false
+return_data = ["u64:2"]
+
+[[case]]
+name = "overflows"
+data = ["u64:999999", "u64:18446744073709551615", "u64:1"]
+bench = false
+expect = "ArithmeticOverflow"
+
+[[case]]
+name = "too many rounds"
+data = ["u64:1", "u64:1", "u64:1001"]
+expect = "InvalidArgument"
+
+[[case]]
+name = "short data"
+data = ["u64:1", "u64:1"]
+expect = "InvalidInstructionData"
+
+[[case]]
+name = "long data"
+data = ["u64:1", "u64:1", "u64:1", "u8:0"]
+expect = "InvalidInstructionData"

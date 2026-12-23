@@ -1,0 +1,41 @@
+/// Calls of the system program.
+namespace solana
+
+pub const SYSTEM_PROGRAM: Address = Address { a: 0, b: 0, c: 0, d: 0 }
+
+@inline
+priv fn system_transfer(program: Account, from: Account, to: Account, lamports: u64) -> Invoke needs { Vm } fails { ProgramError } {
+    if !program.address().is(SYSTEM_PROGRAM) { fail .IncorrectProgramId }
+    let c = Invoke.new(program.address())
+    c.account(from, .WriteSign)
+    c.account(to, .Write)
+    c.u32(2)
+    c.u64(lamports)
+    c
+}
+
+/// Moves lamports from a system account that signed the transaction.
+@inline
+pub fn transfer(program: Account, from: Account, to: Account, lamports: u64) needs { Vm, Cpi } fails { ProgramError } {
+    system_transfer(program, from, to, lamports)?.call()
+}
+
+/// Moves lamports from a system-owned address that `seeds` give under this program.
+@inline
+pub fn transfer_signed(program: Account, from: Account, to: Account, lamports: u64, seeds: Seeds) needs { Vm, Cpi } fails { ProgramError } {
+    system_transfer(program, from, to, lamports)?.call_signed(seeds)
+}
+
+/// Creates the account at the address `seeds` give, owned by `owner`, paid for by `payer`.
+@inline
+pub fn create_account_signed(program: Account, payer: Account, account: Account, lamports: u64, space: u64, owner: Address, seeds: Seeds) needs { Vm, Cpi } fails { ProgramError } {
+    if !program.address().is(SYSTEM_PROGRAM) { fail .IncorrectProgramId }
+    let c = Invoke.new(program.address())
+    c.account(payer, .WriteSign)
+    c.account(account, .WriteSign)
+    c.u32(0)
+    c.u64(lamports)
+    c.u64(space)
+    c.address(owner)
+    c.call_signed(seeds)
+}

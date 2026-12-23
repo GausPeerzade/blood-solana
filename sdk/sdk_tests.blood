@@ -1,0 +1,82 @@
+/// Host tests of the SDK's pure parts. What touches the VM is tested on chain, in each program's
+/// cases.toml.
+namespace solana
+
+test "base58 spells known addresses" {
+    assert SYSTEM_PROGRAM == Address.base58("11111111111111111111111111111111")
+    // The token program's first bytes are 06 dd f6 e1 d7 65 a1 93.
+    assert TOKEN_PROGRAM.a == 0x93a1_65d7_e1f6_dd06
+    assert CLOCK_ID.a.to_u8() == 0x06 && CLOCK_ID != RENT_ID
+}
+
+test "every error has its own nonzero status, and small codes stay custom" {
+    let all: [ProgramError; 16] = [
+        .InvalidArgument, .InvalidInstructionData, .InvalidAccountData, .AccountDataTooSmall,
+        .InsufficientFunds, .IncorrectProgramId, .MissingRequiredSignature, .AccountAlreadyInitialized,
+        .UninitializedAccount, .NotEnoughAccountKeys, .InvalidSeeds, .UnsupportedSysvar,
+        .InvalidAccountOwner, .ArithmeticOverflow, .Immutable, .IncorrectAuthority,
+    ]
+    for i in 0..16 {
+        let s = all[i].status()
+        assert s >> 32 != 0 && s & 0xffff_ffff == 0
+        for j in 0..i { assert all[j].status() != s }
+    }
+    assert ProgramError.Custom(0).status() == 1 << 32
+    assert ProgramError.Custom(6001).status() == 6001
+    assert status(.Ok(())) == 0
+}
+
+/// `q * d + r == a * b` with `r < d` is the definition of the answer, checked in 128 bits.
+fn is_quotient(q: u64, a: u64, b: u64, d: u64) -> bool {
+    let p = a.mul_wide(b)
+    let m = q.mul_wide(d)
+    if m.hi > p.hi || (m.hi == p.hi && m.lo > p.lo) { return false }
+    let high = p.hi - m.hi - (if p.lo < m.lo { 1 } else { 0 })
+    high == 0 && p.lo.wrapping_sub(m.lo) < d
+}
+
+fn pick_wide(mut random: std.Tape) -> u64 {
+    // Even spread over sizes, with the values around powers of two that break division.
+    let bits = random.pick(65)
+    if bits == 0 { return 0 }
+    let top: u64 = if bits == 64 { std.u64.MAX } else { (1 << bits) - 1 }
+    match random.pick(4) { 0 => top, 1 => top / 2 + 1, _ => random.pick(top) }
+}
+
+test "mul_div is the exact floor, or fails when it does not fit" (seed: u64, mut random: std.Tape) {
+    for _ in 0..200 {
+        let a = pick_wide(mut random)
+        let b = pick_wide(mut random)
+        let d = pick_wide(mut random)
+        let fits = d != 0 && a.mul_hi(b) < d
+        let got = try mul_div(a, b, d)
+        match got {
+            .Ok(q) => {
+                assert fits && is_quotient(q, a, b, d)
+            }
+            .Err(_) => {
+                assert !fits
+            }
+        }
+    }
+}
+
+test "mul_div_up is the floor, plus one unless exact" (seed: u64, mut random: std.Tape) {
+    for _ in 0..200 {
+        let a = pick_wide(mut random)
+        let b = pick_wide(mut random)
+        let d = pick_wide(mut random)
+        let down = try mul_div(a, b, d)
+        let .Ok(floor) = down else { continue }
+        let exact = floor.wrapping_mul(d) == a.wrapping_mul(b)
+        let got = try mul_div_up(a, b, d)
+        match got {
+            .Ok(q) => {
+                assert q == (if exact { floor } else { floor + 1 })
+            }
+            .Err(_) => {
+                assert floor == std.u64.MAX && !exact
+            }
+        }
+    }
+}

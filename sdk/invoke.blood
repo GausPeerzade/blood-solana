@@ -1,0 +1,100 @@
+/// Cross-program invocation.
+namespace solana
+
+pub service Cpi {
+    priv fn call(count: u64, signers: u64)
+}
+
+pub layer Cpi.Live: Cpi needs { Sys } {
+    // The result is always 0: a callee that fails ends the transaction.
+    fn call(count: u64, signers: u64) { let _ = Sys.invoke(AT_INSTRUCTION, AT_INFOS, count, AT_SIGNER, signers) }
+}
+
+/// What a callee may do with an account it is passed.
+@derive(Copy, Eq)
+pub enum Access { Read, Write, Sign, WriteSign }
+
+/// An instruction being built for another program. It lives in a fixed place, so finish one before
+/// starting the next.
+@derive(Copy)
+pub struct Invoke { priv program: AddressRef, priv count: u64, priv len: u64 }
+
+/// Starts a call of the program at `program`.
+@inline
+pub fn Invoke.new(program: AddressRef) -> Invoke { Invoke { program, count: 0, len: 0 } }
+
+/// Passes `a`, with the access the callee gets.
+@inline
+@overflow(wrap)
+pub fn Invoke.account(mut c: Invoke, a: Account, access: Access) needs { Vm } {
+    assert c.count < MAX_CPI_ACCOUNTS
+    let meta = AT_METAS + c.count * 16
+    let info = AT_INFOS + c.count * 56
+    Vm.store_u64(meta, a.at + 8)
+    // Two flags, writable then signer.
+    Vm.store_u16(meta + 8, match access { .Read => 0, .Write => 0x0001, .Sign => 0x0100, .WriteSign => 0x0101 })
+    Vm.store_u64(info, a.at + 8)
+    Vm.store_u64(info + 8, a.at + 72)
+    Vm.store_u64(info + 16, a.data_len())
+    Vm.store_u64(info + 24, a.at + 88)
+    Vm.store_u64(info + 32, a.at + 40)
+    Vm.store_u64(info + 40, 0)
+    // Signer, writable and executable, in the order the loader stored them. The byte before them
+    // is the duplicate marker, so shift it out; the padding after them is not read.
+    Vm.store_u32(info + 48, Vm.load_u32(a.at) >> 8)
+    c.count = c.count + 1
+}
+
+@inline
+@overflow(wrap)
+priv fn invoke_data_slot(mut c: Invoke, size: u64) -> u64 {
+    assert c.len <= MAX_DATA - size
+    let at = AT_DATA + c.len
+    c.len = c.len + size
+    at
+}
+
+@inline
+pub fn Invoke.u8(mut c: Invoke, value: u8) needs { Vm } { Vm.store_u8(invoke_data_slot(mut c, 1), value) }
+@inline
+pub fn Invoke.u32(mut c: Invoke, value: u32) needs { Vm } { Vm.store_u32(invoke_data_slot(mut c, 4), value) }
+@inline
+pub fn Invoke.u64(mut c: Invoke, value: u64) needs { Vm } { Vm.store_u64(invoke_data_slot(mut c, 8), value) }
+
+@inline
+@overflow(wrap)
+pub fn Invoke.address(mut c: Invoke, value: Address) needs { Vm } {
+    let at = invoke_data_slot(mut c, 32)
+    Vm.store_u64(at, value.a)
+    Vm.store_u64(at + 8, value.b)
+    Vm.store_u64(at + 16, value.c)
+    Vm.store_u64(at + 24, value.d)
+}
+
+@inline
+@overflow(wrap)
+priv fn invoke_instruction(c: Invoke) needs { Vm } {
+    Vm.store_u64(AT_INSTRUCTION, c.program.at)
+    Vm.store_u64(AT_INSTRUCTION + 8, AT_METAS)
+    Vm.store_u64(AT_INSTRUCTION + 16, c.count)
+    Vm.store_u64(AT_INSTRUCTION + 24, AT_DATA)
+    Vm.store_u64(AT_INSTRUCTION + 32, c.len)
+}
+
+/// Runs the call with the signatures the transaction already has. If the callee fails, so does
+/// the transaction; there is no error to handle.
+@inline
+pub fn Invoke.call(c: Invoke) needs { Vm, Cpi } {
+    invoke_instruction(c)
+    Cpi.call(c.count, 0)
+}
+
+/// Runs the call, signing for the address that `seeds` give under this program.
+@inline
+@overflow(wrap)
+pub fn Invoke.call_signed(c: Invoke, seeds: Seeds) needs { Vm, Cpi } {
+    invoke_instruction(c)
+    Vm.store_u64(AT_SIGNER, AT_SEEDS)
+    Vm.store_u64(AT_SIGNER + 8, seeds.count)
+    Cpi.call(c.count, 1)
+}

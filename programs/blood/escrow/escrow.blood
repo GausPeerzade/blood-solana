@@ -1,0 +1,63 @@
+/// Settles an escrow: the taker pays the maker and receives what the vault holds, and the escrow
+/// closes. Setting one up is out of scope here.
+///
+/// Escrow state, 113 bytes, at `["escrow", maker, bump]`, owned by this program:
+/// `maker: address, wanted mint: address, offered mint: address, wanted amount: u64, bump: u8, zero: [u8; 8]`.
+///
+/// Accounts: `[taker (signer), maker (writable), escrow (writable), vault (writable),
+/// taker's offered tokens (writable), taker's wanted tokens (writable), maker's wanted tokens (writable),
+/// token program]`. Data: none.
+namespace escrow
+
+@inline
+fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi } fails { solana.ProgramError } {
+    let accounts = c.accounts()
+    let taker = accounts.next()?
+    let maker = accounts.next()?
+    let escrow = accounts.next()?
+    let vault = accounts.next()?
+    let taker_offered = accounts.next()?
+    let taker_wanted = accounts.next()?
+    let maker_wanted = accounts.next()?
+    let token = accounts.next()?
+    if c.data().len() != 0 { fail .InvalidInstructionData }
+
+    taker.require_signer()?
+    escrow.require_owner(c.program())?
+    let state = escrow.data_exact(113)?
+    if !maker.address().same(state.address(0)) { fail .InvalidAccountData }
+
+    let seeds = solana.Seeds.new()
+    seeds.bytes("escrow")
+    seeds.address(maker.address())
+    seeds.byte(state.u8(104))
+    seeds.require(c.program(), escrow)?
+
+    // The vault must be this escrow's, and the payment must reach the maker in the wanted mint.
+    let held = solana.TokenAccount.load(vault)?
+    if !held.owner().same(escrow.address()) { fail .InvalidAccountOwner }
+    if !held.mint().same(state.address(64)) { fail .InvalidAccountData }
+    let paid = solana.TokenAccount.load(maker_wanted)?
+    if !paid.owner().same(maker.address()) { fail .InvalidAccountOwner }
+    if !paid.mint().same(state.address(32)) { fail .InvalidAccountData }
+
+    solana.token_transfer_from(token, taker_wanted, maker_wanted, taker, state.u64(96))?
+    solana.token_transfer_signed(token, vault, taker_offered, escrow, held.amount(), seeds)?
+    solana.token_close_signed(token, vault, maker, escrow, seeds)?
+
+    let refund = maker.lamports().checked_add(escrow.lamports()) ?? fail .ArithmeticOverflow
+    escrow.close()
+    maker.set_lamports(refund)
+}
+
+@export("entrypoint")
+pub fn entrypoint(input: u64, ix: u64) -> u64 {
+    provide { solana.Sys, std.Unsafe } {
+        provide { solana.Live } {
+            solana.status(try process(solana.Context.new(input, ix)))
+        }
+    }
+}
+
+/// Keeps `entrypoint` reachable: Blood 0.0.19 emits only what `main` reaches.
+pub fn main() -> u8 { entrypoint(0, 0).to_u8() }

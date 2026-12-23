@@ -1,0 +1,8 @@
+Package {
+    name: "token"
+    src: "."
+    entry: "token.main"
+    caps: []
+    deps: [Dep { name: "solana", allow_ffi: true }]
+    ffi: Ffi { symbols: ["entrypoint"] }
+}

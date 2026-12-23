@@ -1,0 +1,60 @@
+/// Exact 128-bit intermediate arithmetic for prices, shares and interest.
+namespace solana
+
+/// `floor(a * b / d)` without losing the high half of the product. Fails when `d` is 0 or the
+/// answer does not fit in 64 bits.
+@overflow(wrap)
+pub fn mul_div(a: u64, b: u64, d: u64) -> u64 fails { ProgramError } {
+    if d == 0 { fail .ArithmeticOverflow }
+    // Most amounts have a product that fits, and one division then settles it.
+    if (a | b) >> 32 == 0 { return a * b / d }
+    let hi = a.mul_hi(b)
+    let lo = a * b
+    if hi == 0 { return lo / d }
+    if hi >= d { fail .ArithmeticOverflow }
+    wide_div(hi, lo, d).0
+}
+
+/// `ceil(a * b / d)`: use it where rounding must favour the program.
+@overflow(wrap)
+pub fn mul_div_up(a: u64, b: u64, d: u64) -> u64 fails { ProgramError } {
+    if d == 0 { fail .ArithmeticOverflow }
+    let hi = a.mul_hi(b)
+    let lo = a * b
+    if hi >= d { fail .ArithmeticOverflow }
+    let (q, r) = if hi == 0 { (lo / d, lo % d) } else { wide_div(hi, lo, d) }
+    if r == 0 { return q }
+    if q == std.u64.MAX { fail .ArithmeticOverflow }
+    q + 1
+}
+
+/// Quotient and remainder of `(hi * 2^64 + lo) / d` for `hi < d`: Knuth's algorithm D with two
+/// 32-bit digits, so two or three hardware divisions in place of a loop over 64 bits.
+@overflow(wrap)
+priv fn wide_div(hi: u64, lo: u64, d: u64) -> (u64, u64) {
+    let shift = d.leading_zeros()
+    let v = d << shift
+    let v1 = v >> 32
+    let v0 = v & 0xffff_ffff
+    let high = if shift == 0 { hi } else { (hi << shift) | (lo >> (64 - shift)) }
+    let low = lo << shift
+    let q1 = wide_digit(high, low >> 32, v1, v0)
+    let middle = ((high << 32) | (low >> 32)) - q1 * v
+    let q0 = wide_digit(middle, low & 0xffff_ffff, v1, v0)
+    let rest = ((middle << 32) | (low & 0xffff_ffff)) - q0 * v
+    ((q1 << 32) | q0, rest >> shift)
+}
+
+/// One base-2^32 quotient digit of `(high, next) / (v1, v0)`. The estimate is at most 2 too large.
+@inline
+@overflow(wrap)
+priv fn wide_digit(high: u64, next: u64, v1: u64, v0: u64) -> u64 {
+    let q = high / v1
+    let r = high - q * v1
+    while q >> 32 != 0 || q * v0 > ((r << 32) | next) {
+        q = q - 1
+        r = r + v1
+        if r >> 32 != 0 { break }
+    }
+    q
+}

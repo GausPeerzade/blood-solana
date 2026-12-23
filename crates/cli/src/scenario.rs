@@ -40,6 +40,8 @@ pub struct Case {
     /// Text one of the log lines must contain.
     log: Option<String>,
     return_data: Option<Vec<String>>,
+    /// The clock's unix time.
+    now: Option<i64>,
     /// Whether benchmarks report this case. Failure cases usually are not interesting there.
     #[serde(default)]
     pub bench: bool,
@@ -202,6 +204,11 @@ impl Case {
 
         let mut svm = LiteSVM::new();
         svm.add_program(program_id, program).map_err(|e| format!("the VM refused the program: {e:?}"))?;
+        if let Some(now) = self.now {
+            let mut clock = svm.get_sysvar::<solana_clock::Clock>();
+            clock.unix_timestamp = now;
+            svm.set_sysvar(&clock);
+        }
         let payer = keypair("fee payer");
         svm.airdrop(&payer.pubkey(), 1_000_000_000).map_err(|e| format!("{e:?}"))?;
         let mut metas = Vec::new();

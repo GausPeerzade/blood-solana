@@ -1,0 +1,58 @@
+# Written by programs/blood/gen_cases.py. Do not edit.
+
+[[case]]
+name = "one account"
+accounts = [
+  { name = "a", lamports = 10000008, data = ["zero:8"] },
+]
+return_data = ["u64:10000016"]
+bench = false
+
+[[case]]
+name = "five accounts"
+accounts = [
+  { name = "a", lamports = 10000000, data = ["zero:0"], signer = true, writable = true },
+  { name = "b", lamports = 10000001, data = ["zero:1"] },
+  { name = "c", lamports = 10000007, data = ["zero:7"], writable = true },
+  { name = "d", lamports = 10000008, data = ["zero:8"] },
+  { name = "e", lamports = 10000165, data = ["zero:165"] },
+]
+return_data = ["u64:50000367"]
+bench = true
+
+[[case]]
+name = "duplicates"
+accounts = [
+  { name = "a", lamports = 10000003, data = ["zero:3"] },
+  { name = "b", lamports = 10000200, data = ["zero:200"], writable = true },
+  { name = "a", again = true },
+  { name = "b", again = true, writable = true },
+  { name = "c", lamports = 10000009, data = ["zero:9"] },
+]
+return_data = ["u64:50000834"]
+bench = false
+
+[[case]]
+name = "eleven accounts"
+accounts = [
+  { name = "a", lamports = 10000000, data = ["zero:0"], writable = true },
+  { name = "b", lamports = 10000013, data = ["zero:13"], writable = false },
+  { name = "c", lamports = 10000026, data = ["zero:26"], writable = true },
+  { name = "d", lamports = 10000039, data = ["zero:39"], writable = false },
+  { name = "e", lamports = 10000052, data = ["zero:52"], writable = true },
+  { name = "f", lamports = 10000065, data = ["zero:65"], writable = false },
+  { name = "g", lamports = 10000078, data = ["zero:78"], writable = true },
+  { name = "h", lamports = 10000091, data = ["zero:91"], writable = false },
+  { name = "i", lamports = 10000104, data = ["zero:104"], writable = true },
+  { name = "j", lamports = 10000117, data = ["zero:117"], writable = false },
+  { name = "k", lamports = 10000130, data = ["zero:130"], writable = true },
+]
+return_data = ["u64:110001442"]
+bench = true
+
+[[case]]
+name = "no accounts"
+accounts = [
+]
+return_data = ["u64:0"]
+bench = false

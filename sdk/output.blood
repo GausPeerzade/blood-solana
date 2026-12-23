@@ -1,0 +1,17 @@
+/// Data a program hands back to its caller.
+namespace solana
+
+pub service Output {
+    priv fn set(at: u64, len: u64)
+}
+
+pub layer Output.Live: Output needs { Sys } {
+    fn set(at: u64, len: u64) { Sys.set_return_data(at, len) }
+}
+
+/// Makes `value` the instruction's return data.
+@inline
+pub fn return_u64(value: u64) needs { Vm, Output } {
+    Vm.store_u64(AT_DATA, value)
+    Output.set(AT_DATA, 8)
+}

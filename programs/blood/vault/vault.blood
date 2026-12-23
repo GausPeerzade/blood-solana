@@ -1,0 +1,45 @@
+/// Holds lamports for an owner at the address `["vault", owner, bump]`.
+///
+/// Accounts: `[owner (signer, writable), vault (writable), system program]`.
+/// Data: `0, bump, lamports: u64` deposits; `1, bump, lamports: u64` withdraws. The amount must not be 0.
+namespace vault
+
+@inline
+fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi } fails { solana.ProgramError } {
+    let accounts = c.accounts()
+    let owner = accounts.next()?
+    let vault = accounts.next()?
+    let system = accounts.next()?
+    let data = c.data()
+    if data.len() != 10 { fail .InvalidInstructionData }
+    let action = data.u8(0)
+    let lamports = data.u64(2)
+    if lamports == 0 { fail .InvalidArgument }
+    owner.require_signer()?
+
+    let seeds = solana.Seeds.new()
+    seeds.bytes("vault")
+    seeds.address(owner.address())
+    seeds.byte(data.u8(1))
+    seeds.require(c.program(), vault)?
+
+    if action == 0 {
+        solana.transfer(system, owner, vault, lamports)?
+    } else if action == 1 {
+        solana.transfer_signed(system, vault, owner, lamports, seeds)?
+    } else {
+        fail .InvalidInstructionData
+    }
+}
+
+@export("entrypoint")
+pub fn entrypoint(input: u64, ix: u64) -> u64 {
+    provide { solana.Sys, std.Unsafe } {
+        provide { solana.Live } {
+            solana.status(try process(solana.Context.new(input, ix)))
+        }
+    }
+}
+
+/// Keeps `entrypoint` reachable: Blood 0.0.19 emits only what `main` reaches.
+pub fn main() -> u8 { entrypoint(0, 0).to_u8() }

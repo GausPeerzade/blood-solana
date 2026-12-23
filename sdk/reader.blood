@@ -1,0 +1,35 @@
+/// Sequential reads of instruction or account data, little-endian and without copies. This is the
+/// layout Borsh gives fixed-size fields.
+namespace solana
+
+@derive(Copy)
+pub struct Reader { priv data: Data, priv at: u64 }
+
+@inline
+pub fn Data.reader(d: Data) -> Reader { Reader { data: d, at: 0 } }
+
+@inline
+@overflow(wrap)
+priv fn reader_take(mut r: Reader, size: u64) -> u64 fails { ProgramError } {
+    if r.data.len - r.at < size { fail .InvalidInstructionData }
+    let at = r.data.at + r.at
+    r.at = r.at + size
+    at
+}
+
+@inline
+pub fn Reader.u8(mut r: Reader) -> u8 needs { Vm } fails { ProgramError } { Vm.load_u8(reader_take(mut r, 1)?) }
+@inline
+pub fn Reader.u16(mut r: Reader) -> u16 needs { Vm } fails { ProgramError } { Vm.load_u16(reader_take(mut r, 2)?) }
+@inline
+pub fn Reader.u32(mut r: Reader) -> u32 needs { Vm } fails { ProgramError } { Vm.load_u32(reader_take(mut r, 4)?) }
+@inline
+pub fn Reader.u64(mut r: Reader) -> u64 needs { Vm } fails { ProgramError } { Vm.load_u64(reader_take(mut r, 8)?) }
+@inline
+pub fn Reader.address(mut r: Reader) -> AddressRef fails { ProgramError } { AddressRef { at: reader_take(mut r, 32)? } }
+
+/// Fails unless every byte was read, so extra data is refused rather than ignored.
+@inline
+pub fn Reader.end(r: Reader) fails { ProgramError } {
+    if r.at != r.data.len { fail .InvalidInstructionData }
+}

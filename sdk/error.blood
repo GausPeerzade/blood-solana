@@ -16,6 +16,7 @@ pub enum ProgramError {
     UninitializedAccount
     NotEnoughAccountKeys
     InvalidSeeds
+    UnsupportedSysvar
     InvalidAccountOwner
     ArithmeticOverflow
     Immutable
@@ -40,6 +41,7 @@ pub fn ProgramError.status(e: ProgramError) -> u64 {
         .UninitializedAccount => 0xa_0000_0000
         .NotEnoughAccountKeys => 0xb_0000_0000
         .InvalidSeeds => 0xe_0000_0000
+        .UnsupportedSysvar => 0x11_0000_0000
         .InvalidAccountOwner => 0x17_0000_0000
         .ArithmeticOverflow => 0x18_0000_0000
         .Immutable => 0x19_0000_0000

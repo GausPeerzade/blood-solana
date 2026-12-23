@@ -1,0 +1,61 @@
+/// SPL Token accounts and calls.
+namespace solana
+
+pub const TOKEN_PROGRAM: Address = Address.base58("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA")
+
+/// A token account whose owner program, length and state were checked.
+@derive(Copy)
+pub struct TokenAccount { priv data: Data }
+
+/// Reads `a` as a token account. Fails unless the SPL Token program owns it and it is initialized.
+@inline
+pub fn TokenAccount.load(a: Account) -> TokenAccount needs { Vm } fails { ProgramError } {
+    if !a.owner().is(TOKEN_PROGRAM) { fail .InvalidAccountOwner }
+    let data = a.data_exact(165)?
+    if data.u8(108) == 0 { fail .UninitializedAccount }
+    TokenAccount { data }
+}
+
+@inline
+pub fn TokenAccount.mint(t: TokenAccount) -> AddressRef { t.data.address(0) }
+@inline
+pub fn TokenAccount.owner(t: TokenAccount) -> AddressRef { t.data.address(32) }
+@inline
+pub fn TokenAccount.amount(t: TokenAccount) -> u64 needs { Vm } { t.data.u64(64) }
+
+@inline
+priv fn token_transfer(program: Account, from: Account, to: Account, authority: Account, amount: u64) -> Invoke needs { Vm } fails { ProgramError } {
+    if !program.address().is(TOKEN_PROGRAM) { fail .IncorrectProgramId }
+    let c = Invoke.new(program.address())
+    c.account(from, .Write)
+    c.account(to, .Write)
+    c.account(authority, .Sign)
+    c.u8(3)
+    c.u64(amount)
+    c
+}
+
+/// Moves tokens; `authority` signed the transaction.
+@inline
+pub fn token_transfer_from(program: Account, from: Account, to: Account, authority: Account, amount: u64) needs { Vm, Cpi } fails { ProgramError } {
+    token_transfer(program, from, to, authority, amount)?.call()
+}
+
+/// Moves tokens; `authority` is the address `seeds` give under this program.
+@inline
+pub fn token_transfer_signed(program: Account, from: Account, to: Account, authority: Account, amount: u64, seeds: Seeds) needs { Vm, Cpi } fails { ProgramError } {
+    token_transfer(program, from, to, authority, amount)?.call_signed(seeds)
+}
+
+/// Closes an empty token account and sends its lamports to `to`; `authority` is the address
+/// `seeds` give.
+@inline
+pub fn token_close_signed(program: Account, account: Account, to: Account, authority: Account, seeds: Seeds) needs { Vm, Cpi } fails { ProgramError } {
+    if !program.address().is(TOKEN_PROGRAM) { fail .IncorrectProgramId }
+    let c = Invoke.new(program.address())
+    c.account(account, .Write)
+    c.account(to, .Write)
+    c.account(authority, .Sign)
+    c.u8(9)
+    c.call_signed(seeds)
+}

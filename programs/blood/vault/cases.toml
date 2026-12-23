@@ -1,0 +1,116 @@
+# Written by programs/blood/gen_cases.py. Do not edit.
+
+[[case]]
+name = "deposits"
+bench = true
+data = ["u8:0", "bump:vault", "u64:1000000000"]
+accounts = [
+  { name = "owner", signer = true, writable = true, lamports = 10000000000 },
+  { name = "vault", pda = ["str:vault", "key:owner"], writable = true, lamports = 2000000000 },
+  { name = "system" },
+]
+after.owner = { lamports = 9000000000 }
+after.vault = { lamports = 3000000000 }
+
+[[case]]
+name = "withdraws"
+bench = true
+data = ["u8:1", "bump:vault", "u64:1000000000"]
+accounts = [
+  { name = "owner", signer = true, writable = true, lamports = 10000000000 },
+  { name = "vault", pda = ["str:vault", "key:owner"], writable = true, lamports = 2000000000 },
+  { name = "system" },
+]
+after.owner = { lamports = 11000000000 }
+after.vault = { lamports = 1000000000 }
+
+[[case]]
+name = "withdraws everything"
+data = ["u8:1", "bump:vault", "u64:2000000000"]
+accounts = [
+  { name = "owner", signer = true, writable = true, lamports = 10000000000 },
+  { name = "vault", pda = ["str:vault", "key:owner"], writable = true, lamports = 2000000000 },
+  { name = "system" },
+]
+after.owner = { lamports = 12000000000 }
+
+[[case]]
+name = "refuses more than it holds"
+expect = "Custom(1)"
+data = ["u8:1", "bump:vault", "u64:2000000001"]
+accounts = [
+  { name = "owner", signer = true, writable = true, lamports = 10000000000 },
+  { name = "vault", pda = ["str:vault", "key:owner"], writable = true, lamports = 2000000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "refuses an unsigned owner"
+expect = "MissingRequiredSignature"
+data = ["u8:1", "bump:vault", "u64:1"]
+accounts = [
+  { name = "owner", signer = false, writable = true, lamports = 10000000000 },
+  { name = "vault", pda = ["str:vault", "key:owner"], writable = true, lamports = 2000000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "refuses another owner's vault"
+expect = "InvalidSeeds"
+data = ["u8:1", "bump:vault", "u64:1"]
+accounts = [
+  { name = "victim", hidden = true },
+  { name = "owner", signer = true, writable = true, lamports = 10000000000 },
+  { name = "vault", pda = ["str:vault", "key:victim"], writable = true, lamports = 2000000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "refuses a wrong bump"
+expect = "InvalidSeeds"
+data = ["u8:1", "u8:0", "u64:1"]
+accounts = [
+  { name = "owner", signer = true, writable = true, lamports = 10000000000 },
+  { name = "vault", pda = ["str:vault", "key:owner"], writable = true, lamports = 2000000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "refuses zero"
+expect = "InvalidArgument"
+data = ["u8:0", "bump:vault", "u64:0"]
+accounts = [
+  { name = "owner", signer = true, writable = true, lamports = 10000000000 },
+  { name = "vault", pda = ["str:vault", "key:owner"], writable = true, lamports = 2000000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "refuses an unknown action"
+expect = "InvalidInstructionData"
+data = ["u8:2", "bump:vault", "u64:1"]
+accounts = [
+  { name = "owner", signer = true, writable = true, lamports = 10000000000 },
+  { name = "vault", pda = ["str:vault", "key:owner"], writable = true, lamports = 2000000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "refuses a fake system program"
+expect = "IncorrectProgramId"
+data = ["u8:0", "bump:vault", "u64:1"]
+accounts = [
+  { name = "owner", signer = true, writable = true, lamports = 10000000000 },
+  { name = "vault", pda = ["str:vault", "key:owner"], writable = true, lamports = 2000000000 },
+  { name = "fake", lamports = 5000000 },
+]
+
+[[case]]
+name = "refuses long data"
+expect = "InvalidInstructionData"
+data = ["u8:0", "bump:vault", "u64:1", "u8:0"]
+accounts = [
+  { name = "owner", signer = true, writable = true, lamports = 10000000000 },
+  { name = "vault", pda = ["str:vault", "key:owner"], writable = true, lamports = 2000000000 },
+  { name = "system" },
+]

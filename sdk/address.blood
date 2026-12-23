@@ -33,3 +33,51 @@ pub fn AddressRef.is(r: AddressRef, value: Address) -> bool needs { Vm } {
     Vm.load_u64(r.at) == value.a && Vm.load_u64(r.at + 8) == value.b
         && Vm.load_u64(r.at + 16) == value.c && Vm.load_u64(r.at + 24) == value.d
 }
+
+/// Stores `value` there. Only for places the SDK owns, never an account's own address.
+@inline
+@overflow(wrap)
+priv fn address_put(r: AddressRef, value: Address) needs { Vm } {
+    Vm.store_u64(r.at, value.a)
+    Vm.store_u64(r.at + 8, value.b)
+    Vm.store_u64(r.at + 16, value.c)
+    Vm.store_u64(r.at + 24, value.d)
+}
+
+/// The address `text` spells. Meant for constants, where it runs while the program compiles and a
+/// wrong character or length stops the build.
+pub fn Address.base58(text: str) -> Address {
+    // Eight base-2^32 digits, least significant first.
+    let n: [u64; 8] = [0; 8]
+    for i in 0..text.len() {
+        let carry = base58_digit(text.byte(i))
+        for j in 0..8 {
+            let v = n[j] * 58 + carry
+            n[j] = v & 0xffff_ffff
+            carry = v >> 32
+        }
+        assert carry == 0
+    }
+    // Leading ones stand for leading zero bytes, so the text's length fixes the rest.
+    let ones: u64 = 0
+    while ones < text.len() && text.byte(ones) == '1' { ones += 1 }
+    let zeros: u64 = 0
+    while zeros < 32 && (n[7 - zeros / 4] >> (24 - 8 * (zeros % 4))) & 0xff == 0 { zeros += 1 }
+    assert ones == zeros
+    Address { a: address_word(n[7], n[6]), b: address_word(n[5], n[4]), c: address_word(n[3], n[2]), d: address_word(n[1], n[0]) }
+}
+
+/// Eight big-endian bytes, given as two digits, read as a little-endian word.
+priv fn address_word(high: u64, low: u64) -> u64 { ((high << 32) | low).swap_bytes() }
+
+priv fn base58_digit(c: u8) -> u64 {
+    let v: u8 = if c >= '1' && c <= '9' { c - '1' }
+        else if c >= 'A' && c <= 'H' { c - 'A' + 9 }
+        else if c >= 'J' && c <= 'N' { c - 'J' + 17 }
+        else if c >= 'P' && c <= 'Z' { c - 'P' + 22 }
+        else if c >= 'a' && c <= 'k' { c - 'a' + 33 }
+        else if c >= 'm' && c <= 'z' { c - 'm' + 44 }
+        else { 58 }
+    assert v < 58
+    v.to_u64()
+}

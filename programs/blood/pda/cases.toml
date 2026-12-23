@@ -1,0 +1,71 @@
+# Written by programs/blood/gen_cases.py. Do not edit.
+
+[[case]]
+name = "finds the bump"
+bench = true
+data = ["u8:0"]
+accounts = [
+  { name = "authority", lamports = 5000000 },
+  { name = "vault", pda = ["str:vault", "key:authority"], lamports = 5000000 },
+]
+
+[[case]]
+name = "checks a known bump"
+bench = true
+data = ["u8:1", "bump:vault"]
+accounts = [
+  { name = "authority", lamports = 5000000 },
+  { name = "vault", pda = ["str:vault", "key:authority"], lamports = 5000000 },
+]
+
+[[case]]
+name = "refuses another address"
+expect = "InvalidSeeds"
+data = ["u8:0"]
+accounts = [
+  { name = "authority", lamports = 5000000 },
+  { name = "vault", lamports = 5000000 },
+]
+
+[[case]]
+name = "refuses a wrong bump"
+expect = "InvalidSeeds"
+data = ["u8:1", "u8:0"]
+accounts = [
+  { name = "authority", lamports = 5000000 },
+  { name = "vault", pda = ["str:vault", "key:authority"], lamports = 5000000 },
+]
+
+[[case]]
+name = "refuses an unknown mode"
+expect = "InvalidInstructionData"
+data = ["u8:2"]
+accounts = [
+  { name = "authority", lamports = 5000000 },
+  { name = "vault", pda = ["str:vault", "key:authority"], lamports = 5000000 },
+]
+
+[[case]]
+name = "refuses no data"
+expect = "InvalidInstructionData"
+accounts = [
+  { name = "authority", lamports = 5000000 },
+  { name = "vault", pda = ["str:vault", "key:authority"], lamports = 5000000 },
+]
+
+[[case]]
+name = "refuses long data"
+expect = "InvalidInstructionData"
+data = ["u8:0", "u8:0"]
+accounts = [
+  { name = "authority", lamports = 5000000 },
+  { name = "vault", pda = ["str:vault", "key:authority"], lamports = 5000000 },
+]
+
+[[case]]
+name = "refuses one account"
+expect = "NotEnoughAccountKeys"
+data = ["u8:0"]
+accounts = [
+  { name = "authority", lamports = 5000000 },
+]

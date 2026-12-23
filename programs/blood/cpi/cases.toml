@@ -1,0 +1,63 @@
+# Written by programs/blood/gen_cases.py. Do not edit.
+
+[[case]]
+name = "transfers"
+bench = true
+data = ["u64:5"]
+accounts = [
+  { name = "from", signer = true, writable = true, lamports = 10000000000 },
+  { name = "to", writable = true, lamports = 1000000000 },
+  { name = "system" },
+]
+after.from = { lamports = 9999999995 }
+after.to = { lamports = 1000000005 }
+
+[[case]]
+name = "refuses an unsigned payer"
+expect = "MissingRequiredSignature"
+data = ["u64:5"]
+accounts = [
+  { name = "from", signer = false, writable = true, lamports = 10000000000 },
+  { name = "to", writable = true, lamports = 1000000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "fails when the callee fails"
+expect = "Custom(1)"
+data = ["u64:100000000000"]
+accounts = [
+  { name = "from", signer = true, writable = true, lamports = 10000000000 },
+  { name = "to", writable = true, lamports = 1000000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "refuses a fake system program"
+expect = "IncorrectProgramId"
+data = ["u64:5"]
+accounts = [
+  { name = "from", signer = true, writable = true, lamports = 10000000000 },
+  { name = "to", writable = true, lamports = 1000000000 },
+  { name = "fake", lamports = 5000000 },
+]
+
+[[case]]
+name = "refuses short data"
+expect = "InvalidInstructionData"
+data = ["u8:1"]
+accounts = [
+  { name = "from", signer = true, writable = true, lamports = 10000000000 },
+  { name = "to", writable = true, lamports = 1000000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "transfers to itself"
+data = ["u64:5"]
+accounts = [
+  { name = "from", signer = true, writable = true, lamports = 10000000000 },
+  { name = "from", again = true, writable = true, signer = true },
+  { name = "system" },
+]
+after.from = { lamports = 10000000000 }

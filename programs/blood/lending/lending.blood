@@ -1,0 +1,71 @@
+/// Accrues interest on a lending reserve, then checks a loan against its collateral.
+///
+/// Reserve state, 80 bytes, owned by this program, all `u64`: `available, borrowed, index (1e12 = 1),
+/// last update (unix seconds), base rate, slope below the kink, slope above it, kink (all 1e9 = 100%
+/// a year), loan-to-value (1e9), collateral price (1e9 = 1 debt token)`.
+///
+/// Accounts: `[reserve (writable)]`. Data: `collateral: u64, debt shares: u64`.
+/// Returns the debt in tokens, rounded up. `Custom(2)` means the loan is too large.
+namespace lending
+
+const ONE: u64 = 1_000_000_000
+const INDEX_ONE: u64 = 1_000_000_000_000
+const YEAR: u64 = 31_536_000
+
+@inline
+priv fn sum(a: u64, b: u64) -> u64 fails { solana.ProgramError } { a.checked_add(b) ?? fail .ArithmeticOverflow }
+
+/// The yearly rate for a utilization, both with 1e9 as 100%: one slope up to the kink, another after.
+pub fn borrow_rate(utilization: u64, base: u64, below: u64, above: u64, kink: u64) -> u64 fails { solana.ProgramError } {
+    if kink == 0 || kink >= ONE || utilization > ONE { fail .InvalidAccountData }
+    if utilization <= kink {
+        sum(base, solana.mul_div(below, utilization, kink)?)?
+    } else {
+        sum(sum(base, below)?, solana.mul_div(above, utilization - kink, ONE - kink)?)?
+    }
+}
+
+@inline
+fn process(c: solana.Context) needs { solana.Vm, solana.Sysvar, solana.Output } fails { solana.ProgramError } {
+    let reserve = c.first()?
+    let data = c.data()
+    if data.len() != 16 { fail .InvalidInstructionData }
+    reserve.require_writable()?
+    reserve.require_owner(c.program())?
+    let state = reserve.data_exact(80)?
+    let now = solana.Clock.get()?.unix_time.to_u64()
+    let last = state.u64(24)
+    if now < last { fail .InvalidAccountData }
+
+    let borrowed = state.u64(8)
+    let index = state.u64(16)
+    if now > last && borrowed > 0 {
+        let total = sum(state.u64(0), borrowed)?
+        let utilization = solana.mul_div(borrowed, ONE, total)?
+        let rate = borrow_rate(utilization, state.u64(32), state.u64(40), state.u64(48), state.u64(56))?
+        // Interest for the elapsed part of a year, with 1e12 as 100%, rounded up for the lenders.
+        let growth = solana.mul_div_up(rate.checked_mul(1000) ?? fail .ArithmeticOverflow, now - last, YEAR)?
+        borrowed = sum(borrowed, solana.mul_div_up(borrowed, growth, INDEX_ONE)?)?
+        index = sum(index, solana.mul_div_up(index, growth, INDEX_ONE)?)?
+        state.set_u64(8, borrowed)
+        state.set_u64(16, index)
+    }
+    state.set_u64(24, now)
+
+    let debt = solana.mul_div_up(data.u64(8), index, INDEX_ONE)?
+    let value = solana.mul_div(data.u64(0), state.u64(72), ONE)?
+    if debt > solana.mul_div(value, state.u64(64), ONE)? { fail .Custom(2) }
+    solana.return_u64(debt)
+}
+
+@export("entrypoint")
+pub fn entrypoint(input: u64, ix: u64) -> u64 {
+    provide { solana.Sys, std.Unsafe } {
+        provide { solana.Live } {
+            solana.status(try process(solana.Context.new(input, ix)))
+        }
+    }
+}
+
+/// Keeps `entrypoint` reachable: Blood 0.0.19 emits only what `main` reaches.
+pub fn main() -> u8 { entrypoint(0, 0).to_u8() }

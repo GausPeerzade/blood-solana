@@ -1,0 +1,8 @@
+Package {
+    name: "cpi"
+    src: "."
+    entry: "cpi.main"
+    caps: []
+    deps: [Dep { name: "solana", allow_ffi: true }]
+    ffi: Ffi { symbols: ["entrypoint"] }
+}

@@ -41,6 +41,19 @@ pub fn Account.set_lamports(a: Account, value: u64) needs { Vm } { Vm.store_u64(
 @overflow(wrap)
 pub fn Account.data_len(a: Account) -> u64 needs { Vm } { Vm.load_u64(a.at + 80) }
 
+/// Empties the account: no lamports, no data, and the system program as its owner, so nothing can
+/// revive it with old contents in the same transaction. Move its lamports first.
+@inline
+@overflow(wrap)
+pub fn Account.close(a: Account) needs { Vm } {
+    a.set_lamports(0)
+    Vm.store_u64(a.at + 80, 0)
+    Vm.store_u64(a.at + 40, 0)
+    Vm.store_u64(a.at + 48, 0)
+    Vm.store_u64(a.at + 56, 0)
+    Vm.store_u64(a.at + 64, 0)
+}
+
 /// All of the account's data.
 @inline
 @overflow(wrap)

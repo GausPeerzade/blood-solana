@@ -1,0 +1,67 @@
+/// A constant-product swap: `out = reserve_out * paid / (reserve_in + paid)`, rounded down, where
+/// `paid` is the input less the fee, also rounded down.
+///
+/// Pool state, 67 bytes, at `["pool", bump]`, owned by this program:
+/// `vault A: address, vault B: address, fee in basis points: u16, bump: u8`.
+///
+/// Accounts: `[user (signer), pool, vault in (writable), vault out (writable), user in (writable),
+/// user out (writable), token program]`. Data: `amount in: u64, least amount out: u64`.
+/// `Custom(1)` means the price moved past the limit.
+namespace amm
+
+/// The output of a swap, before any transfer. Kept apart so its invariant can be tested on the host.
+pub fn swap_output(reserve_in: u64, reserve_out: u64, amount_in: u64, fee_bps: u64) -> u64 fails { solana.ProgramError } {
+    if fee_bps >= 10_000 { fail .InvalidAccountData }
+    let paid = solana.mul_div(amount_in, 10_000 - fee_bps, 10_000)?
+    let total = reserve_in.checked_add(paid) ?? fail .ArithmeticOverflow
+    solana.mul_div(reserve_out, paid, total)?
+}
+
+@inline
+fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi } fails { solana.ProgramError } {
+    let accounts = c.accounts()
+    let user = accounts.next()?
+    let pool = accounts.next()?
+    let vault_in = accounts.next()?
+    let vault_out = accounts.next()?
+    let user_in = accounts.next()?
+    let user_out = accounts.next()?
+    let token = accounts.next()?
+    let data = c.data()
+    if data.len() != 16 { fail .InvalidInstructionData }
+    let amount_in = data.u64(0)
+    let least_out = data.u64(8)
+    if amount_in == 0 { fail .InvalidArgument }
+
+    user.require_signer()?
+    pool.require_owner(c.program())?
+    let state = pool.data_exact(67)?
+    // Either direction, but only between this pool's own two vaults.
+    let a_to_b = vault_in.address().same(state.address(0)) && vault_out.address().same(state.address(32))
+    let b_to_a = !a_to_b && vault_in.address().same(state.address(32)) && vault_out.address().same(state.address(0))
+    if !a_to_b && !b_to_a { fail .InvalidAccountData }
+    let seeds = solana.Seeds.new()
+    seeds.bytes("pool")
+    seeds.byte(state.u8(66))
+    seeds.require(c.program(), pool)?
+
+    let reserve_in = solana.TokenAccount.load(vault_in)?.amount()
+    let reserve_out = solana.TokenAccount.load(vault_out)?.amount()
+    let amount_out = swap_output(reserve_in, reserve_out, amount_in, state.u16(64).to_u64())?
+    if amount_out < least_out || amount_out == 0 { fail .Custom(1) }
+
+    solana.token_transfer_from(token, user_in, vault_in, user, amount_in)?
+    solana.token_transfer_signed(token, vault_out, user_out, pool, amount_out, seeds)?
+}
+
+@export("entrypoint")
+pub fn entrypoint(input: u64, ix: u64) -> u64 {
+    provide { solana.Sys, std.Unsafe } {
+        provide { solana.Live } {
+            solana.status(try process(solana.Context.new(input, ix)))
+        }
+    }
+}
+
+/// Keeps `entrypoint` reachable: Blood 0.0.19 emits only what `main` reaches.
+pub fn main() -> u8 { entrypoint(0, 0).to_u8() }

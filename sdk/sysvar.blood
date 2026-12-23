@@ -1,0 +1,50 @@
+/// The clock and rent, read from the runtime: 110 units each.
+namespace solana
+
+pub service Sysvar {
+    priv fn read(offset: u64, len: u64) -> u64
+}
+
+pub layer Sysvar.Live: Sysvar needs { Sys } {
+    fn read(offset: u64, len: u64) -> u64 { Sys.get_sysvar(AT_SYSVAR_ID, AT_SYSVAR, offset, len) }
+}
+
+pub const CLOCK_ID: Address = Address.base58("SysvarC1ock11111111111111111111111111111111")
+pub const RENT_ID: Address = Address.base58("SysvarRent111111111111111111111111111111111")
+
+@derive(Copy)
+pub struct Clock { slot: u64, epoch_start: i64, epoch: u64, leader_schedule_epoch: u64, unix_time: i64 }
+
+@inline
+@overflow(wrap)
+priv fn sysvar_load(id: Address, len: u64) needs { Vm, Sysvar } fails { ProgramError } {
+    address_put(AddressRef { at: AT_SYSVAR_ID }, id)
+    if Sysvar.read(0, len) != 0 { fail .UnsupportedSysvar }
+}
+
+@inline
+pub fn Clock.get() -> Clock needs { Vm, Sysvar } fails { ProgramError } {
+    sysvar_load(CLOCK_ID, 40)?
+    Clock {
+        slot: Vm.load_u64(AT_SYSVAR)
+        epoch_start: Vm.load_u64(AT_SYSVAR + 8).to_i64()
+        epoch: Vm.load_u64(AT_SYSVAR + 16)
+        leader_schedule_epoch: Vm.load_u64(AT_SYSVAR + 24)
+        unix_time: Vm.load_u64(AT_SYSVAR + 32).to_i64()
+    }
+}
+
+/// The lamports an account of `len` data bytes needs to be rent-exempt. The rate changes with
+/// network upgrades, so it is never a constant here.
+pub fn rent_exempt(len: u64) -> u64 needs { Vm, Sysvar } fails { ProgramError } {
+    sysvar_load(RENT_ID, 16)?
+    let rate = Vm.load_u64(AT_SYSVAR)
+    // The threshold is a double, and only ever 1.0 or 2.0 years. Compare its bits: the VM has no
+    // floating point.
+    let years: u64 = match Vm.load_u64(AT_SYSVAR + 8) {
+        0x3ff0_0000_0000_0000 => 1
+        0x4000_0000_0000_0000 => 2
+        _ => fail .UnsupportedSysvar
+    }
+    (len + 128) * rate * years
+}

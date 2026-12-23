@@ -1,0 +1,5 @@
+namespace solana
+
+/// Every effect, backed by the VM. An entrypoint provides this once and hands functions only what
+/// their `needs` name.
+pub bundle Live = { Vm.Live, Log.Live, Pda.Live, Cpi.Live, Sysvar.Live, Output.Live }

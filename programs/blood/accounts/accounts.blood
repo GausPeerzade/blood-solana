@@ -1,0 +1,30 @@
+/// Walks every account it is given, duplicates included, and returns a digest: the sum of lamports,
+/// data lengths and flags, all wrapping.
+namespace accounts
+
+@inline
+@overflow(wrap)
+fn process(c: solana.Context) needs { solana.Vm, solana.Output } fails { solana.ProgramError } {
+    let count = c.account_count()
+    let accounts = c.accounts()
+    let sum: u64 = 0
+    for _ in 0..count {
+        let a = accounts.next()?
+        sum += a.lamports() + a.data_len()
+        if a.is_signer() { sum += 1 }
+        if a.is_writable() { sum += 2 }
+    }
+    solana.return_u64(sum)
+}
+
+@export("entrypoint")
+pub fn entrypoint(input: u64, ix: u64) -> u64 {
+    provide { solana.Sys, std.Unsafe } {
+        provide { solana.Live } {
+            solana.status(try process(solana.Context.new(input, ix)))
+        }
+    }
+}
+
+/// Keeps `entrypoint` reachable: Blood 0.0.19 emits only what `main` reaches.
+pub fn main() -> u8 { entrypoint(0, 0).to_u8() }

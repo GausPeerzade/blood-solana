@@ -1,0 +1,39 @@
+/// Derives the address `["vault", authority]` and compares it with the account it was given.
+///
+/// Accounts: `[authority, derived address]`. Data: `0` finds the bump; `1, bump` checks a known one.
+namespace pda
+
+@inline
+fn process(c: solana.Context) needs { solana.Vm, solana.Pda } fails { solana.ProgramError } {
+    let accounts = c.accounts()
+    let authority = accounts.next()?
+    let vault = accounts.next()?
+    let data = c.data().reader()
+    let mode = data.u8()?
+    let seeds = solana.Seeds.new()
+    seeds.bytes("vault")
+    seeds.address(authority.address())
+    if mode == 0 {
+        data.end()?
+        let found = seeds.find(c.program())?
+        if !vault.address().is(found.address) { fail .InvalidSeeds }
+    } else if mode == 1 {
+        seeds.byte(data.u8()?)
+        data.end()?
+        seeds.require(c.program(), vault)?
+    } else {
+        fail .InvalidInstructionData
+    }
+}
+
+@export("entrypoint")
+pub fn entrypoint(input: u64, ix: u64) -> u64 {
+    provide { solana.Sys, std.Unsafe } {
+        provide { solana.Live } {
+            solana.status(try process(solana.Context.new(input, ix)))
+        }
+    }
+}
+
+/// Keeps `entrypoint` reachable: Blood 0.0.19 emits only what `main` reaches.
+pub fn main() -> u8 { entrypoint(0, 0).to_u8() }

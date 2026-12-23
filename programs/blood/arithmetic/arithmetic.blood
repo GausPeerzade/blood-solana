@@ -1,0 +1,31 @@
+/// Checked arithmetic in a loop, with the answer as return data.
+///
+/// Data: `start: u64, factor: u64, rounds: u64`, exactly 24 bytes, at most 1,000 rounds.
+/// Each round is `x = (x % 1_000_003) * factor + round`, checked.
+namespace arithmetic
+
+@inline
+fn process(c: solana.Context) needs { solana.Vm, solana.Output } fails { solana.ProgramError } {
+    let data = c.data()
+    if data.len() != 24 { fail .InvalidInstructionData }
+    let x = data.u64(0)
+    let factor = data.u64(8)
+    let rounds = data.u64(16)
+    if rounds > 1000 { fail .InvalidArgument }
+    for round in 0..rounds {
+        x = ((x % 1_000_003).checked_mul(factor) ?? fail .ArithmeticOverflow).checked_add(round) ?? fail .ArithmeticOverflow
+    }
+    solana.return_u64(x)
+}
+
+@export("entrypoint")
+pub fn entrypoint(input: u64, ix: u64) -> u64 {
+    provide { solana.Sys, std.Unsafe } {
+        provide { solana.Live } {
+            solana.status(try process(solana.Context.new(input, ix)))
+        }
+    }
+}
+
+/// Keeps `entrypoint` reachable: Blood 0.0.19 emits only what `main` reaches.
+pub fn main() -> u8 { entrypoint(0, 0).to_u8() }
