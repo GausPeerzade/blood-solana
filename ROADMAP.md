@@ -29,7 +29,8 @@ the order it should happen in.
 
 ## 4. The applications
 
-- [ ] `lending_app`: try it with real accounts of Pyth, on devnet. Needs the owner's word.
+- [ ] `lending_app`: run `scripts/devnet.sh`, which tries it on devnet with prices that Pyth signed. Needs an API key of Pyth's and network access
+      to devnet, so the owner runs it.
 - [ ] `lending_app`: when the price is about 500 times higher or lower than the first one, losses are no longer told apart. Moving the
       groups of loans would need an instruction that goes through all positions.
 - [ ] `lending_app`: a protocol fee, and closing a market that nobody uses.

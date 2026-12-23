@@ -1,11 +1,13 @@
 /** The bytes that the clients write and read, and the same IDLs in Anchor's own library. No validator. */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import anchor from "@coral-xyz/anchor";
 import { type Address, generateKeyPairSigner, getAddressEncoder, type Instruction, isSignerRole, isWritableRole, type ReadonlyUint8Array } from "@solana/kit";
 import * as amm from "../src/amm_app/index.ts";
 import * as escrow from "../src/escrow_app/index.ts";
 import * as lending from "../src/lending_app/index.ts";
+import { FEEDS, parseUpdate } from "../devnet/pyth.ts";
 import { clientOf } from "../generate.ts";
 import { idl } from "./idl.ts";
 
@@ -105,4 +107,14 @@ describe("Anchor's library reads the same IDL", () => {
     const read = coder.accounts.decode("market", Buffer.from(bytes));
     assert.deepEqual([read.cash.toNumber(), read.updated.toNumber(), read.loanFeed.toBase58(), read.liquidationBonus.toNumber()], [1, -5, loanFeed, 21]);
   });
+});
+
+test("a price update is taken apart as Pyth's own library put it together", () => {
+  // Made with Pyth's Rust library, `pythnet-sdk`, and signed by its 19 test guardians, 13 of them. The tree has 1,502 prices.
+  const bytes = Buffer.from(readFileSync(new URL("update.b64", import.meta.url), "utf8"), "base64");
+  const { vaa, prices } = parseUpdate(bytes);
+  assert.deepEqual([vaa.length, vaa[0], vaa[5]], [6 + 13 * 66 + 51 + 37, 1, 13]);
+  assert.deepEqual(prices.map((p) => [p.feed, p.price, p.spread, p.exponent, p.proof.length]), [[FEEDS.SOL, 12_360_678_946n, 6_180_339n, -8, 11], [FEEDS.USDC, 99_987_654n, 40_000n, -8, 11]]);
+  assert.equal(prices[0]!.time, prices[1]!.time);
+  for (const wrong of [bytes.subarray(0, -1), Buffer.concat([bytes, Buffer.of(0)]), Buffer.concat([Buffer.from("PNAV"), bytes.subarray(4)])]) assert.throws(() => parseUpdate(wrong));
 });

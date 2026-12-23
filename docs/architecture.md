@@ -337,7 +337,10 @@ instruction to their last, on accounts that only their own instructions made.
 ## Known limits
 
 - Pyth's prices were tested with accounts that the tests made: one in the bytes that Pyth's own Rust library writes, and on a local
-  validator from a program that stands in for Pyth's (`programs/blood/fake_pyth`). Never with an account of a public network.
+  validator from a program that stands in for Pyth's (`programs/blood/fake_pyth`). `scripts/devnet.sh` was rehearsed with Pyth's own programs, built from
+  their source, and test signatures. Never with an account of a public network.
+- "Verified in full" is what Pyth's programs call it. In their source of December 2026 that is more than half of the guardians, 10 of 19, and not
+  two thirds.
 - Tested in LiteSVM 0.18.5 and on a local Solana 4.3.2 validator, on Linux x86-64. Never on a public
   network, and not audited.
 - One Blood version. The rewrite refuses IR with another data layout or triple, but a new release could

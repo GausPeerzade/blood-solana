@@ -40,6 +40,10 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
       tests made, and never with one of a public network
 - [x] The three used from start to finish on a local validator (Solana 4.3.2 with mainnet's active features),
       again after the changes of the second review below (`scripts/clients.sh`)
+- [x] `scripts/devnet.sh` for a run on devnet with prices that Pyth signed, rehearsed on a local validator with Pyth's receiver and Wormhole
+      programs built from source (pyth-crosschain `22d1532`), and updates that 19 test guardians signed. There Pyth's programs refused a changed
+      signature, message or price, and the market made of the prices exactly what a second calculation did
+- [ ] That run on devnet itself
 
 ## Phase 4: benchmarks
 

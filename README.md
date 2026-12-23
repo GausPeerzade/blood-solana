@@ -104,7 +104,18 @@ blood-solana test
 ```
 
 To deploy to a validator on your own machine, call the programs there and compare the costs, run
-`scripts/setup.sh --with-solana` (Linux only) and then `scripts/localnet.sh`.
+`scripts/setup.sh --with-solana` and then `scripts/localnet.sh`.
+
+To try the lending market on devnet with real prices of Pyth's, from a machine of yours:
+
+```sh
+scripts/setup.sh --with-solana
+scripts/devnet.sh            # says what it needs: an API key of Pyth's, and about 0.7 devnet SOL
+scripts/devnet.sh --clean    # closes the program, and gives most of the SOL back
+```
+
+It uses a key of its own and never your wallets. **Nobody has run it on devnet yet.** It was rehearsed on a local validator with Pyth's own two
+programs, built from their source, and prices signed by test guardians.
 
 | Command | What it does |
 |---|---|

@@ -4,7 +4,7 @@
 # Installs the two pinned compilers into $BLOOD_SOLANA_HOME (default ~/.cache/blood-solana) and checks
 # their SHA-256 before unpacking. Nothing outside that folder changes. scripts/install.sh then builds the
 # command and its helper. --with-solana also installs Solana's command-line tools and test validator, which
-# only `blood-solana deploy`, `scripts/localnet.sh` and `scripts/clients.sh` need.
+# only `blood-solana deploy`, `scripts/localnet.sh`, `scripts/clients.sh` and `scripts/devnet.sh` need.
 set -eu
 
 BLOOD=0.0.19
@@ -31,10 +31,8 @@ case "$(uname -s)-$(uname -m)" in
     blood_sum=7cbb55dae59d7224e2d1fb1c6a204a4d360105c258f7a8a0e463637ced922128
     tools_file=platform-tools-osx-aarch64.tar.bz2
     tools_sum=41a3910ad9409f4291816e53edf5a512e0791adc95cc38c21dc93df1f1934387
-    if [ -n "$with_solana" ]; then
-      echo "setup: --with-solana is pinned only for Linux on x86-64 so far" >&2
-      exit 1
-    fi
+    solana_file=solana-release-aarch64-apple-darwin.tar.bz2
+    solana_sum=5439bd2a42c9e8b39923377361a14c9267f6ce699308f9255fb71c3017af76fd
     ;;
   *)
     echo "setup: only Linux on x86-64 and macOS on arm64 are pinned so far, not $(uname -s) on $(uname -m)" >&2
