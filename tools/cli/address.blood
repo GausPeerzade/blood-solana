@@ -1,0 +1,163 @@
+/// Addresses of accounts: base58, addresses that belong to a program, and keys made from names.
+///
+/// `std.crypto` is new and unaudited, so nothing here touches a real key: `deploy` leaves that to
+/// Solana's own command-line tool. `address_vectors_tests.blood` compares every function with Solana's.
+namespace blood_solana
+
+pub const SYSTEM_PROGRAM: [u8; 32] = [0; 32]
+pub const TOKEN_PROGRAM: [u8; 32] = [
+    6, 221, 246, 225, 215, 101, 161, 147, 217, 203, 225, 70, 206, 235, 121, 172, 28, 180, 133, 237, 95, 91, 55, 145, 58, 140, 245, 133, 126, 255, 0, 169,
+]
+const ALPHABET: [u8; 58] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+const MAX_SEEDS: u64 = 16
+const MAX_SEED: u64 = 32
+
+pub fn base58(bytes: [u8]) -> str {
+    let zeros: u64 = 0
+    while zeros < bytes.len() && bytes[zeros] == 0 { zeros += 1 }
+    // Digits, lowest first.
+    let digits: Vec<u8> = []
+    for i in zeros..bytes.len() {
+        let carry = bytes[i].to_u32()
+        for d in mut digits {
+            carry += d.to_u32() * 256
+            d = (carry % 58).to_u8()
+            carry = carry / 58
+        }
+        while carry > 0 {
+            digits.push((carry % 58).to_u8())
+            carry = carry / 58
+        }
+    }
+    let out = std.bytes.Bytes.new()
+    out.resize(zeros, '1')
+    for i in 0..digits.len() { out.push_byte(ALPHABET[digits[digits.len() - 1 - i].to_u64()]) }
+    out.to_str() ?? ""
+}
+
+/// The secret key that stands for `name` in tests. The same name has the same address in every run.
+pub fn secret_of(name: str) -> [u8; 32] {
+    let seed: [u8; 32] = [0; 32]
+    let bytes: [u8] = name
+    for i in 0..bytes.len() { seed[i % 32] = seed[i % 32].wrapping_mul(31).wrapping_add(bytes[i]) }
+    seed
+}
+
+/// The address `seeds` give for `program`, whether or not a key could have it.
+priv fn hashed(seeds: Vec<Vec<u8>>, bump: u8, program: [u8; 32]) -> [u8; 32] {
+    let h = std.crypto.Sha256.new()
+    for s in seeds { h.update(s) }
+    let last: [u8; 1] = [bump]
+    h.update(last)
+    h.update(program)
+    h.update("ProgramDerivedAddress")
+    h.finish()
+}
+
+/// An address that belongs to `program`, and its bump: the highest that gives an address off the curve. With
+/// `on_curve`, the highest that does not: the runtime refuses it, because a key could have it.
+pub fn derived(seeds: Vec<Vec<u8>>, program: [u8; 32], on_curve: bool) -> ([u8; 32], u8) fails { sbpf.Error } {
+    for s in seeds {
+        if s.len() > MAX_SEED { fail sbpf.Error { message: "a seed has ${s.len()} bytes, and the runtime takes at most $MAX_SEED" } }
+    }
+    if seeds.len() >= MAX_SEEDS { fail sbpf.Error { message: "${seeds.len()} seeds and a bump are more than the $MAX_SEEDS the runtime takes" } }
+    for i in 0..256 {
+        let bump = (255 - i).to_u8()
+        let address = hashed(seeds, bump, program)
+        if is_on_curve(address) == on_curve { return (address, bump) }
+    }
+    fail sbpf.Error { message: if on_curve { "every bump gives an address off the curve" } else { "no bump gives an address off the curve" } }
+}
+
+/// Whether `bytes` are a point on ed25519's curve, so that a secret key could exist for them. They give
+/// `y`, and `x² = (y² - 1) / (d y² + 1)` must have a root.
+pub fn is_on_curve(bytes: [u8; 32]) -> bool {
+    let y: [u64; 4] = [0; 4]
+    for i in 0..4 { y[i] = std.bytes.load_u64_le(bytes, i * 8) }
+    y[3] = y[3] & 0x7fffffffffffffff // the sign of x
+    let yy = product(y, y)
+    let above = sum(yy, MINUS_ONE)
+    if is_zero(above) { return true }
+    // A quotient is a square when the product is. Euler: a square to the power (p - 1) / 2 is 1.
+    let x = product(above, sum(product(D, yy), ONE))
+    let power = ONE
+    for i in 0..254 {
+        power = product(power, power)
+        // (p - 1) / 2 = 2^254 - 10, which is ones but for bits 0 and 3.
+        if i != 253 && i != 250 { power = product(power, x) }
+    }
+    is_zero(sum(power, MINUS_ONE))
+}
+
+// Numbers modulo p = 2^255 - 19, as four words, lowest first. Any 256-bit number stands for its remainder.
+const ONE: [u64; 4] = [1, 0, 0, 0]
+const MINUS_ONE: [u64; 4] = [0xffffffffffffffec, 0xffffffffffffffff, 0xffffffffffffffff, 0x7fffffffffffffff]
+/// The curve's constant, -121665 / 121666.
+const D: [u64; 4] = [0x75eb4dca135978a3, 0x00700a4d4141d8ab, 0x8cc740797779e898, 0x52036cee2b6ffe73]
+
+priv fn sum(a: [u64; 4], b: [u64; 4]) -> [u64; 4] {
+    let out: [u64; 4] = [0; 4]
+    let carry: u64 = 0
+    for i in 0..4 {
+        let (word, next) = std.u64.add_carry(a[i], b[i], carry)
+        out[i] = word
+        carry = next
+    }
+    folded(out, carry)
+}
+
+priv fn product(a: [u64; 4], b: [u64; 4]) -> [u64; 4] {
+    let wide: [u64; 8] = [0; 8]
+    for i in 0..4 {
+        let carry: u64 = 0
+        for j in 0..4 {
+            let (low, high) = add_product(wide[i + j], a[i], b[j], carry)
+            wide[i + j] = low
+            carry = high
+        }
+        wide[i + 4] = carry
+    }
+    // 2^256 = 38 modulo p.
+    let out: [u64; 4] = [0; 4]
+    let carry: u64 = 0
+    for i in 0..4 {
+        let (low, high) = add_product(wide[i], wide[i + 4], 38, carry)
+        out[i] = low
+        carry = high
+    }
+    folded(out, carry)
+}
+
+/// `a + b * c + d` in two words. It cannot need a third.
+@inline @overflow(wrap)
+priv fn add_product(a: u64, b: u64, c: u64, d: u64) -> (u64, u64) {
+    let p = b.mul_wide(c)
+    let (low, c0) = std.u64.add_carry(p.lo, a, 0)
+    let (low, c1) = std.u64.add_carry(low, d, 0)
+    (low, p.hi + c0 + c1)
+}
+
+/// `a + over * 2^256`.
+@overflow(wrap)
+priv fn folded(a: [u64; 4], over: u64) -> [u64; 4] {
+    let out = a
+    let carry = over
+    while carry != 0 {
+        carry = carry * 38
+        for i in 0..4 {
+            let (word, next) = std.u64.add_carry(out[i], carry, 0)
+            out[i] = word
+            carry = next
+        }
+    }
+    out
+}
+
+priv fn is_zero(a: [u64; 4]) -> bool {
+    // The multiples of p below 2^256: 0, p and 2p.
+    let p = MINUS_ONE
+    p[0] += 1
+    let twice: [u64; 4] = [0xffffffffffffffda, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff]
+    let zero: [u64; 4] = [0; 4]
+    a == zero || a == p || a == twice
+}

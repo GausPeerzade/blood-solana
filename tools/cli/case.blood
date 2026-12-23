@@ -1,0 +1,222 @@
+/// Declarative on-chain tests: one TOML file of cases, each an instruction with its accounts and
+/// what must be true afterwards. The same file runs against any implementation of a program, which
+/// is what makes the benchmarks compare like with like.
+namespace blood_solana
+
+const FEE_PAYER: str = "fee payer"
+
+pub struct Case {
+    pub name: str = ""
+    /// Instruction data, as fields: `u8:1`, `u64:500`, `0xc0ffee`, `key:NAME`, `bump:NAME`.
+    pub data: Vec<str> = []
+    pub accounts: Vec<AccountSpec> = []
+    /// `ok`, or the runtime's name for the error, such as `InvalidAccountOwner` or `Custom(1)`.
+    pub expect: str = "ok"
+    /// Sorted by name.
+    pub after: Vec<After> = []
+    /// Text one of the log lines must contain.
+    pub log: Option<str> = .None
+    pub return_data: Option<Vec<str>> = .None
+    /// The clock's unix time.
+    pub now: Option<i64> = .None
+    /// Whether benchmarks report this case. Failure cases usually are not interesting there.
+    pub bench: bool = false
+}
+const CASE_KEYS: [str; 9] = ["name", "data", "accounts", "expect", "after", "log", "return_data", "now", "bench"]
+
+pub struct AccountSpec {
+    pub name: str = ""
+    /// Repeats an account already listed, by name.
+    pub again: bool = false
+    pub signer: bool = false
+    pub writable: bool = false
+    pub lamports: Option<u64> = .None
+    /// `system`, `program`, `token`, or the name of an account.
+    pub owner: Option<str> = .None
+    /// Fields, as in `Case.data`. `zero:N` is N zero bytes.
+    pub data: Vec<str> = []
+    /// Seeds of a program-derived address: `str:vault`, or any field.
+    pub pda: Option<Vec<str>> = .None
+    /// Take the first bump the runtime refuses instead, because its address is on the curve: no program
+    /// can sign for it. `bump:NAME` is that bump.
+    pub on_curve: bool = false
+    /// Do not create it: the account does not exist before the instruction.
+    pub missing: bool = false
+    /// Listed for `key:` and `owner` only; the instruction does not receive it.
+    pub hidden: bool = false
+}
+const ACCOUNT_KEYS: [str; 11] = ["name", "again", "signer", "writable", "lamports", "owner", "data", "pda", "on_curve", "missing", "hidden"]
+
+/// What must hold for an account after the instruction.
+pub struct After {
+    pub name: str
+    /// An account whose lamports ran out no longer exists.
+    pub exists: Option<bool> = .None
+    pub data: Option<Vec<str>> = .None
+    pub lamports: Option<u64> = .None
+    /// The balance of an SPL token account.
+    pub tokens: Option<u64> = .None
+    pub owner: Option<str> = .None
+}
+const AFTER_KEYS: [str; 5] = ["exists", "data", "lamports", "tokens", "owner"]
+
+pub fn load_cases(path: str) -> Vec<Case> needs { std.sys.Fs } fails { sbpf.Error } {
+    let text = read_utf8(path)?
+    parse_cases(text) catch { e => fail sbpf.Error { message: "$path: ${e.message}" } }
+}
+
+pub fn read_utf8(path: str) -> str needs { std.sys.Fs } fails { sbpf.Error } {
+    std.bytes.to_str(sbpf.read(path)?) catch { _ => fail sbpf.Error { message: "$path: stream did not contain valid UTF-8" } }
+}
+
+pub fn parse_cases(text: str) -> Vec<Case> fails { sbpf.Error } {
+    let at = Place {}
+    let document = parse_toml(text)?
+    let cases = read_suite(document.value, mut at) catch { e => fail document.located(at, e) }
+    if cases.len() == 0 { fail sbpf.Error { message: "no cases" } }
+    let names = Set.new<str>()
+    for c in cases {
+        if !names.insert(c.name.clone()) { fail sbpf.Error { message: "two cases are named `${c.name}`" } }
+        c.validate() catch { e => fail sbpf.Error { message: "case `${c.name}`: ${e.message}" } }
+    }
+    cases
+}
+
+priv fn read_suite(v: toml.Value, mut at: Place) -> Vec<Case> fails { Wrong } {
+    let cases: Option<Vec<Case>> = .None
+    for e in entries_of(v, "struct Suite")? {
+        at.enter(e.key)
+        if e.key != "case" { fail unknown_key(e.key, ["case"]) }
+        cases = .Some(read_list(e.value, mut at, { v, mut at => read_case(v, mut at)? })?)
+        at.leave()
+    }
+    cases ?? fail missing("case")
+}
+
+priv fn read_case(v: toml.Value, mut at: Place) -> Case fails { Wrong } {
+    let c = Case {}
+    let named = false
+    for e in entries_of(v, "struct Case")? {
+        at.enter(e.key)
+        match e.key {
+            "name" => {
+                c.name = read_text(e.value)?
+                named = true
+            }
+            "data" => c.data = read_texts(e.value, mut at)?
+            "accounts" => c.accounts = read_list(e.value, mut at, { v, mut at => read_account(v, mut at)? })?
+            "expect" => c.expect = read_text(e.value)?
+            "after" => {
+                for account in entries_of(e.value, "a map")? {
+                    at.enter(account.key)
+                    c.after.push(read_after(account.key, account.value, mut at)?)
+                    at.leave()
+                }
+            }
+            "log" => c.log = .Some(read_text(e.value)?)
+            "return_data" => c.return_data = .Some(read_texts(e.value, mut at)?)
+            "now" => c.now = .Some(read_i64(e.value)?)
+            "bench" => c.bench = read_flag(e.value)?
+            _ => fail unknown_key(e.key, CASE_KEYS)
+        }
+        at.leave()
+    }
+    if !named { fail missing("name") }
+    c.after.sort_by { a, b => std.text.cmp(a.name, b.name) }
+    c
+}
+
+priv fn read_account(v: toml.Value, mut at: Place) -> AccountSpec fails { Wrong } {
+    let a = AccountSpec {}
+    let named = false
+    for e in entries_of(v, "struct AccountSpec")? {
+        at.enter(e.key)
+        match e.key {
+            "name" => {
+                a.name = read_text(e.value)?
+                named = true
+            }
+            "again" => a.again = read_flag(e.value)?
+            "signer" => a.signer = read_flag(e.value)?
+            "writable" => a.writable = read_flag(e.value)?
+            "lamports" => a.lamports = .Some(read_u64(e.value)?)
+            "owner" => a.owner = .Some(read_text(e.value)?)
+            "data" => a.data = read_texts(e.value, mut at)?
+            "pda" => a.pda = .Some(read_texts(e.value, mut at)?)
+            "on_curve" => a.on_curve = read_flag(e.value)?
+            "missing" => a.missing = read_flag(e.value)?
+            "hidden" => a.hidden = read_flag(e.value)?
+            _ => fail unknown_key(e.key, ACCOUNT_KEYS)
+        }
+        at.leave()
+    }
+    if !named { fail missing("name") }
+    a
+}
+
+priv fn read_after(name: str, v: toml.Value, mut at: Place) -> After fails { Wrong } {
+    let a = After { name: name.clone() }
+    for e in entries_of(v, "struct After")? {
+        at.enter(e.key)
+        match e.key {
+            "exists" => a.exists = .Some(read_flag(e.value)?)
+            "data" => a.data = .Some(read_texts(e.value, mut at)?)
+            "lamports" => a.lamports = .Some(read_u64(e.value)?)
+            "tokens" => a.tokens = .Some(read_u64(e.value)?)
+            "owner" => a.owner = .Some(read_text(e.value)?)
+            _ => fail unknown_key(e.key, AFTER_KEYS)
+        }
+        at.leave()
+    }
+    a
+}
+
+/// Whether `name` is a program that every case can name.
+pub fn is_reserved(name: str) -> bool { name == "program" || name == "system" || name == "token" }
+
+/// The first account listed under `name`, before position `end`.
+priv fn first_named(accounts: Vec<AccountSpec>, end: u64, name: str) -> Option<u64> {
+    for i in 0..end {
+        if accounts[i].name == name && !accounts[i].again { return .Some(i) }
+    }
+    .None
+}
+
+/// Refuses a case that says something the run would quietly ignore.
+pub fn Case.validate(c: Case) fails { sbpf.Error } {
+    for i in 0..c.accounts.len() {
+        let a = c.accounts[i]
+        let reserved = is_reserved(a.name)
+        let has_contents = a.lamports.is_some() || a.owner.is_some() || a.data.len() > 0
+        let first = first_named(c.accounts, i, a.name)
+        let is_pda = a.pda.is_some() || first is .Some(f) && c.accounts[f].pda.is_some()
+        let why = if a.name == FEE_PAYER {
+            "is the name of the account that pays the transaction's fee"
+        } else if reserved && a.signer {
+            "is a name for an existing program, which cannot sign"
+        } else if a.hidden && a.signer {
+            "is `hidden`, so the instruction would not see it sign"
+        } else if reserved && (has_contents || a.pda.is_some() || a.missing) {
+            "is a name for an existing program, so nothing about it can be set"
+        } else if a.again && (has_contents || a.pda.is_some() || a.missing || a.hidden) {
+            "is `again`, so only `signer` and `writable` can differ"
+        } else if a.missing && has_contents {
+            "is `missing`, so it has no lamports, owner or data"
+        } else if is_pda && a.signer {
+            "is a program-derived address, which cannot sign a transaction"
+        } else if a.lamports is .Some(0) {
+            "has no lamports, so it would not exist; write `missing = true`"
+        } else if a.again && first.is_none() {
+            "is `again` but not listed before"
+        } else {
+            continue
+        }
+        fail sbpf.Error { message: "account `${a.name}` $why" }
+    }
+    for after in c.after {
+        let listed = for a in c.accounts {
+            if a.name == after.name { break true }
+        } else { false }
+        if !listed { fail sbpf.Error { message: "`after.${after.name}` is not one of its accounts" } }
+    }
+}

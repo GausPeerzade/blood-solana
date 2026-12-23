@@ -1,0 +1,77 @@
+/// The workspace a command runs in, and its programs.
+namespace blood_solana
+
+pub struct Program { pub name: str, pub folder: str }
+
+/// The nearest folder up from here with a `workspace.blood`.
+pub fn root() -> str needs { std.sys.Fs } fails { sbpf.Error } {
+    let folder = here()?
+    loop {
+        if is_file("$folder/workspace.blood") { return folder }
+        if folder.is_empty() { fail sbpf.Error { message: "no workspace.blood here or above; start one with `blood-solana init NAME`" } }
+        // "" stands for the root of the file system.
+        folder = folder[0..folder.rfind("/") ?? 0].clone()
+    }
+}
+
+/// The current folder, without a slash at its end.
+priv fn here() -> str needs { std.sys.Fs } fails { sbpf.Error } {
+    let path = std.sys.Fs.resolve(".") catch { e => fail sbpf.Error { message: sbpf.reason(e.kind) } }
+    if path == "/" { "" } else { path }
+}
+
+pub fn is_file(path: str) -> bool needs { std.sys.Fs } {
+    let s = std.sys.Fs.stat(path) catch { std.sys.IoError { .. } => return false }
+    s.kind is .File
+}
+
+/// `path` from the root of the file system. It need not exist.
+pub fn absolute(path: str) -> str needs { std.sys.Fs } fails { sbpf.Error } {
+    let out = if path.starts_with("/") { "" } else { here()? }
+    for part in path.split("/") {
+        if !part.is_empty() && part != "." { out.push("/$part") }
+    }
+    out
+}
+
+/// The programs in the folders that may hold some: each is a package whose entry is `NAME.main`.
+pub fn programs(root: str) -> Vec<Program> needs { std.sys.Fs } {
+    let found: Vec<Program> = []
+    for parent in ["$root/programs", "$root/programs/blood"] {
+        for entry in std.sys.Fs.list(parent) catch { std.sys.IoError { .. } => continue } {
+            let name = entry.name
+            let folder = "$parent/$name"
+            let manifest = std.sys.Fs.read_text("$folder/package.blood") catch { std.sys.IoError { .. } | std.Malformed { .. } => continue }
+            if manifest.contains("entry: \"$name.main\"") { found.push(Program { name: name.clone(), folder }) }
+        }
+    }
+    found.sort_by { a, b => std.text.cmp(a.name, b.name) }
+    found
+}
+
+/// The programs that `args` name, or all when they name none, and whether `--null-checks` is among them.
+pub fn select(root: str, args: Vec<str>) -> (Vec<Program>, sbpf.retarget.Options) needs { std.sys.Fs } fails { sbpf.Error } {
+    let all = programs(root)
+    let options = sbpf.retarget.Options {}
+    let picked: Vec<Program> = []
+    for a in args {
+        if a == "--null-checks" {
+            options.null_checks = true
+        } else if a.starts_with("-") {
+            fail sbpf.Error { message: "unknown option `$a`" }
+        } else {
+            let found = for p in all {
+                if p.name == a { break p.clone() }
+            } else { fail sbpf.Error { message: "no program named `$a`" } }
+            picked.push(found)
+        }
+    }
+    if picked.len() == 0 { picked = all }
+    if picked.len() == 0 { fail sbpf.Error { message: "no programs in programs/" } }
+    (picked, options)
+}
+
+/// The pinned compilers.
+pub fn compilers() -> sbpf.Toolchain needs { std.os.Libc, std.sys.Env, std.sys.Process } fails { sbpf.Error } {
+    sbpf.Toolchain.at(sbpf.home(), std.sys.default_width())?
+}

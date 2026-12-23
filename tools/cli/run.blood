@@ -1,0 +1,266 @@
+/// Turns a case into an instruction for the VM, and compares what the VM did with what the case expects.
+namespace blood_solana
+
+/// The address every program under test has.
+const PROGRAM: [u8; 32] = [7; 32]
+
+/// Names to addresses for one case. Plain names stand for a fixed key, so runs are identical.
+priv struct World { addresses: Map<str, [u8; 32]>, bumps: Map<str, u8> }
+
+/// The addresses of the keys that names stand for. Cases share names, and each takes a while to work out.
+pub struct Keys { priv known: Map<str, [u8; 32]> }
+pub fn Keys.new() -> Keys { Keys { known: Map.new() } }
+
+priv fn Keys.address(mut keys: Keys, name: str) -> [u8; 32] {
+    if keys.known.get_cloned(name) is .Some(a) { return a }
+    let address = std.crypto.ed25519_public(secret_of(name))
+    keys.known.insert(name.clone(), address)
+    address
+}
+
+priv fn World.address(w: World, name: str) -> [u8; 32] fails { sbpf.Error } {
+    if name == "program" { return PROGRAM }
+    if name == "system" { return SYSTEM_PROGRAM }
+    if name == "token" { return TOKEN_PROGRAM }
+    if w.addresses.get_view(name) is .Some(a) { a } else { fail sbpf.Error { message: "no account named `$name`" } }
+}
+
+priv fn World.bytes(w: World, fields: Vec<str>) -> Vec<u8> fails { sbpf.Error } {
+    let out = std.bytes.Bytes.new()
+    for f in fields { w.field(f, mut out)? }
+    out.into_vec()
+}
+
+/// Appends the bytes that `field` stands for.
+priv fn World.field(w: World, field: str, mut out: std.bytes.Bytes) fails { sbpf.Error } {
+    let wrong = sbpf.Error { message: "cannot read field `$field`" }
+    if field.starts_with("0x") {
+        let digits: view str = field[2..]
+        if digits.len() % 2 != 0 { fail wrong }
+        out.push_hex_decoded(digits) catch { _ => fail wrong }
+        return
+    }
+    let colon = field.find(":") catch { _ => fail wrong }
+    let kind: view str = field[0..colon]
+    let value = field[colon + 1..].clone()
+    match kind {
+        "u8" => out.push_byte((number(value, 0xff) ?? fail wrong).to_u8())
+        "u16" => out.push_u16_le((number(value, 0xffff) ?? fail wrong).to_u16())
+        "u32" => out.push_u32_le((number(value, 0xffff_ffff) ?? fail wrong).to_u32())
+        "u64" => out.push_u64_le(number(value, std.u64.MAX) ?? fail wrong)
+        "i64" => out.push_u64_le((std.text.parse_i64(value) catch { _ => fail wrong }).to_u64())
+        "zero" => {
+            let n = number(value, 10 * 1024 * 1024) ?? fail wrong
+            out.resize(out.len() + n, 0)
+        }
+        "str" => out.push_str(value)
+        "key" => out.push_bytes(w.address(value)?)
+        "bump" => {
+            if w.bumps.get_view(value) is .Some(b) { out.push_byte(b) } else { fail wrong }
+        }
+        // An initialized SPL mint and token account, so cases need not spell their layouts.
+        "mint" => push_mint(mut out, (number(value, 0xff) ?? fail wrong).to_u8())
+        "tokens" => {
+            let parts = value.split(",")
+            if parts.len() != 3 { fail wrong }
+            let mint = w.address(parts[0])?
+            let owner = w.address(parts[1])?
+            push_token_account(mut out, mint, owner, std.text.parse_u64(parts[2]) catch { _ => fail wrong })
+        }
+        _ => fail wrong
+    }
+}
+
+/// A number up to `max`, in which `_` may stand between digits.
+priv fn number(text: str, max: u64) -> Option<u64> {
+    let n = std.text.parse_u64(text.replace("_", "")) catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+    if n <= max { .Some(n) } else { .None }
+}
+
+priv fn push_mint(mut out: std.bytes.Bytes, decimals: u8) {
+    let at = out.len()
+    out.resize(at + 82, 0)
+    out.put_u64_le(at + 36, std.u64.MAX)
+    out.set(at + 44, decimals)
+    out.set(at + 45, 1)
+}
+
+priv fn push_token_account(mut out: std.bytes.Bytes, mint: [u8; 32], owner: [u8; 32], amount: u64) {
+    let at = out.len()
+    out.push_bytes(mint)
+    out.push_bytes(owner)
+    out.push_u64_le(amount)
+    out.resize(at + 165, 0)
+    out.set(at + 108, 1)
+}
+
+/// What came of a case.
+pub enum Outcome {
+    /// It ran. `wrong` says which expectation failed first, if one did.
+    Ran { result: str, units: u64, memory: Memory, wrong: Option<str> }
+    /// The case itself could not be run.
+    Failed { why: str }
+}
+
+/// The units, or why the case fails.
+pub fn Outcome.units(o: Outcome) -> u64 fails { sbpf.Error } {
+    match o {
+        .Failed { why } => fail sbpf.Error { message: why.clone() }
+        .Ran { units, wrong, .. } => if wrong is .Some(why) { fail sbpf.Error { message: why.clone() } } else { units }
+    }
+}
+
+/// Runs `cases` on `program`, each on a fresh VM.
+pub fn run_cases(mut vm: Vm, mut keys: Keys, cases: Vec<Case>, program: [u8], traced: bool) -> Vec<Outcome> fails { sbpf.Error } {
+    let requests: Vec<Request> = []
+    let worlds: Vec<World> = []
+    // Why a case has no request, by its position.
+    let failed: Map<u64, str> = Map.new()
+    for i in 0..cases.len() {
+        try {
+            let w = world_of(cases[i], mut keys)?
+            requests.push(request_of(cases[i], w, mut keys)?)
+            worlds.push(move w)
+        } catch { e => failed.insert(i, e.message) }
+    }
+    let answers = vm.run(program, requests, traced)?
+    let outcomes: Vec<Outcome> = []
+    let next: u64 = 0
+    for i in 0..cases.len() {
+        if failed.get_view(i) is .Some(why) {
+            outcomes.push(.Failed { why: why.to_owned() })
+            continue
+        }
+        outcomes.push(match answers[next] {
+            .Refused { account, why } => .Failed { why: if account is .Some(n) { "account `${nth_set(cases[i], n)}`: $why" } else { why.clone() } }
+            .Ran { run } => outcome_of(cases[i], worlds[next], run)
+        })
+        next += 1
+    }
+    outcomes
+}
+
+/// Whether the VM is given this account before the instruction.
+priv fn is_set(a: AccountSpec) -> bool { !(a.missing || a.again || is_reserved(a.name)) }
+
+/// The name of the account that request `n` of `is_set` is for.
+priv fn nth_set(c: Case, n: u64) -> str {
+    let left = n
+    for a in c.accounts {
+        if !is_set(a) { continue }
+        if left == 0 { return a.name.clone() }
+        left -= 1
+    }
+    ""
+}
+
+priv fn world_of(c: Case, mut keys: Keys) -> World fails { sbpf.Error } {
+    let w = World { addresses: Map.new(), bumps: Map.new() }
+    for a in c.accounts {
+        if a.again { continue }
+        let address: [u8; 32] = if a.pda is .Some(fields) {
+            let seeds: Vec<Vec<u8>> = []
+            for f in fields {
+                let seed = std.bytes.Bytes.new()
+                w.field(f, mut seed)?
+                seeds.push(seed.into_vec())
+            }
+            let (address, bump) = derived(seeds, PROGRAM, a.on_curve)?
+            w.bumps.insert(a.name.clone(), bump)
+            address
+        } else if is_reserved(a.name) {
+            continue
+        } else {
+            keys.address(a.name)
+        }
+        if w.addresses.contains(a.name) { fail sbpf.Error { message: "account `${a.name}` is listed twice; write `again = true`" } }
+        w.addresses.insert(a.name.clone(), address)
+    }
+    w
+}
+
+priv fn request_of(c: Case, w: World, mut keys: Keys) -> Request fails { sbpf.Error } {
+    let accounts: Vec<Account> = []
+    let metas: Vec<Meta> = []
+    let signers: Vec<[u8; 32]> = [secret_of(FEE_PAYER)]
+    let signing: Vec<[u8; 32]> = [keys.address(FEE_PAYER)]
+    for a in c.accounts {
+        let address = w.address(a.name)?
+        if a.signer && !signing.contains(address) {
+            signing.push(address)
+            signers.push(secret_of(a.name))
+        }
+        if !a.hidden { metas.push(Meta { address, signer: a.signer, writable: a.writable }) }
+        if !is_set(a) { continue }
+        let data = w.bytes(a.data)?
+        accounts.push(Account { address, lamports: a.lamports, owner: w.address(a.owner ?? "system")?, data })
+    }
+    let wanted: Vec<[u8; 32]> = []
+    for after in c.after { wanted.push(w.address(after.name)?) }
+    Request { program: PROGRAM, now: c.now, accounts, signers, metas, data: w.bytes(c.data)?, wanted }
+}
+
+priv fn outcome_of(c: Case, w: World, run: Run) -> Outcome {
+    try {
+        let wrong = first_wrong(c, w, run)?
+        if wrong is .Some(why) { wrong = .Some("$why\n    ${std.text.join(run.logs, "\n    ")}") }
+        .Ran { result: run.result.clone(), units: run.units, memory: run.memory, wrong }
+    } catch { e => .Failed { why: e.message } }
+}
+
+/// The first expectation that does not hold.
+priv fn first_wrong(c: Case, w: World, run: Run) -> Option<str> fails { sbpf.Error } {
+    if run.result != c.expect { return .Some("expected ${c.expect}, got ${run.result}") }
+    if c.log is .Some(text) {
+        let found = for l in run.logs {
+            if l.contains(text) { break true }
+        } else { false }
+        if !found { return .Some("no log line contains `$text`") }
+    }
+    if c.return_data is .Some(fields) {
+        let want = w.bytes(fields)?
+        if run.return_data != want { return .Some("expected return data ${hex_list(want)}, got ${hex_list(run.return_data)}") }
+    }
+    for i in 0..c.after.len() {
+        let after = c.after[i]
+        let name = after.name
+        let exists = run.accounts[i].is_some()
+        if after.exists is .Some(want) && want != exists { return .Some("`$name` ${if exists { "still exists" } else { "does not exist" }}") }
+        let .Some(got) = run.accounts[i] else {
+            // `exists = false` says all there is to say. Anything else would hold by accident.
+            let only = after.data.is_none() && after.lamports.is_none() && after.tokens.is_none() && after.owner.is_none()
+            if after.exists is .Some(false) && only { continue }
+            return .Some("`$name` does not exist; if it should not, write only `exists = false`")
+        }
+        if after.data is .Some(fields) {
+            let want = w.bytes(fields)?
+            if got.data != want { return .Some("`$name` holds ${hex_list(got.data)}, expected ${hex_list(want)}") }
+        }
+        if after.lamports is .Some(want) {
+            let has = got.lamports ?? 0
+            if has != want { return .Some("`$name` has $has lamports, expected $want") }
+        }
+        if after.tokens is .Some(want) {
+            let amount: Option<u64> = if got.data.len() >= 72 { .Some(std.bytes.load_u64_le(got.data, 64)) } else { .None }
+            if amount != .Some(want) { return .Some("`$name` holds ${shown(amount)} tokens, expected $want") }
+        }
+        if after.owner is .Some(want) {
+            if w.address(want)? != got.owner { return .Some("`$name` is owned by ${base58(got.owner)}") }
+        }
+    }
+    .None
+}
+
+/// `[01, ff]`.
+priv fn hex_list(bytes: [u8]) -> str {
+    let out = std.bytes.Bytes.with_capacity(bytes.len() * 4 + 2)
+    out.push_byte('[')
+    for i in 0..bytes.len() {
+        if i > 0 { out.push_str(", ") }
+        out.push_hex(bytes[i].to_u64(), 2, .Lower)
+    }
+    out.push_byte(']')
+    out.to_str() ?? ""
+}
+
+pub fn shown(x: Option<u64>) -> str { if x is .Some(n) { "Some($n)" } else { "None" } }

@@ -1,2 +1,2 @@
 /// The host tools, apart from the programs: they run on your machine and may use all of Blood.
-Workspace { members: ["cli", "idl"], toolchain: "0.0.19" }
+Workspace { members: ["sbpf", "cli", "idl"], toolchain: "0.0.19" }

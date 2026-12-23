@@ -1,0 +1,165 @@
+namespace blood_solana
+
+/// Builds a program and has Solana's loader check it.
+pub fn build_one(tools: sbpf.Toolchain, mut vm: Vm, root: str, name: str, out: str, options: sbpf.retarget.Options) -> sbpf.Build needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
+    try {
+        let built = sbpf.build(tools, root, name, out, options)?
+        vm.accepts(built.bytes)?
+        built
+    } catch { e => fail sbpf.Error { message: "$name: ${e.message}" } }
+}
+
+pub fn build(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error } {
+    let root = root()?
+    let (picked, options) = select(root, args)?
+    let tools = compilers()?
+    let vm = Vm.open()?
+    defer Vm.close(move vm)
+    for p in picked {
+        let b = build_one(tools, mut vm, root, p.name, "$root/build", options)?
+        let syscalls = if b.image.syscalls.len() == 0 { "none" } else { std.text.join(b.image.syscalls, ", ") }
+        say("${p.name}: ${b.image.file_bytes} bytes, ${b.image.instructions} instructions, largest frame ${b.largest_frame} bytes, syscalls: $syscalls\n")?
+    }
+}
+
+pub fn test_programs(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error } {
+    let root = root()?
+    let (picked, options) = select(root, args)?
+    let tools = compilers()?
+    let host = sbpf.run(sbpf.Job { argv: [tools.blood.clone(), "test"], folder: root.clone(), env: [("BLOOD_TOOLCHAIN", "local")] })?
+    say(host.stdout)?
+    say(host.stderr)?
+    // Exit status 2 is "no test matched", which is fine for a workspace that has none.
+    if !host.ok && host.status != "exit status: 2" { fail sbpf.Error { message: "Blood tests failed" } }
+
+    let vm = Vm.open()?
+    defer Vm.close(move vm)
+    let keys = Keys.new()
+    let ran: u64 = 0
+    let failed: u64 = 0
+    for p in picked {
+        let file = "${p.folder}/cases.toml"
+        if !is_file(file) {
+            say("${p.name}: no cases.toml\n")?
+            continue
+        }
+        let cases = load_cases(file)?
+        let built = build_one(tools, mut vm, root, p.name, "$root/build", options)?
+        let outcomes = run_cases(mut vm, mut keys, cases, built.bytes, false)?
+        let report = std.bytes.Bytes.new()
+        for i in 0..cases.len() {
+            ran += 1
+            try {
+                let units = outcomes[i].units()?
+                report.push_str("ok    ${p.name}: ${cases[i].name} ($units CU)\n")
+            } catch { e => {
+                failed += 1
+                report.push_str("FAIL  ${p.name}: ${cases[i].name}: ${e.message}\n")
+            } }
+        }
+        say(report)?
+    }
+    say("$ran on-chain cases, $failed failed\n")?
+    if failed > 0 { fail sbpf.Error { message: "on-chain cases failed" } }
+}
+
+pub fn verify(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error } {
+    if !(args.len() == 1 || args.len() == 3 && args[1] == "--against") {
+        fail sbpf.Error { message: "usage: blood-solana verify PROGRAM [--against FILE]" }
+    }
+    let against: Option<str> = if args.len() == 3 { .Some(absolute(args[2])?) } else { .None }
+    let root = root()?
+    let (picked, _) = select(root, args.slice(0, 1))?
+    let name = picked[0].name
+    let tools = compilers()?
+    let vm = Vm.open()?
+    defer Vm.close(move vm)
+    let first = build_one(tools, mut vm, root, name, "$root/build/verify-1", sbpf.retarget.Options {})?
+    let second = build_one(tools, mut vm, root, name, "$root/build/verify-2", sbpf.retarget.Options {})?
+    if first.bytes != second.bytes { fail sbpf.Error { message: "$name: two builds of the same source differ" } }
+    say("$name: two builds are identical (${first.bytes.len()} bytes)\n")?
+    say("$name: sBPF v3 image that the Solana loader accepts for deployment, no writable data, largest frame ${first.largest_frame} of 4096 bytes\n")?
+    say("$name: may use ${if first.image.syscalls.len() == 0 { "no syscalls" } else { std.text.join(first.image.syscalls, ", ") }}\n")?
+    if against is .Some(file) {
+        if !same_program(sbpf.read(file)?, first.bytes) { fail sbpf.Error { message: "$file was not built from this source with this toolchain" } }
+        say("$name: matches $file\n")?
+    }
+}
+
+/// Whether an account holds `built`. The loader pads a program account with zeroes past the image.
+priv fn same_program(held: [u8], built: [u8]) -> bool {
+    if !std.bytes.starts_with(held, built) { return false }
+    for b in held[built.len()..] {
+        if b != 0 { return false }
+    }
+    true
+}
+
+pub fn deploy(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error } {
+    if !(args.len() >= 3 && args[1] == "--url" && (args.len() == 3 || args.len() == 5 && args[3] == "--program-id")) {
+        fail sbpf.Error { message: "usage: blood-solana deploy PROGRAM --url URL [--program-id KEYPAIR]" }
+    }
+    let name = args[0]
+    let url = args[2]
+    if !is_test_network(url) {
+        fail sbpf.Error { message: "`$url` is not localhost, devnet or testnet. This project is pre-alpha and does not deploy to mainnet" }
+    }
+    verify([name.clone()])?
+    let folder = "${root()?}/build/verify-1"
+    let program = "$folder/$name.so"
+    let argv: Vec<str> = [solana(), "program", "deploy", "--output", "json", "--url", url.clone()]
+    if args.len() == 5 {
+        argv.push("--program-id")
+        argv.push(args[4].clone())
+    }
+    argv.push(program.clone())
+    // The CLI prints how to resume on stderr, also when nothing is left to resume.
+    let sent = run_solana(argv, "; run scripts/setup.sh --with-solana")?
+    if !sent.ok { fail sbpf.Error { message: "the Solana CLI did not deploy the program:\n${sbpf.text(sent.stderr)}" } }
+    let id = program_id(sent.stdout)?
+
+    // Read it back: what counts is what the cluster holds.
+    let copy = "$folder/$name.deployed.so"
+    let dumped = run_solana([solana(), "program", "dump", "--url", url.clone(), id.clone(), copy.clone()], "")?
+    if !dumped.ok { fail sbpf.Error { message: "deployed as $id, but it could not be read back:\n${sbpf.text(dumped.stderr)}" } }
+    if !same_program(sbpf.read(copy)?, sbpf.read(program)?) {
+        fail sbpf.Error { message: "deployed as $id, but the cluster holds other bytes than this build" }
+    }
+    say("$name: deployed as $id, and the cluster holds exactly this build\n")?
+}
+
+priv fn program_id(answer: [u8]) -> str fails { sbpf.Error } {
+    let top = std.json.Cursor.new(answer)
+    let id = top.field("programId") catch { _ => fail sbpf.Error { message: "the Solana CLI gave no program address" } }
+    id.as_str() catch { _ => fail sbpf.Error { message: "the Solana CLI gave no program address" } }
+}
+
+/// The Solana CLI that `setup.sh --with-solana` installed, or the one on the path.
+priv fn solana() -> str needs { std.sys.Env, std.sys.Fs } {
+    let pinned = "${sbpf.home()}/solana/bin/solana"
+    if is_file(pinned) { pinned } else { "solana" }
+}
+
+priv fn run_solana(argv: Vec<str>, hint: str) -> sbpf.Ran needs { std.sys.Env, std.sys.Process } fails { sbpf.Error } {
+    let program = argv[0]
+    sbpf.run(sbpf.Job { argv: argv.clone() }) catch { e => fail sbpf.Error { message: "${e.message.replace("cannot run $program", "cannot run the Solana CLI")}$hint" } }
+}
+
+/// An allow-list: an unknown address could be a mainnet node. A URL with any part that could make
+/// another program read a different host out of it is refused too.
+priv fn is_test_network(url: str) -> bool {
+    for short in ["localhost", "devnet", "testnet", "l", "d", "t"] {
+        if url == short { return true }
+    }
+    let rest = url.strip_prefix("https://") ?? url.strip_prefix("http://") catch { std.NotFound { .. } => return false }
+    for c in std.bytes.of_str(rest) {
+        if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '-' || c == ':' || c == '/') { return false }
+    }
+    let authority = rest.split("/")[0].clone()
+    let host = authority.split(":")[0].clone()
+    if host.len() < authority.len() {
+        let port = std.text.parse_u64(authority[host.len() + 1..]) catch { std.Malformed { .. } | std.Overflow { .. } => return false }
+        if port > 65535 { return false }
+    }
+    host == "localhost" || host == "127.0.0.1" || host == "api.devnet.solana.com" || host == "api.testnet.solana.com"
+}

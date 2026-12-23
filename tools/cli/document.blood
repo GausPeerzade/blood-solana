@@ -1,0 +1,246 @@
+/// Reads a TOML document into the tool's own types. What does not fit is refused, with the line it is
+/// on: a misspelled key in a test must not pass unnoticed.
+namespace blood_solana
+
+/// One step from a table or an array to what is in it.
+pub enum Step { Key(str), Index(u64) }
+
+/// Where a reader is in the document. When it fails, this is where.
+pub struct Place { pub steps: Vec<Step> = [] }
+
+@derive(Copy)
+pub enum Part {
+    Key
+    Value
+}
+
+/// The document says something that the reader does not take.
+pub struct Wrong { pub part: Part, pub message: str }
+
+pub fn Place.enter(mut at: Place, key: str) { at.steps.push(.Key(key.clone())) }
+pub fn Place.leave(mut at: Place) { let _ = try at.steps.pop() }
+
+priv fn unexpected(v: toml.Value, wanted: str) -> Wrong {
+    let got: str = match v {
+        .Str(s) => "string ${quoted(s)}"
+        .Int(n) => "integer `$n`"
+        .Float(x) => "floating point `$x`"
+        .Bool(b) => "boolean `$b`"
+        .Array(_) => "sequence"
+        .Table(_) => "map"
+        .DateTime { raw, .. } => if raw.starts_with(WIDE_NUMBER) { "integer `${raw[WIDE_NUMBER.len()..]}`" } else { "map" }
+    }
+    Wrong { part: .Value, message: "invalid type: $got, expected $wanted" }
+}
+
+priv fn quoted(s: str) -> str { "\"${s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")}\"" }
+
+pub fn read_text(v: toml.Value) -> str fails { Wrong } {
+    if v is .Str(s) { s.clone() } else { fail unexpected(v, "a string") }
+}
+
+pub fn read_flag(v: toml.Value) -> bool fails { Wrong } {
+    if v is .Bool(b) { b } else { fail unexpected(v, "a boolean") }
+}
+
+pub fn read_i64(v: toml.Value) -> i64 fails { Wrong } {
+    if v is .Int(n) { n } else { fail unexpected(v, "i64") }
+}
+
+pub fn read_u64(v: toml.Value) -> u64 fails { Wrong } {
+    if v is .DateTime { raw, .. } && raw.starts_with(WIDE_NUMBER) { return std.text.parse_u64(raw[WIDE_NUMBER.len()..]) ?? 0 }
+    let .Int(n) = v else { fail unexpected(v, "u64") }
+    if n < 0 { fail Wrong { part: .Value, message: "invalid value: integer `$n`, expected u64" } }
+    n.to_u64()
+}
+
+pub fn read_texts(v: toml.Value, mut at: Place) -> Vec<str> fails { Wrong } { read_list(v, mut at, { item, mut _ => read_text(item)? })? }
+
+/// The items of an array, each read with `read`.
+pub fn read_list<T>(v: toml.Value, mut at: Place, read: |toml.Value, mut Place| -> T fails E) -> Vec<T> fails { Wrong, E } {
+    let .Array(items) = v else { fail unexpected(v, "a sequence") }
+    let out: Vec<T> = Vec.with_capacity(items.len())
+    for i in 0..items.len() {
+        at.steps.push(.Index(i))
+        out.push(read(items[i], mut at)?)
+        at.leave()
+    }
+    out
+}
+
+/// The entries of a table, in the order of the document. `wanted` names what the table is.
+pub fn entries_of(v: toml.Value, wanted: str) -> [toml.Entry] from { v } fails { Wrong } {
+    let .Table(entries) = v else { fail unexpected(v, wanted) }
+    entries.view_of()
+}
+
+pub fn unknown_key(key: str, known: [str]) -> Wrong {
+    let names: Vec<str> = []
+    for k in known { names.push("`$k`") }
+    let one = names.len() == 1
+    Wrong { part: .Key, message: "unknown field `$key`, expected ${if one { "" } else { "one of " }}${std.text.join(names, ", ")}" }
+}
+
+pub fn missing(key: str) -> Wrong { Wrong { part: .Value, message: "missing field `$key`" } }
+
+pub struct Document {
+    pub value: toml.Value
+    priv text: str
+    /// The text that was parsed, and how much longer than `text` each change made it from an offset on.
+    priv parsed: str
+    priv changes: Vec<(u64, u64)>
+}
+
+/// Stands before a number from 2^63 to 2^64. TOML's integers end below, but the files here hold amounts of
+/// tokens. So the parser reads such a number as the fraction of a second, which nothing here takes for
+/// anything else.
+const WIDE_NUMBER: str = "0001-01-01T00:00:00."
+
+pub fn parse_toml(text: str) -> Document fails { sbpf.Error } {
+    let parsed = text.clone()
+    let changes: Vec<(u64, u64)> = []
+    loop {
+        try { return Document { value: toml.parse(parsed)?, text: text.clone(), parsed, changes } } catch { e => {
+            let .Some(start) = wide_number(parsed, e) else {
+                let at = original(changes, e.offset)
+                fail pointed(text, toml.Span { start: at, end: at + 1 }, e.msg)
+            }
+            let written: str = parsed[start..e.offset].clone()
+            let digits = written.replace("_", "")
+            changes.push((start, WIDE_NUMBER.len() + digits.len() - (e.offset - start)))
+            parsed = "${parsed[0..start]}$WIDE_NUMBER$digits${parsed[e.offset..]}"
+        } }
+    }
+}
+
+/// Where the number starts that the parser stopped after, if it fits in 64 bits.
+priv fn wide_number(text: str, e: toml.Error) -> Option<u64> {
+    if !e.msg.starts_with("integer out of range") { return .None }
+    let start = e.offset
+    while start > 0 && (text.byte(start - 1) == '_' || text.byte(start - 1) >= '0' && text.byte(start - 1) <= '9') { start -= 1 }
+    let fits = number(text[start..e.offset], std.u64.MAX).is_some()
+    if !fits || start > 0 && text.byte(start - 1) == '-' { .None } else { .Some(start) }
+}
+
+priv fn original(changes: Vec<(u64, u64)>, at: u64) -> u64 {
+    let out = at
+    for i in 0..changes.len() {
+        let (from, more) = changes[changes.len() - 1 - i]
+        if out > from { out -= std.num.min(more, out - from) }
+    }
+    out
+}
+
+/// What is wrong at `at`, with the line it is on.
+pub fn Document.located(d: Document, at: Place, wrong: Wrong) -> sbpf.Error {
+    let span = find_span(d.parsed, at, wrong.part)
+    pointed(d.text, toml.Span { start: original(d.changes, span.start), end: original(d.changes, span.end) }, wrong.message)
+}
+
+/// `message` under a picture of the line that `span` starts on.
+priv fn pointed(text: str, span: toml.Span, message: str) -> sbpf.Error {
+    let b: [u8] = text
+    let start = std.num.min(span.start, b.len())
+    let line: u64 = 1
+    let from: u64 = 0
+    for i in 0..start {
+        if b[i] == '\n' {
+            line += 1
+            from = i + 1
+        }
+    }
+    let to = std.bytes.find_byte(b, from, b.len(), '\n')
+    let column = characters(b[from..start])
+    let marks = std.num.max(characters(b[start..std.num.max(start, std.num.min(span.end, to))]), 1)
+    let gutter = " ".repeat("$line".len())
+    sbpf.Error {
+        message: "TOML parse error at line $line, column ${column + 1}\n$gutter |\n$line | ${sbpf.text(b[from..to])}\n$gutter | ${" ".repeat(column)}${"^".repeat(marks)}\n$message\n"
+    }
+}
+
+priv fn characters(b: [u8]) -> u64 {
+    let n: u64 = 0
+    for c in b {
+        if c & 0xc0 != 0x80 { n += 1 }
+    }
+    n
+}
+
+/// Where the text says what is at `at`. The parser's values do not remember their place, so the text is
+/// read a second time, and only when there is an error to show.
+priv fn find_span(text: str, at: Place, part: Part) -> toml.Span {
+    let top = toml.Span { start: 0, end: 0 }
+    let doc = toml.parse_cst_bytes_with(text, .V1_1) catch { toml.Error { .. } => return top }
+    for section in doc.sections {
+        let used = matched(section.addr, at.steps)
+        if used is .Some(n) {
+            if n == at.steps.len() {
+                if section.header_keys.len() == 0 { return top }
+                if part is .Key { return section.header_keys[section.header_keys.len() - 1].span }
+                return header_span(text, section)
+            }
+            for item in section.items {
+                if item is .Entry(entry) {
+                    if entry_span(entry.keys, entry.value, entry.value_span, at.steps, n, part) is .Some(span) { return span }
+                }
+            }
+        }
+    }
+    top
+}
+
+/// `[[name]]` without what is around it.
+priv fn header_span(text: str, section: toml.CstSection) -> toml.Span {
+    let b: [u8] = text
+    let start = section.header_indent_span.end
+    let end = section.header_keys[section.header_keys.len() - 1].span.end
+    while end < b.len() && b[end] != ']' && b[end] != '\n' { end += 1 }
+    while end < b.len() && b[end] == ']' { end += 1 }
+    toml.Span { start, end }
+}
+
+/// How many steps a section's address takes, if it is on the way.
+priv fn matched(addr: Vec<toml.AddrPart>, steps: Vec<Step>) -> Option<u64> {
+    let n: u64 = 0
+    for part in addr {
+        if !is_key(steps, n, part.key) { return .None }
+        n += 1
+        if part.aot_index is .Some(i) {
+            if !(n < steps.len() && steps[n] is .Index(j) && j == i) { return .None }
+            n += 1
+        }
+    }
+    .Some(n)
+}
+
+priv fn is_key(steps: Vec<Step>, n: u64, key: str) -> bool { n < steps.len() && steps[n] is .Key(k) && k == key }
+
+priv fn entry_span(keys: Vec<toml.KeySegment>, value: toml.CstValue, whole: toml.Span, steps: Vec<Step>, from: u64, part: Part) -> Option<toml.Span> {
+    for i in 0..keys.len() {
+        if from + i == steps.len() { return .Some(keys[0].span) }
+        if !is_key(steps, from + i, keys[i].name) { return .None }
+    }
+    let n = from + keys.len()
+    if n == steps.len() { return .Some(if part is .Key { keys[keys.len() - 1].span } else { whole }) }
+    value_span(value, whole, steps, n, part)
+}
+
+priv fn value_span(value: toml.CstValue, whole: toml.Span, steps: Vec<Step>, n: u64, part: Part) -> Option<toml.Span> {
+    if n == steps.len() { return .Some(whole) }
+    match value {
+        .Scalar(_) => .None
+        .Array(arr) => {
+            if steps[n] is .Index(i) && i < arr.items.len() {
+                value_span(arr.items[i].value, arr.items[i].value_span, steps, n + 1, part)
+            } else {
+                .None
+            }
+        }
+        .InlineTable(table) => {
+            for e in table.entries {
+                if entry_span(e.keys, e.value, e.value_span, steps, n, part) is .Some(span) { return .Some(span) }
+            }
+            .None
+        }
+    }
+}

@@ -1,0 +1,228 @@
+/// `blood-solana-vm`, the helper that holds Solana's own code: LiteSVM and agave's loader. It is one
+/// child process that answers requests until its input ends. `crates/vm/src/main.rs` is the other end, and
+/// says how messages are written.
+namespace blood_solana
+
+const PROTOCOL: str = "1"
+const CHECK: u8 = 1
+const RUN: u8 = 2
+
+pub linear struct Vm { priv child: std.sys.IoChild }
+
+/// An instruction and what exists before it.
+pub struct Request {
+    pub program: [u8; 32]
+    /// The clock's unix time, or the VM's own.
+    pub now: Option<i64>
+    pub accounts: Vec<Account>
+    /// Secret keys. The first pays the transaction's fee.
+    pub signers: Vec<[u8; 32]>
+    pub metas: Vec<Meta>
+    pub data: Vec<u8>
+    /// Accounts to give back as they are afterwards.
+    pub wanted: Vec<[u8; 32]>
+}
+
+pub struct Account {
+    pub address: [u8; 32]
+    /// The least that exempts it from rent unless set.
+    pub lamports: Option<u64>
+    pub owner: [u8; 32]
+    pub data: Vec<u8>
+}
+
+@derive(Copy)
+pub struct Meta { pub address: [u8; 32], pub signer: bool, pub writable: bool }
+
+pub enum Answer {
+    /// The VM did not get as far as running the instruction: which account it refused, if it was one.
+    Refused { account: Option<u64>, why: str }
+    Ran { run: Run }
+}
+
+pub struct Run {
+    /// `ok`, or the name of the instruction's error.
+    pub result: str
+    pub units: u64
+    pub logs: Vec<str>
+    pub return_data: Vec<u8>
+    /// The wanted accounts that exist, in the order they were asked for.
+    pub accounts: Vec<Option<Account>>
+    /// Zero unless traced.
+    pub memory: Memory
+}
+
+@derive(Copy)
+pub struct Memory {
+    /// Bytes the program's own instructions wrote, in whole words. What a syscall writes for it,
+    /// such as a derived address, is not seen.
+    pub stack: u64 = 0
+    pub heap: u64 = 0
+    /// Instructions the program itself ran, one unit each. The rest of a case's units is what the
+    /// runtime charges for syscalls and what callees use, which no compiler or SDK can change.
+    pub own_units: u64 = 0
+}
+
+/// Starts the helper that was installed with this program.
+pub fn Vm.open() -> Vm needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
+    let helper = helper_path()
+    let command = std.sys.command(helper)
+    std.sys.arg(mut command, "--serve")
+    std.sys.arg(mut command, PROTOCOL)
+    let options = std.sys.SpawnOptions.piped()
+    options.stderr = .Inherit
+    let child = std.sys.spawn_io(command, options) catch {
+        e => fail sbpf.Error { message: "cannot run $helper: ${sbpf.reason(e.kind)}; run scripts/install.sh" }
+    }
+    Vm { child: move child }
+}
+
+/// `$BLOOD_SOLANA_VM`, or the helper beside this program, or the one in the tools' folder.
+priv fn helper_path() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if std.sys.Env.var("BLOOD_SOLANA_VM") is .Some(path) { return path.clone() }
+    let own = std.sys.Process.self_path() ?? ""
+    let beside = "${std.path.parent(own) ?? "."}/$HELPER"
+    if std.sys.Fs.exists(beside) ?? false { beside } else { "${sbpf.home()}/bin/$HELPER" }
+}
+
+const HELPER: str = "blood-solana-vm"
+
+/// Lets the helper end.
+pub fn Vm.close(move vm: Vm) needs { std.sys.Process } {
+    let Vm { child } = move vm
+    std.sys.IoChild.close_stdin(mut child)
+    let _ = try std.sys.IoChild.wait(move child)
+}
+
+/// Sends one request and waits for its answer.
+priv fn Vm.ask(mut vm: Vm, request: std.bytes.Bytes) -> std.bytes.Bytes fails { sbpf.Error } {
+    let size = std.bytes.Bytes.new()
+    size.push_u32_le(request.len().to_u32())
+    let answer = std.bytes.Bytes.new()
+    try {
+        vm.child.write_all(size)?
+        vm.child.write_all(request)?
+        let wanted: u64 = 4
+        while answer.len() < wanted {
+            if vm.child.read_stdout_some(mut answer)? == 0 { fail stopped() }
+            if answer.len() >= 4 { wanted = 4 + std.bytes.load_u32_le(answer, 0).to_u64() }
+        }
+    } catch {
+        std.sys.IoError { .. } => fail stopped()
+        _ => ?
+    }
+    answer
+}
+
+/// Its own last words are on stderr by now.
+priv fn stopped() -> sbpf.Error { sbpf.Error { message: "$HELPER stopped before it answered" } }
+
+/// Fails if a validator would refuse to deploy `program`.
+pub fn Vm.accepts(mut vm: Vm, program: [u8]) fails { sbpf.Error } {
+    let b = std.bytes.Bytes.with_capacity(program.len() + 8)
+    b.push_byte(CHECK)
+    push_blob(mut b, program)
+    let answer = vm.ask(b)?
+    let r = AnswerReader { bytes: answer, at: 4 }
+    let why = r.text()?
+    if !why.is_empty() { fail sbpf.Error { message: why } }
+}
+
+/// Runs each request on a VM of its own, side by side, and answers in their order. With `traced`,
+/// `program` must have a section table, and the answers say what memory it used.
+pub fn Vm.run(mut vm: Vm, program: [u8], requests: Vec<Request>, traced: bool) -> Vec<Answer> fails { sbpf.Error } {
+    let b = std.bytes.Bytes.with_capacity(program.len() + requests.len() * 512)
+    b.push_byte(RUN)
+    push_blob(mut b, program)
+    push_flag(mut b, traced)
+    push_count(mut b, requests.len())
+    for r in requests { push_request(mut b, r) }
+    let bytes = vm.ask(b)?
+    let r = AnswerReader { bytes, at: 4 }
+    let answers: Vec<Answer> = Vec.with_capacity(requests.len())
+    for q in requests { answers.push(read_answer(mut r, q, traced)?) }
+    answers
+}
+
+priv fn push_count(mut b: std.bytes.Bytes, n: u64) { b.push_u32_le(n.to_u32()) }
+priv fn push_flag(mut b: std.bytes.Bytes, on: bool) { b.push_byte(if on { 1 } else { 0 }) }
+priv fn push_blob(mut b: std.bytes.Bytes, blob: [u8]) {
+    push_count(mut b, blob.len())
+    b.push_bytes(blob)
+}
+
+priv fn push_request(mut b: std.bytes.Bytes, r: Request) {
+    b.push_bytes(r.program)
+    push_flag(mut b, r.now.is_some())
+    if r.now is .Some(now) { b.push_u64_le(now.to_u64()) }
+    push_count(mut b, r.accounts.len())
+    for a in r.accounts {
+        b.push_bytes(a.address)
+        push_flag(mut b, a.lamports.is_some())
+        if a.lamports is .Some(lamports) { b.push_u64_le(lamports) }
+        b.push_bytes(a.owner)
+        push_blob(mut b, a.data)
+    }
+    push_count(mut b, r.signers.len())
+    for s in r.signers { b.push_bytes(s) }
+    push_count(mut b, r.metas.len())
+    for m in r.metas {
+        b.push_bytes(m.address)
+        push_flag(mut b, m.signer)
+        push_flag(mut b, m.writable)
+    }
+    push_blob(mut b, r.data)
+    push_count(mut b, r.wanted.len())
+    for w in r.wanted { b.push_bytes(w) }
+}
+
+priv struct AnswerReader { bytes: std.bytes.Bytes, at: u64 }
+
+priv fn AnswerReader.take(mut r: AnswerReader, n: u64) -> [u8] from { r } fails { sbpf.Error } {
+    if r.bytes.len() - r.at < n { fail sbpf.Error { message: "$HELPER gave an answer that is too short" } }
+    r.at += n
+    r.bytes.view_range(r.at - n, r.at)
+}
+priv fn AnswerReader.flag(mut r: AnswerReader) -> bool fails { sbpf.Error } { r.take(1)?[0] != 0 }
+priv fn AnswerReader.count(mut r: AnswerReader) -> u64 fails { sbpf.Error } { std.bytes.load_u32_le(r.take(4)?, 0).to_u64() }
+priv fn AnswerReader.u64(mut r: AnswerReader) -> u64 fails { sbpf.Error } { std.bytes.load_u64_le(r.take(8)?, 0) }
+priv fn AnswerReader.blob(mut r: AnswerReader) -> Vec<u8> fails { sbpf.Error } {
+    let n = r.count()?
+    r.take(n)?.to_vec()
+}
+priv fn AnswerReader.text(mut r: AnswerReader) -> str fails { sbpf.Error } { sbpf.text(r.blob()?) }
+priv fn AnswerReader.address(mut r: AnswerReader) -> [u8; 32] fails { sbpf.Error } {
+    let out: [u8; 32] = [0; 32]
+    let bytes = r.take(32)?
+    for i in 0..32 { out[i] = bytes[i] }
+    out
+}
+
+priv fn read_answer(mut r: AnswerReader, q: Request, traced: bool) -> Answer fails { sbpf.Error } {
+    if !r.flag()? {
+        let account = r.count()?
+        return .Refused { account: if account == 0 { .None } else { .Some(account - 1) }, why: r.text()? }
+    }
+    let result = r.text()?
+    let units = r.u64()?
+    let logs: Vec<str> = []
+    for _ in 0..r.count()? { logs.push(r.text()?) }
+    let return_data = r.blob()?
+    let accounts: Vec<Option<Account>> = []
+    for w in q.wanted {
+        if r.flag()? {
+            let lamports = r.u64()?
+            let owner = r.address()?
+            accounts.push(.Some(Account { address: w, lamports: .Some(lamports), owner, data: r.blob()? }))
+        } else {
+            accounts.push(.None)
+        }
+    }
+    let memory = Memory {}
+    if traced {
+        memory.stack = r.u64()?
+        memory.heap = r.u64()?
+        memory.own_units = r.u64()?
+    }
+    .Ran { run: Run { result, units, logs, return_data, accounts, memory } }
+}

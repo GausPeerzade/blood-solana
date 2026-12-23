@@ -1,0 +1,55 @@
+namespace blood_solana
+
+/// What is wrong with a file of cases, or "".
+priv fn refusal(text: str) -> str {
+    try {
+        let _ = parse_cases(text)?
+        ""
+    } catch { e => e.message }
+}
+
+/// The same for a case with the accounts `a` and what `account` describes.
+priv fn refusal_of(account: str) -> str { refusal("[[case]]\nname = 'x'\naccounts = [{ name = 'a' }, $account]") }
+
+test "refuses cases that would not mean what they say" {
+    assert refusal_of("{ name = 'b', data = ['u8:1'] }") == ""
+    let wrong: [(str, str); 10] = [
+        ("{ name = 'token', data = ['u8:1'] }", "existing program"),
+        ("{ name = 'a', again = true, lamports = 5 }", "is `again`"),
+        ("{ name = 'b', again = true }", "not listed before"),
+        ("{ name = 'b', hidden = true, signer = true }", "would not see it sign"),
+        ("{ name = 'token', signer = true }", "cannot sign"),
+        ("{ name = 'fee payer' }", "pays the transaction's fee"),
+        ("{ name = 'b', pda = ['str:b'] }, { name = 'b', again = true, signer = true }", "cannot sign"),
+        ("{ name = 'b', missing = true, owner = 'program' }", "is `missing`"),
+        ("{ name = 'b', pda = ['str:b'], signer = true }", "cannot sign"),
+        ("{ name = 'b', lamports = 0, data = ['u8:1'] }", "no lamports"),
+    ]
+    for (account, why) in wrong { assert refusal_of(account).contains(why) }
+    assert refusal("case = []") == "no cases"
+    assert refusal("[[case]]\nname = 'x'\n[[case]]\nname = 'x'") == "two cases are named `x`"
+    assert refusal("[[case]]\nname = 'x'\nafter.b = { lamports = 1 }") == "case `x`: `after.b` is not one of its accounts"
+}
+
+test "shows the line of what does not fit" {
+    assert refusal("x = 1") == "TOML parse error at line 1, column 1\n  |\n1 | x = 1\n  | ^\nunknown field `x`, expected `case`\n"
+    assert refusal("[[case]]\nname = 'a'\naccounts = [\n  { name = 'b', lamprts = 5 },\n]")
+        == "TOML parse error at line 4, column 17\n  |\n4 |   { name = 'b', lamprts = 5 },\n  |                 ^^^^^^^\nunknown field `lamprts`, expected one of `name`, `again`, `signer`, `writable`, `lamports`, `owner`, `data`, `pda`, `on_curve`, `missing`, `hidden`\n"
+    assert refusal("[[case]]\nname = 'a'\n[[case]]\nname = 'b'\nnow = 1.5")
+        == "TOML parse error at line 5, column 7\n  |\n5 | now = 1.5\n  |       ^^^\ninvalid type: floating point `1.5`, expected i64\n"
+    assert refusal("[[case]]\nname = 'a'\n\n\n\n\n\n\n\n[[case]]\nexpect = 'ok'")
+        == "TOML parse error at line 10, column 1\n   |\n10 | [[case]]\n   | ^^^^^^^^\nmissing field `name`\n"
+    assert refusal("[[case]]\nname = 'a'\naccounts = [{ name = 'b', lamports = -1 }]").contains("\ninvalid value: integer `-1`, expected u64\n")
+    assert refusal("[[case]]\nname = 'a'\n[case.after.b]\nlamprts = 1").contains("line 4, column 1\n")
+}
+
+test "takes amounts that TOML's integers cannot hold" {
+    let c = parse_cases("[[case]]\nname = 'a'\naccounts = [{ name = 'b', lamports = 18_446_744_073_709_551_615 }, { name = 'c', lamports = 9223372036854775808 }]")?
+    assert (c[0].accounts[0].lamports ?? 0) == std.u64.MAX
+    assert (c[0].accounts[1].lamports ?? 0) == 9223372036854775808
+    assert refusal("[[case]]\nname = 'a'\nafter = { x = { tokens = 9223372036854775808, tokns = 1 } }")
+        == "TOML parse error at line 3, column 47\n  |\n3 | after = { x = { tokens = 9223372036854775808, tokns = 1 } }\n  |                                               ^^^^^\nunknown field `tokns`, expected one of `exists`, `data`, `lamports`, `tokens`, `owner`\n"
+    assert refusal("now = 18446744073709551616").contains("line 1, column 27\n")
+    assert refusal("now = -9223372036854775809").contains("out of range")
+    assert refusal("[[case]]\nname = 18446744073709551615").contains("integer `18446744073709551615`, expected a string")
+}

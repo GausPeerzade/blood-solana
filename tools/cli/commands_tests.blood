@@ -1,0 +1,37 @@
+namespace blood_solana
+
+test "only test networks are deployed to" {
+    for url in ["localhost", "d", "http://localhost:8899", "http://127.0.0.1:8899/", "https://api.devnet.solana.com", "https://api.testnet.solana.com/x"] {
+        assert is_test_network(url)
+    }
+    let others = [
+        "mainnet-beta",
+        "m",
+        "",
+        "https://api.mainnet-beta.solana.com",
+        "http://localhost:x@api.mainnet-beta.solana.com",
+        "http://localhost@api.mainnet-beta.solana.com",
+        "https://api.devnet.solana.com.example.com",
+        "https://api.mainnet-beta.solana.com/?://localhost",
+        "https://api.mainnet-beta.solana.com#://localhost",
+        "http://localhost\\@api.mainnet-beta.solana.com",
+        "http://localhost:99999",
+        "http://localhost:",
+        "http://localhost:1:2",
+        "ftp://localhost",
+        "localhost:8899",
+    ]
+    for url in others { assert !is_test_network(url) }
+}
+
+test "a deployed program may be padded with zeroes only" {
+    assert same_program([1, 2, 0, 0], [1, 2])
+    assert same_program([1, 2], [1, 2])
+    assert !same_program([1, 2, 0, 3], [1, 2])
+    assert !same_program([1], [1, 2])
+}
+
+test "reads the address the Solana CLI prints" {
+    assert program_id("{\"programId\": \"abc\", \"signature\": null}")? == "abc"
+    assert (try program_id("{}")).is_err()
+}
