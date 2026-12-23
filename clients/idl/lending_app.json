@@ -560,7 +560,8 @@
     {
       "name": "liquidate",
       "docs": [
-        "Repays a loan that its collateral no longer covers, at most `most` of it, and gets collateral for it. Anyone may."
+        "Repays a loan that its collateral no longer covers, at most `most` of it, and gets collateral for it. Anyone may. When the",
+        "collateral no longer pays for the loan, `most` must be enough for all of it."
       ],
       "discriminator": [
         9
@@ -698,6 +699,11 @@
       "code": 6007,
       "name": "PositionInUse",
       "msg": "The position still holds something or owes something."
+    },
+    {
+      "code": 6008,
+      "name": "BuyAllCollateral",
+      "msg": "The collateral no longer pays for the loan, so it has to be bought whole."
     }
   ],
   "types": [

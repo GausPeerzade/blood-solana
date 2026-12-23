@@ -1044,12 +1044,19 @@ def lending_app():
         shares = min(debt, most * INDEX_ONE // b["index"])
         return shares, owed(shares, b["index"])
 
+    def whole(b, collateral, t=terms):
+        """What all of the collateral costs a liquidator."""
+        return ceil_div(ceil_div(collateral * b["price"], t["price_unit"]) * ONE, ONE + t["bonus"])
+
     def liquidated(b, collateral, debt, most, t=terms):
+        """The debt shares that end, what is paid, what is got, and the error if there is one."""
+        if owed(debt, b["index"]) >= whole(b, collateral, t):
+            return debt, whole(b, collateral, t), collateral, "Custom(6008)" if most < whole(b, collateral, t) else None
         shares, paid = repaid(b, debt, most)
-        seized = paid * (ONE + t["bonus"]) // ONE * t["price_unit"] // b["price"]
-        if seized < collateral:
-            return shares, paid, seized
-        return debt, min(paid, ceil_div(ceil_div(collateral * b["price"], t["price_unit"]) * ONE, ONE + t["bonus"])), collateral
+        got = paid * (ONE + t["bonus"]) // ONE * t["price_unit"] // b["price"]
+        # What is left of the collateral still pays for what is left of the debt, but for a rounded unit.
+        assert got < collateral and owed(debt - shares, b["index"]) <= whole(b, collateral - got, t) + 1
+        return shares, paid, got, None if got else "Custom(6001)"
 
     def tail(t):
         return u64s(*(t[k] for k in ("price_unit", "price_lasts", "base", "below", "above", "kink", "ltv", "threshold", "bonus")))
@@ -1103,17 +1110,21 @@ def lending_app():
         ("a rate above 1,000%", "InvalidArgument", ask_create(above=10 * ONE - terms["base"] - terms["below"] + 1)),
         ("rates that overflow", "InvalidArgument", ask_create(base=TOP)),
         ("a price for nothing", "InvalidArgument", ask_create(price_unit=0)),
-        ("loans up to the threshold", "InvalidArgument", ask_create(ltv=terms["threshold"])),
+        ("loans to within 1% of the threshold", "InvalidArgument", ask_create(ltv=terms["threshold"] - 10_000_000 + 1)),
+        ("a threshold below 1%", "InvalidArgument", ask_create(ltv=0, threshold=9_999_999)),
+        ("the largest threshold", "InvalidArgument", ask_create(threshold=TOP, bonus=ONE)),
         ("a threshold above 100%", "InvalidArgument", ask_create(threshold=ONE + 1, bonus=0)),
-        ("a bonus above 100%", "InvalidArgument", ask_create(ltv=1, threshold=2, bonus=ONE + 1)),
+        ("a bonus above 100%", "InvalidArgument", ask_create(ltv=1, threshold=20_000_000, bonus=ONE + 1)),
         ("a bonus that overflows", "InvalidArgument", ask_create(bonus=TOP)),
         ("a liquidation that must lose", "InvalidArgument", ask_create(threshold=952_380_953)),
         ("short data", "InvalidInstructionData", ask_create()[:-1]),
         ("long data", "InvalidInstructionData", ask_create() + ["u8:0"]),
         ("too few accounts", "NotEnoughAccountKeys", {"system": {"drop": True}}),
     ], now=start)
-    limits = dict(price_unit=1, price_lasts=0, above=10 * ONE - terms["base"] - terms["below"], ltv=952_380_951, threshold=952_380_952)
+    limits = dict(price_unit=1, price_lasts=0, above=10 * ONE - terms["base"] - terms["below"], ltv=942_380_952, threshold=952_380_952)
     out.append(case("create: allows every limit", now=start, data=ask_create(**limits), accounts=rows(create), after={"market": {"data": market_data(empty, terms | limits)}}))
+    for name, edge in [("a threshold of 100%", dict(ltv=990_000_000, threshold=ONE, bonus=0)), ("a bonus of 100%", dict(ltv=400_000_000, threshold=500_000_000, bonus=ONE)), ("a threshold of 1%", dict(ltv=0, threshold=10_000_000))]:
+        out.append(case(f"create: allows {name}", now=start, data=ask_create(**edge), accounts=rows(create), after={"market": {"data": market_data(empty, terms | edge)}}))
     early = {k: (r | {"missing": False, "lamports": 7} if r.get("missing") else r) for k, r in create.items()}
     out.append(case("create: works when a stranger sent lamports to every address first", now=start, data=ask_create(), accounts=rows(early), after=after | {"creator": {"lamports": 10**10 - paid + 21}}))
 
@@ -1264,6 +1275,7 @@ def lending_app():
         supply_case("deposit: after a loss", books(cash=400, supply=1000), 1000),
         supply_case("deposit: after everyone left interest behind", books(cash=77, supply=0), 1000),
         supply_case("deposit: the most there can be", books(), MOST),
+        supply_case("deposit: the last shares that fit", books(supply=65534), 281479271743488),
         supply_case("deposit: from a clock that went back", books(cash=500, supply=400, debt=100), 1000, at=now - 5),
     ]
     out += [case(name, now=now, expect=error, data=[tags["deposit"]] + u64s(most, 0), accounts=rows(given("deposit", world(b, have_loan=10**6)))) for name, error, b, most in [
@@ -1271,6 +1283,7 @@ def lending_app():
         ("deposit: refuses more than the most there can be", "ArithmeticOverflow", books(), MOST + 1),
         ("deposit: refuses one more than fits", "ArithmeticOverflow", books(cash=MOST - 10, supply=MOST - 10), 11),
         ("deposit: refuses more shares than fit", "ArithmeticOverflow", books(cash=1, supply=TOP - 5), 1),
+        ("deposit: refuses one share more than fits", "ArithmeticOverflow", books(supply=2**32 - 1), 2**32 - 1),
         ("deposit: refuses to buy into a market that lost everything", "ArithmeticOverflow", books(supply=10**15), 10**6)]]
 
     part = 1_000_000_007
@@ -1348,6 +1361,8 @@ def lending_app():
         borrow_case("borrow: a unit costs a whole share", books(cash=10**9, supply=10**9, index=3 * INDEX_ONE), 1, rich),
         borrow_case("borrow: a price from a clock that is ahead", books(cash=10**9, supply=10**9, priced=now + 100), 5, rich),
         borrow_case("borrow: refuses tokens that were only sent to the vault", books(cash=10, supply=10), 11, rich, expect="Custom(6005)", gift=10**6),
+        borrow_case("borrow: up to the most a market can owe", books(cash=MOST, supply=10**9, index=2 * INDEX_ONE), 2, rich),
+        borrow_case("borrow: refuses more than a market can owe", books(cash=MOST, supply=10**9, index=3 * INDEX_ONE), 1, rich, expect="ArithmeticOverflow"),
         borrow_case("borrow: refuses collateral whose value does not fit", books(cash=10**9, supply=10**9, price=TOP), 5, (0, TOP, 0), expect="ArithmeticOverflow"),
     ]
 
@@ -1378,7 +1393,7 @@ def lending_app():
     low = SAMPLE | {"price": 12_300_000}
     late = accrue(low, now)
     assert allowed(late, collateral, terms["threshold"]) < owed(debt, late["index"]) < allowed(late, collateral, ONE)
-    ended, cost, got = liquidated(late, collateral, debt, pay)
+    ended, cost, got, _ = liquidated(late, collateral, debt, pay)
     assert ended < debt and got < collateral
     out += broken("liquidate", [tags["liquidate"]] + u64s(pay, got), given("liquidate", sample(low)),
                   {"after": ends(late | {"cash": vault + cost, "debt": late["debt"] - ended}, position=(supply, collateral - got, debt - ended), loan_vault=vault + cost, user_loan=purse - cost,
@@ -1393,12 +1408,13 @@ def lending_app():
 
     def liquidate_case(name, b, most, held, at=now, t=terms, owner="mallory", expect=None, **kw):
         was = accrue(b, at, t)
-        ended, cost, got = liquidated(was, *held[1:], most, t)
+        ended, cost, got, error = liquidated(was, *held[1:], most, t)
+        error = error or expect
         fields = dict(now=at, data=[tags["liquidate"]] + u64s(most, got if not expect else 0), accounts=rows(given("liquidate", world(b, *held, have_loan=cost + 1, owner=owner, t=t, **kw))))
         safe = owed(held[2], was["index"]) <= allowed(was, held[1], t["threshold"], t)
-        assert safe == (expect is not None)
-        if safe:
-            return case(name, expect=expect, **fields)
+        assert safe == (expect == "Custom(6004)") and error == expect, (name, error)
+        if error:
+            return case(name, expect=error, **fields)
         return case(name, **fields, after=ends(was | {"cash": b["cash"] + cost, "debt": b["debt"] - ended}, t, position=(held[0], held[1] - got, held[2] - ended), owner=owner,
                                                user_loan=1, collateral_vault=(kw.get("all_collateral") or held[1]) - got, user_collateral=got))
 
@@ -1412,7 +1428,14 @@ def lending_app():
         liquidate_case("liquidate: a loan just above the threshold", small(801), TOP, (0, 10, 801), t=unit),
         liquidate_case("liquidate: a loss that all lenders bear", small(2000), TOP, (0, 10, 2000), t=unit),
         liquidate_case("liquidate: a loss, by who offers just enough for the collateral", small(2000), 953, (0, 10, 2000), t=unit),
-        liquidate_case("liquidate: a part of a loan that will be lost, without a loss yet", small(2000), 500, (0, 10, 2000), t=unit),
+        liquidate_case("liquidate: refuses a part of a loan that will be lost", small(2000), 952, (0, 10, 2000), t=unit, expect="Custom(6008)"),
+        liquidate_case("liquidate: refuses a part of a loan that all the collateral just pays for", small(953), 952, (0, 10, 953), t=unit, expect="Custom(6008)"),
+        liquidate_case("liquidate: all of a loan that all the collateral just pays for", small(953), 953, (0, 10, 953), t=unit),
+        liquidate_case("liquidate: a part of a loan that the collateral pays for with a unit to spare", small(952), 951, (0, 10, 952), t=unit),
+        liquidate_case("liquidate: refuses a payment too small for a unit of collateral", small(900), 95, (0, 10, 900), t=unit, expect="Custom(6001)"),
+        liquidate_case("liquidate: the least payment for a unit of collateral", small(900), 96, (0, 10, 900), t=unit),
+        liquidate_case("liquidate: a large loan after a crash", books(cash=100, supply=25 * 10**9, debt=20 * 10**9, price=1), TOP, (0, 5, 20 * 10**9)),
+        liquidate_case("liquidate: the largest loan, with the largest bonus", books(supply=MOST, debt=MOST, price=100), TOP, (0, 10, MOST), t=dict(unit, ltv=4 * 10**8, threshold=5 * 10**8, bonus=ONE)),
         liquidate_case("liquidate: collateral that is worth nothing any more costs one unit", books(cash=100, supply=1000, debt=900, price=1), TOP, (0, 5, 900)),
         liquidate_case("liquidate: the only loan, so that the lenders are left with nothing but its collateral's price", books(supply=2000, debt=2000, price=100), TOP, (2000, 10, 2000), t=unit),
         liquidate_case("liquidate: with interest that made it too large", books(cash=10_000, supply=10_800, debt=800, price=100, updated=start, priced=now), TOP, (0, 10, 800), t=unit),
@@ -1431,6 +1454,14 @@ def lending_app():
     huge = books(cash=5, supply=MOST - 100, debt=MOST - 105, updated=start)
     assert MOST - 10**7 <= total(accrue(huge, now)) <= MOST
     out.append(leave_case("interest: stops at the most there can be", huge, 5, (10**6, 0, 0)))
+    out += [leave_case(name, b, shares, (500, 0, 0)) for name, b, shares in [
+        ("interest: stops at the most there can be, cash included", books(cash=2**61, supply=2**62, debt=2**62, updated=now - 40 * YEAR), 7),
+        ("interest: an index that no longer fits stops at the largest number", books(cash=10, supply=10**6, debt=1, index=2**63, updated=now - 20 * YEAR), 0),
+        ("interest: never takes back what was charged", books(cash=MOST - 3, supply=10**6, debt=3, index=INDEX_ONE + 1, updated=start), 1),
+        ("interest: repayments that were rounded up do not stop a full market", books(cash=MOST + 1, supply=10**6, debt=3, index=INDEX_ONE + 1, updated=start), 1),
+        ("interest: above the kink", books(cash=1000, supply=10_000, debt=9001, updated=start), 7)]]
+    assert [accrue(b, now)["index"] for b in (books(cash=2**61, debt=2**62, updated=now - 40 * YEAR), books(cash=10, debt=1, index=2**63, updated=now - 20 * YEAR), books(cash=1000, debt=9001, updated=start))] == \
+        [1_500_000_000_000, TOP, 1_001_643_972_590]
     out.append(repay_case("interest: a loan can still be repaid at the most there can be", huge, 10**6, (0, 0, 10**7)))
 
     # --- Stories: each case starts from what the one before it must have left, so together they are one long use by three
@@ -1519,7 +1550,7 @@ def lending_app():
                 if owed(held[2], was["index"]) <= allowed(was, held[1], t["threshold"], t):
                     error = "Custom(6004)"
                 else:
-                    ended, loan_in, got = liquidated(was, held[1], held[2], most, t)
+                    ended, loan_in, got, error = liquidated(was, held[1], held[2], most, t)
                     collateral_in = -got
                     new = [held[0], held[1] - got, held[2] - ended]
                     after_b = was | {"cash": was["cash"] + loan_in, "debt": was["debt"] - ended}

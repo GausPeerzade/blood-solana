@@ -196,6 +196,7 @@ test("lending_app: lend, borrow, earn interest, repay, leave, and a liquidation 
 
   // The price falls to 15, so 600,000 are worth less than what is owed: all of the collateral goes, and the lender loses the rest.
   await chain.send(report(oracle, 15n * token));
+  assert.equal(await chain.refusal(app.programAddress, liquidate(100_000n * token)), lending.LENDING_APP_ERROR__BUY_ALL_COLLATERAL);
   await chain.send(liquidate(1_000_000n * token, 40_000n * token));
   const lost = await books();
   const paid = (600_000n * token * 100n + 104n) / 105n;

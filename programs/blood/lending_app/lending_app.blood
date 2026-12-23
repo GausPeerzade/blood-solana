@@ -23,19 +23,35 @@
 ///   too, so an empty market has a price as well.
 ///
 /// Every amount is rounded against whoever asks: a deposit pays and a loan owes the amount rounded up, a withdrawal gets it
-/// rounded down. A deposit takes only what its shares cost, so nobody can make a later one lose more than one unit.
+/// rounded down, and the value of collateral is rounded down to a whole unit before a part of it is taken. A deposit takes only
+/// what its shares cost, so rounding never costs it more than one unit.
+///
+/// Rates are for a year in which interest is added once. Every instruction that moves loan tokens adds it, so it compounds: at most
+/// to `e^rate`, when that happens every second.
 ///
 /// ## Liquidation
 ///
 /// A loan can be liquidated once it is above `liquidation_threshold` of its collateral's value. Whoever repays a part
-/// of it, or all, gets collateral for the same value plus `liquidation_bonus`. If all the collateral goes and
-/// debt is left, that is lost: it is taken off the books at once, and all lenders bear it alike.
+/// of it, or all, gets collateral for the same value plus `liquidation_bonus`.
+///
+/// When the collateral is worth no more than the debt with its bonus, a part is not enough: whoever liquidates pays for all
+/// the collateral at once. What is left of the debt is lost, goes off the books in the same instruction, and all
+/// lenders bear it alike. If a part were allowed, a lender could pay it, leave with that same cash before the loss shows, and
+/// leave the loss to the others.
+///
+/// Until someone does that, such a loan still counts in full. So a lender who can withdraw first does not bear the loss, and one who
+/// deposits then bears a part of it.
+///
+/// ## Choosing terms
+///
+/// Lenders lose when a new price is below `loan_to_value * (1 + liquidation_bonus)` of the last one, because someone may have
+/// borrowed all they could just before. The oracle should report before the price can move that far. The smallest unit of the
+/// collateral should be worth much less than any loan: a liquidation gives whole units only, rounded down.
 ///
 /// ## Not covered
 ///
 /// Token-2022, mints whose issuer can freeze a vault, a fee for anyone but the lenders, closing a market,
-/// loans against several collaterals, and reading the price from Pyth or Switchboard. Lenders who
-/// withdraw before a loss is taken off the books do not bear it.
+/// loans against several collaterals, a smallest loan, and reading the price from Pyth or Switchboard.
 ///
 /// Its own errors start at 6,000, above those of the token program, which pass through as they are: there, `Custom(1)`
 /// means too few tokens. Rates, kink, loan-to-value, threshold and bonus have 1e9 as 100%.
@@ -57,13 +73,17 @@ pub const ERROR_ALL_LENT_OUT: u32 = 6005
 pub const ERROR_NOT_IN_POSITION: u32 = 6006
 /// The position still holds something or owes something.
 pub const ERROR_POSITION_IN_USE: u32 = 6007
+/// The collateral no longer pays for the loan, so it has to be bought whole.
+pub const ERROR_BUY_ALL_COLLATERAL: u32 = 6008
 
 const ONE: u64 = 1_000_000_000
 const INDEX_ONE: u64 = 1_000_000_000_000
 const YEAR: u64 = 31_536_000
-/// No market can charge more than 1,000% a year.
+/// No market can have a yearly rate above 1,000%, before it compounds.
 const MOST_RATE: u64 = 10_000_000_000
-/// A market never owes its lenders more than this. Interest stops there, so that sums always fit and
+/// The least that a loan can grow, or its collateral fall, from the largest loan to a liquidation: 1% of the collateral's value.
+const LEAST_ROOM: u64 = 10_000_000
+/// A market never owes its lenders more than this, but for the units that repayments round up. Interest stops there, so that sums always fit and
 /// nobody's tokens get stuck.
 const MOST_SUPPLIED: u64 = 1 << 63
 
@@ -253,7 +273,8 @@ pub struct Repay {
     most: u64
 }
 
-/// Repays a loan that its collateral no longer covers, at most `most` of it, and gets collateral for it. Anyone may.
+/// Repays a loan that its collateral no longer covers, at most `most` of it, and gets collateral for it. Anyone may. When the
+/// collateral no longer pays for the loan, `most` must be enough for all of it.
 @derive(solana.Check)
 pub struct Liquidate {
     @solana.Check(signer) liquidator: solana.Account
@@ -302,7 +323,7 @@ pub fn accrue(b: Books, rates: Rates, now: i64) -> Books fails { solana.ProgramE
     let borrowed = owed(b.debt_shares, b.index)?
     let utilization = solana.mul_div(borrowed, ONE, supplied(b)?)?
     let rate = lending.borrow_rate(utilization, rates.base, rates.below, rates.above, rates.kink)?
-    // The part of a year's interest, with 1e12 as 100%, rounded up for the lenders.
+    // The part of a year's interest, with 1e12 as 100%. The rate was rounded down, and this is rounded up.
     let growth = solana.mul_div_up_by(solana.checked_mul(rate, 1000)?, seconds, YEAR)?
     let interest = solana.mul_div_up_by(b.index, growth, INDEX_ONE) ?? std.u64.MAX
     let grown = b.index.checked_add(interest) ?? std.u64.MAX
@@ -333,8 +354,7 @@ pub fn loan_shares(amount: u64, index: u64) -> u64 fails { solana.ProgramError }
 
 /// The debt shares that `most` pays for, at most `debt_shares`, and what they cost.
 pub fn repayment(debt_shares: u64, index: u64, most: u64) -> (u64, u64) fails { solana.ProgramError } {
-    // So much that its shares do not fit is enough for all of them.
-    let affordable = solana.mul_div(most, INDEX_ONE, index) ?? std.u64.MAX
+    let affordable = solana.mul_div(most, INDEX_ONE, index)?
     let shares = if affordable < debt_shares { affordable } else { debt_shares }
     if shares == 0 { fail .Custom(ERROR_TOO_SMALL) }
     (shares, owed(shares, index)?)
@@ -350,20 +370,24 @@ pub fn covered(debt: u64, collateral: u64, price: u64, price_unit: u64, part: u6
 pub struct Seizure {
     paid: u64
     seized: u64
-    /// The debt shares that end. When all the collateral goes, that is all of them, paid for or not.
+    /// The debt shares that end. When all the collateral goes, these are all of them, paid for or not.
     ended: u64
 }
 
 /// What a liquidation that pays at most `most` does.
 pub fn seizure(debt_shares: u64, index: u64, collateral: u64, price: u64, price_unit: u64, bonus: u64, most: u64) -> Seizure fails { solana.ProgramError } {
-    let (shares, paid) = repayment(debt_shares, index, most)?
     let factor = ONE + bonus
-    let seized = solana.mul_div(solana.mul_div(paid, factor, ONE) ?? std.u64.MAX, price_unit, price) ?? std.u64.MAX
-    if seized < collateral { return Seizure { paid, seized, ended: shares } }
-    // There is no more collateral than this, so it is all that has to be paid for: never more than `paid`, because
-    // `paid` with its bonus is worth at least all of it.
-    let worth = solana.mul_div_up(solana.mul_div_up(collateral, price, price_unit)?, ONE, factor)?
-    Seizure { paid: worth, seized: collateral, ended: debt_shares }
+    // The least that, with its bonus, is worth all the collateral.
+    let all = solana.mul_div_up(solana.mul_div_up(collateral, price, price_unit)?, ONE, factor)?
+    if owed(debt_shares, index)? >= all {
+        if most < all { fail .Custom(ERROR_BUY_ALL_COLLATERAL) }
+        return Seizure { paid: all, seized: collateral, ended: debt_shares }
+    }
+    // Less than `all`, so some collateral is left, and it still pays for what is left of the debt.
+    let (shares, paid) = repayment(debt_shares, index, most)?
+    let seized = solana.mul_div(solana.mul_div(paid, factor, ONE)?, price_unit, price)?
+    if seized == 0 { fail .Custom(ERROR_TOO_SMALL) }
+    Seizure { paid, seized, ended: shares }
 }
 
 @inline
@@ -413,8 +437,9 @@ priv fn create_market(c: solana.Context, a: CreateMarket) needs { solana.Vm, sol
     let highest = lending.borrow_rate(ONE, a.base_rate, a.slope_below, a.slope_above, a.kink) ?? fail .InvalidArgument
     if highest > MOST_RATE || a.price_unit == 0 { fail .InvalidArgument }
     // A new loan needs room before it can be liquidated, and a liquidation at the threshold must leave no loss.
-    if a.loan_to_value >= a.liquidation_threshold || a.liquidation_threshold > ONE || a.liquidation_bonus > ONE { fail .InvalidArgument }
-    if solana.mul_div_up_by(a.liquidation_threshold, ONE + a.liquidation_bonus, ONE)? > ONE { fail .InvalidArgument }
+    if a.liquidation_threshold < LEAST_ROOM || a.loan_to_value > a.liquidation_threshold - LEAST_ROOM || a.liquidation_bonus > ONE { fail .InvalidArgument }
+    let most_paid = solana.mul_div_up_by(a.liquidation_threshold, ONE + a.liquidation_bonus, ONE) ?? fail .InvalidArgument
+    if most_paid > ONE { fail .InvalidArgument }
 
     let at = a.market.address()
     let market = at.get()
@@ -514,9 +539,8 @@ priv fn borrow(a: Borrow) needs { solana.Vm, solana.Cpi, solana.Sysvar } fails {
     let position = a.position.data()
     let cash = b.cash.checked_sub(a.amount) ?? fail .Custom(ERROR_ALL_LENT_OUT)
     let shares = loan_shares(a.amount, b.index)?
-    // All debt shares together fit, so one position's do.
-    let all = b.debt_shares.checked_add(shares) ?? fail .ArithmeticOverflow
-    let after = Books { cash, debt_shares: all, ..b }
+    // There are never more shares than tokens, so they fit.
+    let after = Books { cash, debt_shares: b.debt_shares + shares, ..b }
     if supplied(after)? > MOST_SUPPLIED { fail .ArithmeticOverflow }
     let debt_shares = position.u64(DEBT_SHARES_AT) + shares
     require_covered(a.market, b, debt_shares, position.u64(COLLATERAL_AT), at)?
