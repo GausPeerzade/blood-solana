@@ -12,7 +12,7 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 
 ## Phase 2: native programs
 
-- [x] First milestone: a counter with no Rust on chain, running in LiteSVM, 29 CU
+- [x] First milestone: a counter with no Rust on chain, running in LiteSVM, 28 CU
 - [x] Entrypoint, account access, owner, writable and signer checks, checked arithmetic, errors
 - [x] Scalar baseline kept as a regression test. It is a reconstruction: 43 CU inline and 50 external
       here, 49 and 50 in the original, whose account handler was not available
@@ -23,8 +23,8 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
       close, system calls, clock and rent, zero-copy data, exact 128-bit `mul_div`
 - [x] No allocation anywhere
 - [x] Declared accounts and layouts (`@derive(solana.Check)`, `@derive(solana.Layout)`), dispatch on an enum, and
-      a description of both for tools. The counter costs the same 29 CU as by hand, and the escrow 5,214
-      against 5,290. 88 on-chain cases: removing any one of the declared checks fails a case or stops the build. 66 wrong
+      a description of both for tools. The counter costs 29 CU against 28 by hand, and the escrow 3,761
+      against 3,725, with six more checks. 88 on-chain cases: removing any one of the declared checks fails a case or stops the build. 66 wrong
       declarations are refused (`scripts/refusals.py`)
 
 ## Applications
@@ -41,12 +41,14 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 
 ## Phase 5: tools
 
+- [x] Setup on macOS for Apple silicon, without the validator
 - [x] `init`, `build`, `test`, `benchmark`, `verify`
 - [x] `deploy` with the Solana CLI, read back and compared; refuses anything but a test network
 - [x] Local validator test (`scripts/localnet.sh`, Solana 4.3.2 with mainnet's active features): all eleven
       benchmark programs deployed and one upgraded. Seven were called, and every case that is also in the
       results table cost the same units as in LiteSVM. `accounts`, `escrow`, `amm` and `lending` were deployed
-      there but not called
+      there but not called. This was before section headers were dropped from the output; programs without
+      them were run in LiteSVM and checked by agave's loader, not yet deployed to a validator
 - [ ] An IDL command, clients, formal verification: looked at only (`docs/proposals.md`)
 
 ## Review

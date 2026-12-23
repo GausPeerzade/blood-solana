@@ -72,6 +72,10 @@ struct AccountSpec {
     data: Vec<String>,
     /// Seeds of a program-derived address: `str:vault`, or any field.
     pda: Option<Vec<String>>,
+    /// Take the first bump the runtime refuses instead, because its address is on the curve: no program
+    /// can sign for it. `bump:NAME` is that bump.
+    #[serde(default)]
+    on_curve: bool,
     /// Do not create it: the account does not exist before the instruction.
     #[serde(default)]
     missing: bool,
@@ -102,6 +106,14 @@ pub struct Outcome {
 struct World {
     addresses: BTreeMap<String, Address>,
     bumps: BTreeMap<String, u8>,
+}
+
+fn on_curve(seeds: &[&[u8]], program: &Address) -> Result<(Address, u8), String> {
+    let refused = |bump: &u8| Address::create_program_address(&[seeds, &[&[*bump]]].concat(), program).is_err();
+    let bump = (0..=255).rev().find(refused).ok_or("every bump gives an address off the curve")?;
+    let last = [bump];
+    let parts = [seeds, &[&last, program.as_ref(), b"ProgramDerivedAddress"]].concat();
+    Ok((Address::new_from_array(solana_sha256_hasher::hashv(&parts).to_bytes()), bump))
 }
 
 fn keypair(name: &str) -> Keypair {
@@ -212,7 +224,7 @@ impl Case {
                 Some(seeds) => {
                     let seeds = seeds.iter().map(|s| world.field(s)).collect::<Result<Vec<_>, _>>()?;
                     let seeds: Vec<&[u8]> = seeds.iter().map(Vec::as_slice).collect();
-                    let (address, bump) = Address::find_program_address(&seeds, &program_id);
+                    let (address, bump) = if a.on_curve { on_curve(&seeds, &program_id)? } else { Address::find_program_address(&seeds, &program_id) };
                     world.bumps.insert(a.name.clone(), bump);
                     address
                 }

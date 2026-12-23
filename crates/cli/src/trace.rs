@@ -14,6 +14,9 @@ pub struct Memory {
     /// such as a derived address, is not seen.
     pub stack: u64,
     pub heap: u64,
+    /// Instructions the program itself ran, one unit each. The rest of a case's units is what the
+    /// runtime charges for syscalls and what callees use, which no compiler or SDK can change.
+    pub own_units: u64,
 }
 
 const STACK: u64 = 0x2_0000_0000;
@@ -52,7 +55,7 @@ impl InvocationInspectCallback for Watch {
                 words.extend(to / 8..=(to + size - 1) / 8);
             }
             let bytes = |from: u64, to: u64| words.range(from / 8..to / 8).count() as u64 * 8;
-            *self.0.lock().unwrap() = Memory { stack: bytes(STACK, HEAP), heap: bytes(HEAP, INPUT) };
+            *self.0.lock().unwrap() = Memory { stack: bytes(STACK, HEAP), heap: bytes(HEAP, INPUT), own_units: trace.len() as u64 };
         });
     }
 }
@@ -62,7 +65,8 @@ pub fn memory(case: &Case, program: &[u8]) -> Result<Memory, String> {
     let seen = Arc::new(Mutex::new(Memory::default()));
     let mut svm = LiteSVM::new_debuggable(true);
     svm.set_invocation_inspect_callback(Watch(seen.clone()));
-    case.run_on(program, svm)?;
+    let program = sbpf_build::elf::with_sections(program).map_err(|e| e.to_string())?;
+    case.run_on(&program, svm)?;
     let memory = *seen.lock().unwrap();
     Ok(memory)
 }

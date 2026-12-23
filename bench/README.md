@@ -27,22 +27,30 @@ repeats the first proof of concept, on sBPF v0.
 - **Memory written:** bytes of stack and heap that the program's own instructions write, in whole words,
   from a register trace. Compare the sums only: the Blood SDK keeps call records in fixed heap places
   where Rust uses the stack. What a syscall writes is not counted, and neither is a frame's unused part.
-- **Program bytes:** the file without symbols.
+- **Own instructions:** the part of CU that is the program's own code, one unit each, from the trace. The
+  rest is the runtime's price for syscalls and what callees use, which no SDK or compiler can lower.
+- **Program bytes:** the file without symbols and section headers. The v3 loader ignores both, and rent is
+  paid for every byte. Blood's builds drop them. `cargo build-sbf` keeps the headers, so the benchmark
+  drops them from the Rust programs too, or Blood would look a few hundred bytes better than its code is.
+  The v0 rows of `baseline` keep theirs.
 - **Instructions:** instructions in the code section.
 - **Rebuild:** the median of three rebuilds after an edit to the program's source, with dependencies
   built. It is wall time on one machine, so read it as a rough size.
 
 ## Reading it fairly
 
-- Pinocchio is ahead of Blood on every program but the no-op. Its versions were tuned by hand and read
-  account data through unsafe casts. Blood's checks each access and each reuse of a CPI record.
+- Pinocchio is ahead of Blood in most rows. Its versions were tuned by hand and read account data through
+  unsafe casts. Blood's checks each access and each reuse of a CPI record.
 - Native Rust and Anchor are written the usual way. Someone could tune them closer to Pinocchio.
 - `arithmetic` depends on one trick. sBPF v3 has no instruction for the high half of a product, so an
   ordinary `checked_mul` calls a 128-bit helper. Blood's `solana.checked_mul` and the first Pinocchio row
   test for small factors first. The row "plain checked_mul" shows Pinocchio without the trick. Native
   Rust and Anchor use the ordinary `checked_mul`, which is nearly all of their distance in this group.
-- `pda` with a known bump could cost about 145 units instead of 1,500 by hashing directly. That skips the
-  check that the address is off the curve, so no implementation here does it.
+- `escrow`, `amm` and vault withdrawals check a known bump by hashing, for about 145 units instead of
+  1,500, in the Blood and Pinocchio versions. That skips the check that the address is off the curve, which
+  is safe there and not everywhere: see `Seeds.require_owned_or_signed`. Vault deposits and `pda` use the
+  runtime's own check. Native Rust and Anchor use it everywhere, as their users do, so about 1,350 units of
+  their distance in those three groups is this choice and not the language.
 - Most of `cpi`, `token`, `vault`, `escrow` and `amm` is the runtime's own price for a call and what the
   callee uses, the same for all. The difference between rows is the program.
 - Pinocchio's versions were written by the same author as Blood's, and reviewed only here. Corrections

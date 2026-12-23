@@ -41,8 +41,8 @@ pub enum Instruction { Cancel(Cancel) }
 ```
 
 `Instruction.load(context)?` then reads the tag and the accounts and runs every check. Where both were
-measured, this costs no more than writing the checks by hand: the counter takes the same 29 units, and the
-escrow 5,214 against the hand-written 5,290 in the table below. A declaration that is misspelled, contradicts itself or trusts
+measured, this costs about the same as writing the checks by hand: the counter takes 29 units against 28, and the
+escrow 3,761 against 3,725, with six more checks. A declaration that is misspelled, contradicts itself or trusts
 unchecked bytes stops the build. [sdk/check.blood](sdk/check.blood) lists what can be declared.
 
 ## Results
@@ -52,34 +52,40 @@ same test cases for every implementation. All rows, sizes, memory and build time
 [bench/results/RESULTS.md](bench/results/RESULTS.md), and the method and its limits in
 [bench/README.md](bench/README.md).
 
-| Program | Case | Blood | Pinocchio | Native Rust | Anchor | Blood vs Pinocchio |
-|---|---|--:|--:|--:|--:|--:|
-| noop | does nothing | 2 | 2 | 236 | 364 | +0.0% |
-| counter | adds one | 29 | 27 | 283 | 1,039 | +7.4% |
-| arithmetic | ten rounds | 205 | 190 | 718 | 860 | +7.9% |
-| arithmetic | a thousand rounds | 8,125 | 7,120 | 57,148 | 57,290 | +14.1% |
-| accounts | five accounts | 192 | 181 | 1,234 | 1,370 | +6.1% |
-| accounts | eleven accounts | 291 | 259 | 2,527 | 2,652 | +12.4% |
-| pda | finds the bump | 1,586 | 1,545 | 1,993 | 2,151 | +2.7% |
-| pda | checks a known bump | 1,596 | 1,547 | 1,992 | 2,170 | +3.2% |
-| cpi | transfers | 1,192 | 1,171 | 2,178 | 2,203 | +1.8% |
-| token | transfers | 1,144 | 1,119 | 2,454 | 3,904 | +2.2% |
-| vault | deposits | 2,796 | 2,709 | 3,740 | 3,852 | +3.2% |
-| vault | withdraws | 2,801 | 2,712 | 3,749 | 3,884 | +3.3% |
-| escrow | settles | 5,290 | 5,037 | 8,922 | 13,177 | +5.0% |
-| amm | small swap | 4,038 | 3,895 | 7,003 | 10,836 | +3.7% |
-| amm | large reserves | 4,229 | 4,059 | 7,381 | 11,214 | +4.2% |
-| lending | a day below the kink | 910 | 748 | 3,051 | 3,288 | +21.7% |
-| lending | a week above the kink | 920 | 752 | 3,216 | 3,454 | +22.3% |
+| Program | Case | Blood | Pinocchio | Native Rust | Anchor | Blood vs Pinocchio | Blood bytes | Pinocchio bytes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|
+| noop | does nothing | 2 | 2 | 236 | 364 | +0.0% | 200 | 200 |
+| counter | adds one | 28 | 27 | 283 | 1,039 | +3.7% | 496 | 504 |
+| arithmetic | ten rounds | 202 | 190 | 718 | 860 | +6.3% | 728 | 1,000 |
+| arithmetic | a thousand rounds | 8,122 | 7,120 | 57,148 | 57,290 | +14.1% | 728 | 1,000 |
+| accounts | five accounts | 193 | 181 | 1,234 | 1,370 | +6.6% | 456 | 424 |
+| accounts | eleven accounts | 292 | 259 | 2,527 | 2,652 | +12.7% | 456 | 424 |
+| pda | finds the bump | 1,557 | 1,545 | 1,993 | 2,151 | +0.8% | 840 | 912 |
+| pda | checks a known bump | 1,562 | 1,547 | 1,992 | 2,170 | +1.0% | 840 | 912 |
+| cpi | transfers | 1,171 | 1,171 | 2,178 | 2,203 | +0.0% | 992 | 864 |
+| token | transfers | 1,115 | 1,119 | 2,454 | 3,904 | -0.4% | 1,168 | 1,072 |
+| vault | deposits | 2,731 | 2,711 | 3,740 | 3,852 | +0.7% | 2,224 | 1,912 |
+| vault | withdraws | 1,384 | 1,360 | 3,749 | 3,884 | +1.8% | 2,224 | 1,912 |
+| escrow | settles | 3,725 | 3,688 | 8,922 | 13,177 | +1.0% | 4,768 | 4,112 |
+| amm | small swap | 2,582 | 2,530 | 7,003 | 10,836 | +2.1% | 5,544 | 6,120 |
+| amm | large reserves | 2,757 | 2,694 | 7,381 | 11,214 | +2.3% | 5,544 | 6,120 |
+| lending | a day below the kink | 789 | 748 | 3,051 | 3,288 | +5.5% | 6,376 | 6,600 |
+| lending | a week above the kink | 801 | 752 | 3,216 | 3,454 | +6.5% | 6,376 | 6,600 |
 
-Against hand-tuned Pinocchio, Blood ties on the no-op and costs more everywhere else: 2 to 14% in most
-rows and 22% in lending. Its programs are also larger, and they take longer to rebuild than Pinocchio's
-or native Rust's. Against ordinary native Rust and Anchor it costs less in every row, from a fifth less
-for a PDA, where the runtime's own price dominates, to many times less for a counter.
+Against hand-tuned Pinocchio, Blood is within 2.5% wherever a program calls another or derives an address,
+level on the plain transfer and slightly ahead on the token transfer. It costs 4 to 14% more where the
+program's own instructions dominate. Five of the eleven programs are larger than Pinocchio's, by up to 16%,
+and six are the same size or smaller. They take longer to rebuild. Against ordinary native Rust and Anchor
+it costs less in every row.
+
+Read two things with the table. Most of what a program that makes calls costs is the runtime's fixed
+price: a vault deposit runs 135 instructions of its own out of 2,731 units. And `escrow`, `amm` and vault
+withdrawals check an address by its hash in the Blood and Pinocchio versions, which saves about 1,350 units
+that the native and Anchor versions still pay. [bench/README.md](bench/README.md) says when that is safe.
 
 ## Try it
 
-On Linux x86-64, with [rustup](https://rustup.rs):
+On Linux x86-64 or macOS on Apple silicon, with [rustup](https://rustup.rs):
 
 ```sh
 scripts/setup.sh                     # the pinned Blood and Solana compilers, into ~/.cache/blood-solana
@@ -90,7 +96,7 @@ blood-solana test
 ```
 
 To deploy to a validator on your own machine, call the programs there and compare the costs, run
-`scripts/setup.sh --with-solana` and then `scripts/localnet.sh`.
+`scripts/setup.sh --with-solana` (Linux only) and then `scripts/localnet.sh`.
 
 | Command | What it does |
 |---|---|

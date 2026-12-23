@@ -82,6 +82,9 @@ struct Row {
 struct Measured {
     case: String,
     units: u64,
+    /// Of those, instructions the program itself ran. The rest is the runtime's price for syscalls and
+    /// what callees used.
+    own_units: u64,
     stack_bytes: u64,
     heap_bytes: u64,
 }
@@ -127,32 +130,53 @@ fn check(tools: &Toolchain, root: &Path, suite: &Suite) -> Result<(), String> {
     let file = root.join("bench/results/results.json");
     let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
     let published: Vec<serde_json::Value> = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))?;
-    let mut stale = Vec::new();
-    for group in &suite.group {
-        let cases = scenario::load(&root.join(&group.cases))?;
-        for i in &group.implementation {
-            let Some(name) = &i.blood else { continue };
-            let bytes = commands::build_one(tools, root, name, &root.join("build"), Options::default())?.bytes;
-            let row = published.iter().find(|r| r["group"] == *group.name && r["label"] == *i.label);
-            let mut compare = |what: &str, now: u64, then: Option<u64>| {
-                let same = then == Some(now);
-                println!("{} {:<12} {what}: {now}{}", if same { "ok  " } else { "FAIL" }, group.name, if same { String::new() } else { format!(", published {then:?}") });
-                if !same {
-                    stale.push(format!("{} {what}", group.name));
-                }
-            };
-            compare("bytes", bytes.len() as u64, row.and_then(|r| r["file_bytes"].as_u64()));
-            for case in cases.cases.iter().filter(|c| c.bench) {
-                let units = case.run(&bytes).map_err(|e| format!("{}, case `{}`: {e}", group.name, case.name))?.units;
-                let then = row.and_then(|r| r["measured"].as_array()?.iter().find(|m| m["case"] == *case.name)?["units"].as_u64());
-                compare(&case.name, units, then);
-            }
+    // Groups are independent. Each build already runs several compilers, so a few at a time are enough.
+    let queue = std::sync::Mutex::new(suite.group.iter().enumerate());
+    let done = std::sync::Mutex::new(std::collections::BTreeMap::new());
+    std::thread::scope(|s| {
+        for _ in 0..3 {
+            s.spawn(|| loop {
+                let Some((n, group)) = queue.lock().unwrap().next() else { return };
+                let result = check_group(tools, root, group, &published);
+                done.lock().unwrap().insert(n, result);
+            });
         }
+    });
+    let mut stale = Vec::new();
+    for result in done.into_inner().unwrap().into_values() {
+        let (report, old) = result?;
+        print!("{report}");
+        stale.extend(old);
     }
     if stale.is_empty() {
         return Ok(());
     }
     Err(format!("bench/results no longer describes this source ({}). If the change is meant, run `blood-solana benchmark` and commit the results", stale.join(", ")))
+}
+
+/// The report of one group, and what no longer matches.
+fn check_group(tools: &Toolchain, root: &Path, group: &Group, published: &[serde_json::Value]) -> Result<(String, Vec<String>), String> {
+    let (mut report, mut stale) = (String::new(), Vec::new());
+    let cases = scenario::load(&root.join(&group.cases))?;
+    for i in &group.implementation {
+        let Some(name) = &i.blood else { continue };
+        let bytes = commands::build_one(tools, root, name, &root.join("build"), Options::default())?.bytes;
+        let row = published.iter().find(|r| r["group"] == *group.name && r["label"] == *i.label);
+        let mut compare = |what: &str, now: u64, then: Option<u64>| {
+            let same = then == Some(now);
+            report += &format!("{} {:<12} {what}: {now}{}\n", if same { "ok  " } else { "FAIL" }, group.name, if same { String::new() } else { format!(", published {then:?}") });
+            if !same {
+                stale.push(format!("{} {what}", group.name));
+            }
+        };
+        compare("bytes", bytes.len() as u64, row.and_then(|r| r["file_bytes"].as_u64()));
+        for case in cases.cases.iter().filter(|c| c.bench) {
+            let units = case.run(&bytes).map_err(|e| format!("{}, case `{}`: {e}", group.name, case.name))?.units;
+            let then = row.and_then(|r| r["measured"].as_array()?.iter().find(|m| m["case"] == *case.name)?["units"].as_u64());
+            compare(&case.name, units, then);
+        }
+    }
+    Ok((report, stale))
 }
 
 fn measure(tools: &Toolchain, root: &Path, group: &Group, i: &Implementation, cases: &scenario::Suite) -> Result<Row, String> {
@@ -191,7 +215,7 @@ fn measure(tools: &Toolchain, root: &Path, group: &Group, i: &Implementation, ca
         passed += 1;
         if case.bench {
             let memory = trace::memory(case, &bytes)?;
-            measured.push(Measured { case: case.name.clone(), units: outcome.units, stack_bytes: memory.stack, heap_bytes: memory.heap });
+            measured.push(Measured { case: case.name.clone(), units: outcome.units, own_units: memory.own_units, stack_bytes: memory.stack, heap_bytes: memory.heap });
         }
     }
     let rebuild_ms = match &i.blood {
@@ -281,7 +305,7 @@ fn rebuild_cargo(tools: &Toolchain, root: &Path, dir: &Path, i: &Implementation)
     median_rebuild(&copy.0.join("src/lib.rs"), || cargo(tools, &copy.0, i, &target))
 }
 
-/// The program without symbols, as `cargo build-sbf` and this project's builds leave it.
+/// The program without symbols and section headers, as this project's builds leave it.
 fn stripped(tools: &Toolchain, program: &Path, root: &Path) -> Result<Vec<u8>, String> {
     let out = root.join("build").join(format!("stripped-{}.so", std::process::id()));
     std::fs::create_dir_all(root.join("build")).map_err(|e| e.to_string())?;
@@ -291,7 +315,13 @@ fn stripped(tools: &Toolchain, program: &Path, root: &Path) -> Result<Vec<u8>, S
     }
     let bytes = std::fs::read(&out).map_err(|e| e.to_string());
     let _ = std::fs::remove_file(&out);
-    bytes
+    let bytes = bytes?;
+    // Blood's builds drop section headers. The same is done here, so that sizes compare code and data. The
+    // loader needs them in versions before v3.
+    if elf::version(&bytes).map_err(|e| e.to_string())? < 3 {
+        return Ok(bytes);
+    }
+    elf::pack(&bytes).map_err(|e| e.to_string())
 }
 
 fn cargo(tools: &Toolchain, dir: &Path, i: &Implementation, target: &Path) -> Result<(), String> {
@@ -334,12 +364,12 @@ fn table(rows: &[Row]) -> String {
         if row.group != group {
             group = &row.group;
             out += &format!("\n## {group}\n\n");
-            out += "| Implementation | Case | CU | Memory written (stack + heap) | Program bytes | Instructions | sBPF | Rebuild ms |\n|---|---|--:|--:|--:|--:|--:|--:|\n";
+            out += "| Implementation | Case | CU | Own instructions | Memory written (stack + heap) | Program bytes | Instructions | sBPF | Rebuild ms |\n|---|---|--:|--:|--:|--:|--:|--:|--:|\n";
         }
         for m in &row.measured {
             out += &format!(
-                "| {} | {} | {} | {} ({} + {}) | {} | {} | v{} | {} |\n",
-                row.label, m.case, m.units, m.stack_bytes + m.heap_bytes, m.stack_bytes, m.heap_bytes, row.file_bytes, row.instructions, row.version, row.rebuild_ms
+                "| {} | {} | {} | {} | {} ({} + {}) | {} | {} | v{} | {} |\n",
+                row.label, m.case, m.units, m.own_units, m.stack_bytes + m.heap_bytes, m.stack_bytes, m.heap_bytes, row.file_bytes, row.instructions, row.version, row.rebuild_ms
             );
         }
     }

@@ -50,6 +50,7 @@ clang, the linker or the image check refuses it.
   point at zeroes and the optimizer removes them.
 - `u64` overflow checks on multiplication use a short sequence of our own. LLVM would call a 128-bit
   helper.
+- The high half of a `u64` product uses four 32-bit products inline, for the same reason.
 - Comparing slices of more than 64 bytes uses `sol_memcmp_`. Blood's version is vector code that the
   sBPF backend cannot compile.
 - `std.ffi.Ptr`'s null check is dropped, unless `--null-checks` is given. It cost 31 of the counter's
@@ -64,6 +65,11 @@ allocates fails to build, with a message that says so.
 refuses. So it stops at bitcode and clang writes the object. `--no-undefined` matters: an undefined
 symbol would otherwise become a call of the instruction itself.
 
+**What is left out.** The finished file is the ELF header, two program headers, the constants and the code.
+The linker's section headers and names go: the v3 loader ignores them (SIMD-0189) and rent is paid for
+them. Tools that read sections, such as `llvm-objdump -d` and a loader with register tracing on, need them.
+`elf::with_sections` puts a minimal table back, and the benchmark's tracing uses it.
+
 **Target version.** Only sBPF v3. Mainnet's active features refuse to deploy v0 to v2, by the feature
 list that LiteSVM 0.18.5 carries (dated 2026-12-13).
 
@@ -77,14 +83,22 @@ An account is one pointer to the header the loader wrote. Nothing is parsed, cop
   as the next account, signature flag included. `programs/blood/guards` repeats that attack.
 - **Fixed places.** Seeds, CPI records and call data live at fixed addresses in the first 8 KiB of the
   heap. A counter there moves with every start and addition. `Seeds` and `Invoke` remember where it stood,
-  so one that a newer one, or a clone, has overwritten traps.
+  so one that a newer one, or a clone, has overwritten traps. The SDK reaches these places by offset from
+  one pointer (`__bls_slot*` in `runtime.rs`), so that LLVM can tell them apart. It then keeps the start in
+  one register and removes the checks it can prove.
+- **Known addresses.** `Seeds.require` has the runtime derive the address, 1,500 units.
+  `Seeds.require_owned_or_signed` hashes the seeds, about 145, and does not learn whether the address is on
+  the curve. That is enough only for an account this program owns, or signs for later in the same
+  instruction. For a deposit to a system account it is not: the lamports could be lost. The vault program
+  uses one for each direction, and its cases try an address on the curve.
 - **Effects.** `Vm`, `Log`, `Pda`, `Cpi`, `Sysvar` and `Output` are Blood services. A function's `needs`
   says which of them it can reach, so a function without `Cpi` cannot call another program. They are
   resolved at compile time and cost no units.
 - **Errors.** `fails { ProgramError }` in Blood, the runtime's status codes outside.
 - **Bounds.** `Data` checks every access against the account's length. With `data_exact` the length is a
   constant and checks at constant offsets disappear.
-- **Money.** `mul_div` keeps the full 128-bit product and says which way it rounds.
+- **Money.** `mul_div` keeps the full 128-bit product and says which way it rounds. `mul_div_by` does the same for a
+  constant divisor, for less.
 
 ### Declared accounts
 
@@ -99,12 +113,11 @@ order.
   `T.write`) next to its trait. The deriver of an enum writes the checks of each struct again, because it
   cannot name a function that another derive wrote.
 - **Cost.** `declared_counter` and `declared_escrow` are `counter` and `escrow` with declarations, and run the
-  same cases. The counter takes the same 29 units and the same instructions; only the order of its three
-  error exits differs. The escrow takes 5,214 units against 5,290 and 6,096 bytes against 6,872, although it
-  also checks six `writable` flags. It gains because all accounts are counted at once, and because the token
-  program's address is checked once and not before each call. The enum disappears: the optimizer jumps from
+  same cases. The counter takes 29 units against 28. The escrow takes 3,761 units against 3,725 and
+  4,416 bytes against 4,768, and also checks six `writable` flags. The enum disappears: the optimizer jumps from
   the tag to the code of its variant.
-- **What can still cost.** A `seeds` without `bump` searches, at 1,500 units a try. `of` naming another account
+- **What can still cost.** A `seeds` without `bump` searches, at 1,500 units a try. With `bump`, a `State` takes about
+  145 units, because this program owns it, and any other account 1,500. `of` naming another account
   than the last one with `seeds` builds the seeds twice. A field that is not used costs nothing, but its
   checks run.
 - **Refusals.** What contradicts itself or cannot be trusted stops the build: bytes of an account whose owner
@@ -153,6 +166,7 @@ several instructions.
 - It does not know which kind of account it is given. Give each `Layout` a `kind`, or store and check a tag,
   when a program has several kinds of the same length.
 - It accepts one account listed twice. Use `distinct`, or `require_distinct`, where two writes must not meet.
+- It cannot check that `require_owned_or_signed` is used where it is safe.
 - A bump from instruction data may be one of several valid ones. Store the one `find` gave.
 - It needs the features above, which mainnet has. On a cluster without the pointer table a program
   faults on its first account.

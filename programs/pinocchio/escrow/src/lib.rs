@@ -6,7 +6,7 @@
 //! token program]`. Data: `least offered amount: u64`, below which the taker does not want to trade.
 #![no_std]
 #![allow(unexpected_cfgs)]
-use common::{data, ensure, owner, require_address, require_token_program, token_close, token_transfer, TokenAccount};
+use common::{MARKER, data, ensure, owner, require_owned_or_signed, require_token_program, token_close, token_transfer, TokenAccount};
 use pinocchio::{
     address::address_eq, error::ProgramError, no_allocator, nostd_panic_handler, program_entrypoint_with_r2, AccountView, Address, ProgramResult,
 };
@@ -37,8 +37,9 @@ fn process(program_id: &Address, accounts: &mut [AccountView], ix: &[u8]) -> Pro
     // SAFETY: packed bytes and integers, last read before the escrow closes.
     let state: &Escrow = unsafe { data(escrow)? };
     ensure!(address_eq(maker.address(), &state.maker), ProgramError::InvalidAccountData);
-    let seeds: [&[u8]; 3] = [b"escrow", maker.address().as_array(), core::slice::from_ref(&state.bump)];
-    require_address(escrow, &seeds, program_id)?;
+    let parts: [&[u8]; 5] = [b"escrow", maker.address().as_array(), core::slice::from_ref(&state.bump), program_id.as_array(), MARKER];
+    require_owned_or_signed(escrow, &parts)?;
+    let Some(seeds) = parts.first_chunk::<3>() else { unreachable!() };
 
     // The vault must be this escrow's, and the payment must reach the maker in the wanted mint.
     let held = TokenAccount::load(vault)?;
@@ -54,8 +55,8 @@ fn process(program_id: &Address, accounts: &mut [AccountView], ix: &[u8]) -> Pro
 
     require_token_program(token)?;
     token_transfer(token, taker_wanted, maker_wanted, taker, state.wanted_amount, &[]);
-    token_transfer(token, vault, taker_offered, escrow, held, &seeds);
-    token_close(token, vault, maker, escrow, &seeds);
+    token_transfer(token, vault, taker_offered, escrow, held, seeds);
+    token_close(token, vault, maker, escrow, seeds);
 
     let refund = maker.lamports().checked_add(escrow.lamports());
     ensure!(refund.is_some(), ProgramError::ArithmeticOverflow);

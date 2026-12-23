@@ -154,6 +154,25 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Cpi, solana.Pda, solana.
             seeds.byte(data.u8(2))
             copy.require(c.program(), user)?
         }
+        // Checks `n` seeds and a bump by their hash.
+        16 => {
+            let many = accounts.next()?
+            let seeds = solana.Seeds.new()
+            for i in 0..data.u8(1).to_u64() { seeds.byte(i.to_u8()) }
+            seeds.byte(data.u8(2))
+            seeds.require_owned_or_signed(c.program(), many)?
+        }
+        // Two sets of seeds at once: checks the older one by its hash.
+        17 => {
+            let user = accounts.next()?
+            let old = solana.Seeds.new()
+            old.bytes("user")
+            old.byte(data.u8(1))
+            let new = solana.Seeds.new()
+            new.bytes("boss")
+            new.byte(data.u8(2))
+            old.require_owned_or_signed(c.program(), user)?
+        }
         _ => fail .InvalidInstructionData
     }
 }

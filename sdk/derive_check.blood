@@ -562,7 +562,10 @@ priv fn load_body(mut b: std.meta.Builder, s: std.meta.Schema, d: Declared, cont
         let seeds = start_seeds(mut b, mut steps, s, d, slot, "seeds_".concat(slot.name), context, args)?
         if bump_place(d, slot)? is .Some(place) {
             seed_bytes(mut b, mut steps, s, d, place, seeds, args)?
-            step(mut b, mut steps, s, "solana.Seeds.require", [seeds, program, account])?
+            // This program owns a `State`, so it signed for the address when the account was created. The
+            // address cannot be on the curve then, which is the expensive part of the question.
+            let check = if slot.role == .State { "solana.Seeds.require_owned_or_signed" } else { "solana.Seeds.require" }
+            step(mut b, mut steps, s, check, [seeds, program, account])?
         } else {
             seed_step(mut b, mut steps, s, "solana.Seeds.require_found", seeds, [program, account])?
         }

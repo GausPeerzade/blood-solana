@@ -71,18 +71,6 @@ priv fn token_transfer_call(program: Account, from: Account, to: Account, author
 }
 
 @inline
-priv fn token_transfer(program: Account, from: Account, to: Account, authority: Account, amount: u64) -> Invoke needs { Vm } fails { ProgramError } {
-    if !program.address().is(TOKEN_PROGRAM) { fail .IncorrectProgramId }
-    let c = Invoke.new(program)
-    invoke_account(mut c, from, .Write)
-    invoke_account(mut c, to, .Write)
-    invoke_account(mut c, authority, .Sign)
-    invoke_u8(mut c, 3)
-    invoke_u64(mut c, amount)
-    c
-}
-
-@inline
 priv fn token_close(program: Account, account: Account, to: Account, authority: Account) -> Invoke needs { Vm } {
     let c = Invoke.new(program)
     invoke_account(mut c, account, .Write)
@@ -90,31 +78,6 @@ priv fn token_close(program: Account, account: Account, to: Account, authority: 
     invoke_account(mut c, authority, .Sign)
     invoke_u8(mut c, 9)
     c
-}
-
-/// Moves tokens; `authority` signed the transaction.
-@inline
-pub fn token_transfer_from(program: Account, from: Account, to: Account, authority: Account, amount: u64) needs { Vm, Cpi } fails { ProgramError } {
-    token_transfer(program, from, to, authority, amount)?.call()
-}
-
-/// Moves tokens; `authority` is the address `seeds` give under this program.
-@inline
-pub fn token_transfer_signed(program: Account, from: Account, to: Account, authority: Account, amount: u64, seeds: Seeds) needs { Vm, Cpi } fails { ProgramError } {
-    token_transfer(program, from, to, authority, amount)?.call_signed(seeds)
-}
-
-/// Closes an empty token account and sends its lamports to `to`; `authority` is the address
-/// `seeds` give.
-@inline
-pub fn token_close_signed(program: Account, account: Account, to: Account, authority: Account, seeds: Seeds) needs { Vm, Cpi } fails { ProgramError } {
-    if !program.address().is(TOKEN_PROGRAM) { fail .IncorrectProgramId }
-    let c = Invoke.new(program)
-    invoke_account(mut c, account, .Write)
-    invoke_account(mut c, to, .Write)
-    invoke_account(mut c, authority, .Sign)
-    invoke_u8(mut c, 9)
-    c.call_signed(seeds)
 }
 
 /// The SPL Token program, once its address was checked. Its calls do not check it again. If the token

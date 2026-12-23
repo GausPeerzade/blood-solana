@@ -84,6 +84,25 @@ test "mul_div_up is the floor, plus one unless exact" (seed: u64, mut random: st
     assert checked > 0
 }
 
+test "division by a constant agrees with mul_div and mul_div_up" (seed: u64, mut random: std.Tape) {
+    let divisors: [u64; 9] = [
+        1, 2, 10_000, 31_536_000, 1_000_000_000, 1_000_000_000_000, 0xffff_ffff, 0xffff_ffff_0000_0000, 0x8000_0000_0000_0000,
+    ]
+    for _ in 0..200 {
+        let a = pick_wide(mut random)
+        let b = pick_wide(mut random)
+        for i in 0..9 {
+            let d = divisors[i]
+            let down = try mul_div(a, b, d)
+            let down_by = try mul_div_by(a, b, d)
+            assert down == down_by
+            let up = try mul_div_up(a, b, d)
+            let up_by = try mul_div_up_by(a, b, d)
+            assert up == up_by
+        }
+    }
+}
+
 test "checked_mul gives the product, or fails when it does not fit" (seed: u64, mut random: std.Tape) {
     for _ in 0..200 {
         let a = pick_wide(mut random)

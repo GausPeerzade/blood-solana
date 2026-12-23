@@ -38,7 +38,8 @@
 ///    `program`, `init`, `owner`, `len`, then what its type says.
 /// 3. What relates two, again in declaration order: `address`, `distinct`, `mint`, `authority`. The
 ///    stored bytes they compare belong to accounts that passed step 2.
-/// 4. `seeds`, in declaration order. They come last because each costs at least 1,500 units.
+/// 4. `seeds`, in declaration order. They come last because they cost most: about 145 units for a `State` with
+///    `bump`, and at least 1,500 for anything else.
 ///
 /// ## Places
 ///
@@ -108,7 +109,7 @@ pub struct CheckAttrs {
         solana.Data, solana.Data.exact, solana.Data.len, solana.Data.after, solana.Data.u8, solana.Data.u16, solana.Data.u32, solana.Data.u64
         solana.Data.i64, solana.Data.address
         solana.Seeds, solana.Seeds.new, solana.Seeds.bytes, solana.Seeds.address, solana.Seeds.data, solana.Seeds.byte, solana.Seeds.bump, solana.Bump
-        solana.Seeds.require, solana.Seeds.require_found
+        solana.Seeds.require, solana.Seeds.require_owned_or_signed, solana.Seeds.require_found
         solana.Layout, solana.describe_parts
     ],
 )

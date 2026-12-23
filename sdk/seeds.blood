@@ -4,11 +4,17 @@ namespace solana
 pub service Pda {
     priv fn create(count: u64, program: u64) -> u64
     priv fn find(count: u64, program: u64) -> u64
+    /// SHA-256 of the first `count` slices at `AT_SEEDS`.
+    priv fn hash(count: u64)
+    priv fn marker() -> u64
 }
 
 pub layer Pda.Live: Pda needs { Sys } {
-    fn create(count: u64, program: u64) -> u64 { Sys.create_address(AT_SEEDS, count, program, AT_ADDRESS) }
-    fn find(count: u64, program: u64) -> u64 { Sys.find_address(AT_SEEDS, count, program, AT_ADDRESS, AT_BUMP) }
+    fn create(count: u64, program: u64) -> u64 { Sys.create_address(Sys.slot(AT_SEEDS), count, program, Sys.slot(AT_ADDRESS)) }
+    fn find(count: u64, program: u64) -> u64 { Sys.find_address(Sys.slot(AT_SEEDS), count, program, Sys.slot(AT_ADDRESS), Sys.slot(AT_BUMP)) }
+    // Fails only on addresses outside memory, which ends the transaction, or too many slices.
+    fn hash(count: u64) { let _ = Sys.sha256(Sys.slot(AT_SEEDS), count, Sys.slot(AT_ADDRESS)) }
+    fn marker() -> u64 { Sys.derived_marker() }
 }
 
 /// The seeds of one address, in order, at most 16 of at most 32 bytes. They live in a fixed place:
@@ -26,7 +32,7 @@ pub struct Bump { value: u8 }
 pub fn Seeds.new() -> Seeds needs { Vm } { Seeds { count: 0, turn: turn_next(AT_SEEDS_TURN) } }
 
 @inline(always)
-priv fn seeds_current(s: Seeds) needs { Vm } { assert Vm.load_u64(AT_SEEDS_TURN) == s.turn }
+priv fn seeds_current(s: Seeds) needs { Vm } { assert Vm.slot_load_u64(AT_SEEDS_TURN) == s.turn }
 
 @inline(always)
 @overflow(wrap)
@@ -34,8 +40,8 @@ priv fn seeds_add(mut s: Seeds, at: u64, len: u64) needs { Vm } {
     turn_take(AT_SEEDS_TURN, mut s.turn)
     assert s.count < MAX_SEEDS
     let slot = AT_SEEDS + s.count * 16
-    Vm.store_u64(slot, at)
-    Vm.store_u64(slot + 8, len)
+    Vm.slot_store_u64(slot, at)
+    Vm.slot_store_u64(slot + 8, len)
     s.count = s.count + 1
 }
 
@@ -45,8 +51,8 @@ priv fn seeds_add(mut s: Seeds, at: u64, len: u64) needs { Vm } {
 pub fn Seeds.bytes(mut s: Seeds, bytes: [u8]) needs { Vm } {
     assert bytes.len() <= 32
     let at = AT_SEED_BYTES + s.count * 32
-    for i in 0..bytes.len() { Vm.store_u8(at + i, bytes[i]) }
-    seeds_add(mut s, at, bytes.len())
+    for i in 0..bytes.len() { Vm.slot_store_u8(at + i, bytes[i]) }
+    seeds_add(mut s, Vm.slot(at), bytes.len())
 }
 
 /// Adds an address where it already is.
@@ -64,24 +70,30 @@ pub fn Seeds.data(mut s: Seeds, data: Data, off: u64, len: u64) needs { Vm } {
 @overflow(wrap)
 pub fn Seeds.byte(mut s: Seeds, value: u8) needs { Vm } {
     let at = AT_SEED_BYTES + s.count * 32
-    Vm.store_u8(at, value)
-    seeds_add(mut s, at, 1)
+    Vm.slot_store_u8(at, value)
+    seeds_add(mut s, Vm.slot(at), 1)
 }
 
 @inline(always)
 @overflow(wrap)
 pub fn Seeds.u16(mut s: Seeds, value: u16) needs { Vm } {
     let at = AT_SEED_BYTES + s.count * 32
-    Vm.store_u16(at, value)
-    seeds_add(mut s, at, 2)
+    Vm.slot_store_u16(at, value)
+    seeds_add(mut s, Vm.slot(at), 2)
 }
 
 @inline(always)
 @overflow(wrap)
 pub fn Seeds.u64(mut s: Seeds, value: u64) needs { Vm } {
     let at = AT_SEED_BYTES + s.count * 32
-    Vm.store_u64(at, value)
-    seeds_add(mut s, at, 8)
+    Vm.slot_store_u64(at, value)
+    seeds_add(mut s, Vm.slot(at), 8)
+}
+
+@inline
+@overflow(wrap)
+priv fn derived_address() -> Address needs { Vm } {
+    Address { a: Vm.slot_load_u64(AT_ADDRESS), b: Vm.slot_load_u64(AT_ADDRESS + 8), c: Vm.slot_load_u64(AT_ADDRESS + 16), d: Vm.slot_load_u64(AT_ADDRESS + 24) }
 }
 
 /// The address these seeds give, when the last one is a bump that was found before. 1,500 units.
@@ -91,7 +103,7 @@ pub fn Seeds.u64(mut s: Seeds, value: u64) needs { Vm } {
 pub fn Seeds.derive(s: Seeds, program: AddressRef) -> Address needs { Vm, Pda } fails { ProgramError } {
     seeds_current(s)
     if Pda.create(s.count, program.at) != 0 { fail .InvalidSeeds }
-    AddressRef { at: AT_ADDRESS }.get()
+    derived_address()
 }
 
 /// The address and the largest bump that gives one, for at most 15 seeds: the bump is the sixteenth.
@@ -101,7 +113,7 @@ pub fn Seeds.find(s: Seeds, program: AddressRef) -> Derived needs { Vm, Pda } fa
     seeds_current(s)
     assert s.count < MAX_SEEDS
     if Pda.find(s.count, program.at) != 0 { fail .InvalidSeeds }
-    Derived { address: AddressRef { at: AT_ADDRESS }.get(), bump: Vm.load_u8(AT_BUMP) }
+    Derived { address: derived_address(), bump: Vm.slot_load_u8(AT_BUMP) }
 }
 
 /// Fails unless `account` is the address these seeds give; the last seed is its bump.
@@ -109,7 +121,31 @@ pub fn Seeds.find(s: Seeds, program: AddressRef) -> Derived needs { Vm, Pda } fa
 pub fn Seeds.require(s: Seeds, program: AddressRef, account: Account) needs { Vm, Pda } fails { ProgramError } {
     seeds_current(s)
     if Pda.create(s.count, program.at) != 0 { fail .InvalidSeeds }
-    if !account.address().same(AddressRef { at: AT_ADDRESS }) { fail .InvalidSeeds }
+    if !account.address().is(derived_address()) { fail .InvalidSeeds }
+}
+
+/// `require` for about 145 units instead of 1,500: hashes the seeds, and leaves out that the address
+/// must be off the curve, so that nobody has its key.
+///
+/// Use it only for an account that something else already ties to this program:
+/// - this program owns it (`require_owner` first), so this program signed for it when it was created; or
+/// - the same instruction goes on to sign for it with the same seeds, where the runtime repeats the
+///   whole check. The instruction must fail without that call.
+///
+/// Never use it to accept an address that only receives something, such as a deposit to an account the
+/// system program owns. About half of all bumps give an address on the curve, which this program can
+/// never sign for: what is sent there is lost. Use `require`.
+@inline
+@overflow(wrap)
+pub fn Seeds.require_owned_or_signed(s: Seeds, program: AddressRef, account: Account) needs { Vm, Pda } fails { ProgramError } {
+    seeds_current(s)
+    let end = AT_SEEDS + s.count * 16
+    Vm.slot_store_u64(end, program.at)
+    Vm.slot_store_u64(end + 8, 32)
+    Vm.slot_store_u64(end + 16, Pda.marker())
+    Vm.slot_store_u64(end + 24, 21)
+    Pda.hash(s.count + 2)
+    if !account.address().is(derived_address()) { fail .InvalidSeeds }
 }
 
 /// Fails unless `account` is the address these seeds give with the largest bump that gives one, then
@@ -120,8 +156,8 @@ pub fn Seeds.require_found(mut s: Seeds, program: AddressRef, account: Account) 
     seeds_current(s)
     assert s.count < MAX_SEEDS
     if Pda.find(s.count, program.at) != 0 { fail .InvalidSeeds }
-    if !account.address().same(AddressRef { at: AT_ADDRESS }) { fail .InvalidSeeds }
-    s.byte(Vm.load_u8(AT_BUMP))
+    if !account.address().is(derived_address()) { fail .InvalidSeeds }
+    s.byte(Vm.slot_load_u8(AT_BUMP))
 }
 
 /// The last seed, which must be a single byte: the bump, once these seeds were checked.
@@ -131,6 +167,6 @@ pub fn Seeds.bump(s: Seeds) -> u8 needs { Vm } {
     seeds_current(s)
     assert s.count > 0
     let slot = AT_SEEDS + (s.count - 1) * 16
-    assert Vm.load_u64(slot + 8) == 1
-    Vm.load_u8(Vm.load_u64(slot))
+    assert Vm.slot_load_u64(slot + 8) == 1
+    Vm.load_u8(Vm.slot_load_u64(slot))
 }

@@ -76,7 +76,8 @@ fn build_in(tools: &Toolchain, root: &Path, entry: &str, out: &Path, options: re
     let object = link(tools, &ir, work, &linked, options)?;
     let sbpf_time = started.elapsed();
 
-    let bytes = std::fs::read(&linked).map_err(io(&linked))?;
+    let bytes = elf::pack(&std::fs::read(&linked).map_err(io(&linked))?).map_err(|e| e.to_string())?;
+    std::fs::write(&linked, &bytes).map_err(io(&linked))?;
     let image = elf::inspect(&bytes).map_err(|e| e.to_string())?;
     let largest_frame = elf::largest_frame(&std::fs::read(&object).map_err(io(&object))?).map_err(|e| e.to_string())?;
     if largest_frame > MAX_FRAME {

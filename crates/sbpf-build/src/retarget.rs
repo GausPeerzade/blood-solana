@@ -31,6 +31,8 @@ const DROPPED_ATTRIBUTES: &[&str] = &[
 const TLS_ADDRESS: &str = "call ptr @llvm.threadlocal.address.p0(ptr @";
 const ZERO_TLS: &str = "getelementptr i8, ptr @__bls_zero_tls, i64 0";
 const UMULO: &str = "@llvm.umul.with.overflow.i64(";
+/// The two ways Blood multiplies two `u64`s widened to 128 bits: `mul_hi` and `mul_wide`.
+const WIDE_PRODUCTS: &[(&str, &str)] = &[(" = mul i128 %mh_l_", "%mh_r_"), (" = mul nuw i128 %mw_l_", "%mw_r_")];
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
@@ -134,7 +136,7 @@ pub fn retarget(ir: &str, options: Options) -> Result<String, Error> {
             out.push('\n');
             continue;
         }
-        let mut line = line.replace(UMULO, "@__bls_umulo(");
+        let mut line = wide_product(&line.replace(UMULO, "@__bls_umulo("));
         if scope == Scope::ExportWrapper {
             line = host_state_is_zero(&line).replace("store volatile", "store").replace("load volatile", "load");
         }
@@ -144,8 +146,22 @@ pub fn retarget(ir: &str, options: Options) -> Result<String, Error> {
     if !saw_layout || !saw_triple {
         return Err(Error::WrongSource("module header"));
     }
-    out.push_str("@__bls_zero_tls = external hidden constant [512 x i8], align 16\ndeclare i32 @__bls_memcmp(ptr, ptr, i64)\n");
+    out.push_str("@__bls_zero_tls = external hidden constant [512 x i8], align 16\ndeclare i32 @__bls_memcmp(ptr, ptr, i64)\ndeclare i128 @__bls_mul_wide(i128, i128)\n");
     Ok(out)
+}
+
+/// A product of two widened `u64`s as a call of the runtime's, which inlines. The backend has only a
+/// function for 128 bits by 128, at more than twice the units.
+fn wide_product(line: &str) -> String {
+    for (start, right) in WIDE_PRODUCTS {
+        if let Some((name, operands)) = line.split_once(start) {
+            if let Some((left, rest)) = operands.split_once(", ").filter(|(_, r)| r.starts_with(right)) {
+                let prefix = start.rsplit(' ').next().unwrap();
+                return format!("{name} = call i128 @__bls_mul_wide(i128 {prefix}{left}, i128 {rest})");
+            }
+        }
+    }
+    line.to_string()
 }
 
 /// A body to use instead of the one Blood emitted, by the function's `define` line.
@@ -354,5 +370,13 @@ mod tests {
     fn strips_host_attributes() {
         let out = attributes("attributes #0 = { nounwind \"frame-pointer\"=\"non-leaf\" \"warn-stack-size\"=\"16777216\" \"target-features\"=\"+v8.2a,+lse\" }");
         assert_eq!(out, "attributes #0 = { null_pointer_is_valid nounwind \"warn-stack-size\"=\"4096\" }");
+    }
+
+    #[test]
+    fn wide_products_use_the_inlined_function() {
+        let out = retarget(&shard("  %mh_p_1 = mul i128 %mh_l_1, %mh_r_1\n  %mw_p_0 = mul nuw i128 %mw_l_0, %mw_r_0\n  %x = mul i128 %a, %b"), Options::default()).unwrap();
+        assert!(out.contains("%mh_p_1 = call i128 @__bls_mul_wide(i128 %mh_l_1, i128 %mh_r_1)"));
+        assert!(out.contains("%mw_p_0 = call i128 @__bls_mul_wide(i128 %mw_l_0, i128 %mw_r_0)"));
+        assert!(out.contains("%x = mul i128 %a, %b"));
     }
 }

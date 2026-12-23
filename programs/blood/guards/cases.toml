@@ -178,6 +178,38 @@ accounts = [
 ]
 
 [[case]]
+name = "hashes 16 seeds as the runtime does"
+data = ["u8:16", "u8:15", "bump:many"]
+accounts = [
+  { name = "many", pda = ["u8:0", "u8:1", "u8:2", "u8:3", "u8:4", "u8:5", "u8:6", "u8:7", "u8:8", "u8:9", "u8:10", "u8:11", "u8:12", "u8:13", "u8:14"] },
+]
+
+[[case]]
+name = "hashes no seed but the bump as the runtime does"
+data = ["u8:16", "u8:0", "bump:many"]
+accounts = [
+  { name = "many", pda = [] },
+]
+
+[[case]]
+name = "the hash refuses another bump"
+expect = "InvalidSeeds"
+data = ["u8:16", "u8:15", "u8:0"]
+accounts = [
+  { name = "many", pda = ["u8:0", "u8:1", "u8:2", "u8:3", "u8:4", "u8:5", "u8:6", "u8:7", "u8:8", "u8:9", "u8:10", "u8:11", "u8:12", "u8:13", "u8:14"] },
+]
+
+[[case]]
+name = "the hash refuses overwritten seeds"
+expect = "ProgramFailedToComplete"
+log = "blood trap: assert"
+data = ["u8:17", "bump:user", "bump:boss"]
+accounts = [
+  { name = "user", pda = ["str:user"], hidden = true },
+  { name = "boss", pda = ["str:boss"] },
+]
+
+[[case]]
 name = "refuses a 33rd account in a call"
 expect = "ProgramFailedToComplete"
 log = "blood trap: assert"

@@ -89,6 +89,28 @@ pub fn require_address<const N: usize>(account: &AccountView, seeds: &[&[u8]; N]
     Ok(())
 }
 
+/// What a derived address hashes after its seeds and the program's address.
+pub const MARKER: &[u8] = b"ProgramDerivedAddress";
+
+/// `require_address` for a tenth of its price: hashes `parts`, which are the seeds, the program's address
+/// and `MARKER`, and leaves out that the address is off the curve. Only for an account this program owns, or
+/// signs for with the same seeds in the same instruction. See `Seeds.require_owned_or_signed` in the Blood SDK.
+#[inline(always)]
+#[cfg_attr(not(any(target_os = "solana", target_arch = "bpf")), allow(unused_mut))]
+pub fn require_owned_or_signed<const N: usize>(account: &AccountView, parts: &[&[u8]; N]) -> ProgramResult {
+    let mut derived = MaybeUninit::<Address>::uninit();
+    // SAFETY: a Rust slice has the layout the runtime reads, and the output has room.
+    #[cfg(any(target_os = "solana", target_arch = "bpf"))]
+    unsafe {
+        pinocchio::syscalls::sol_sha256(parts.as_ptr().cast(), N as u64, derived.as_mut_ptr().cast())
+    };
+    #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
+    let _ = (parts, derived.write(Address::new_from_array([0; 32])));
+    // SAFETY: the syscall wrote the address: it fails only by ending the transaction.
+    ensure!(address_eq(account.address(), unsafe { derived.assume_init_ref() }), ProgramError::InvalidSeeds);
+    Ok(())
+}
+
 /// `SolAccountInfo`, whose last fields the runtime does not read.
 #[repr(C)]
 struct Info {

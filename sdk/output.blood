@@ -2,16 +2,16 @@
 namespace solana
 
 pub service Output {
-    priv fn set(at: u64, len: u64)
+    priv fn set(off: u64, len: u64)
 }
 
 pub layer Output.Live: Output needs { Sys } {
-    fn set(at: u64, len: u64) { Sys.set_return_data(at, len) }
+    fn set(off: u64, len: u64) { Sys.set_return_data(Sys.slot(off), len) }
 }
 
 /// Makes `value` the instruction's return data.
 @inline
 pub fn return_u64(value: u64) needs { Vm, Output } {
-    Vm.store_u64(AT_RETURN, value)
+    Vm.slot_store_u64(AT_RETURN, value)
     Output.set(AT_RETURN, 8)
 }

@@ -123,6 +123,63 @@ pub fn inspect(b: &[u8]) -> Result<Image, BadImage> {
     Ok(image)
 }
 
+/// The program with only what the v3 loader reads: the file header, two program headers, the read-only
+/// data and the code. The linker adds section headers and their names, and the loader ignores them
+/// (SIMD-0189), but rent is paid for every byte.
+pub fn pack(b: &[u8]) -> Result<Vec<u8>, BadImage> {
+    let mut out = word::<64>(b, 0)?.to_vec();
+    let phoff = u64_at(b, 32)? as usize;
+    let mut segments = Vec::new();
+    for i in 0..usize::from(u16_at(b, 56)?) {
+        let p = phoff + i * 56;
+        if u32_at(b, p)? == 1 {
+            let (off, size) = (u64_at(b, p + 8)? as usize, u64_at(b, p + 32)? as usize);
+            let Some(bytes) = off.checked_add(size).and_then(|end| b.get(off..end)) else { return bad("truncated segment") };
+            segments.push((word::<56>(b, p)?, bytes));
+        }
+    }
+    out[32..40].copy_from_slice(&64u64.to_le_bytes());
+    out[40..48].fill(0); // where section headers are
+    out[56..58].copy_from_slice(&(segments.len() as u16).to_le_bytes());
+    out[58..64].fill(0); // their size, their number, and which one has the names
+    let mut off = 64 + segments.len() * 56;
+    for (header, bytes) in &segments {
+        let mut header = *header;
+        header[8..16].copy_from_slice(&(off as u64).to_le_bytes());
+        out.extend(header);
+        off += bytes.len();
+    }
+    for (_, bytes) in segments {
+        out.extend(bytes);
+    }
+    Ok(out)
+}
+
+/// A packed program with the smallest section table there is. With register tracing on, the loader
+/// looks for one and panics if there is none.
+pub fn with_sections(b: &[u8]) -> Result<Vec<u8>, BadImage> {
+    if u16_at(b, 60)? != 0 {
+        return Ok(b.to_vec());
+    }
+    let mut out = b.to_vec();
+    out.resize(b.len().next_multiple_of(8), 0);
+    let names = out.len() as u64;
+    out.extend([0; 8]); // one empty name
+    let table = out.len() as u64;
+    out.extend([0; 64]); // the null section every table starts with
+    let mut section = [0; 64];
+    section[4] = 3; // SHT_STRTAB
+    section[24..32].copy_from_slice(&names.to_le_bytes());
+    section[32] = 8;
+    section[48] = 1;
+    out.extend(section);
+    out[40..48].copy_from_slice(&table.to_le_bytes());
+    out[58] = 64;
+    out[60] = 2;
+    out[62] = 1;
+    Ok(out)
+}
+
 /// The sBPF version of any program, not only v3.
 pub fn version(b: &[u8]) -> Result<u32, BadImage> {
     u32_at(b, 48)
@@ -211,6 +268,23 @@ mod tests {
     fn reads_a_small_program() {
         let got = inspect(&image(&[call(0, 0x2075_59bd), [LDDW, 0, 0, 0, 1, 0, 0, 0], [0; 8], EXIT])).unwrap();
         assert_eq!((got.instructions, got.syscalls), (3, vec!["sol_log_"]));
+    }
+
+    #[test]
+    fn packing_keeps_the_code_and_drops_the_rest() {
+        let mut linked = image(&[call(0, 0x2075_59bd), EXIT]);
+        let packed = linked.clone();
+        // What a linker appends, and where it says it is.
+        linked.extend([7; 200]);
+        linked[40] = 136;
+        linked[58] = 64;
+        linked[60] = 3;
+        linked[62] = 2;
+        assert_eq!(pack(&linked).unwrap(), packed);
+        assert_eq!(pack(&packed).unwrap(), packed);
+        assert!(pack(&linked[..130]).is_err());
+        let traced = with_sections(&packed).unwrap();
+        assert_eq!(pack(&traced).unwrap(), packed);
     }
 
     #[test]

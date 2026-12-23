@@ -34,14 +34,14 @@ pub fn AddressRef.is(r: AddressRef, value: Address) -> bool needs { Vm } {
         && Vm.load_u64(r.at + 16) == value.c && Vm.load_u64(r.at + 24) == value.d
 }
 
-/// Stores `value` there. Only for places the SDK owns, never an account's own address.
+/// Stores `value` in the SDK's working memory.
 @inline
 @overflow(wrap)
-priv fn address_put(r: AddressRef, value: Address) needs { Vm } {
-    Vm.store_u64(r.at, value.a)
-    Vm.store_u64(r.at + 8, value.b)
-    Vm.store_u64(r.at + 16, value.c)
-    Vm.store_u64(r.at + 24, value.d)
+priv fn address_put(off: u64, value: Address) needs { Vm } {
+    Vm.slot_store_u64(off, value.a)
+    Vm.slot_store_u64(off + 8, value.b)
+    Vm.slot_store_u64(off + 16, value.c)
+    Vm.slot_store_u64(off + 24, value.d)
 }
 
 /// The address `text` spells. Meant for constants, where it runs while the program compiles and a

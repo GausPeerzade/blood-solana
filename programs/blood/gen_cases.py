@@ -239,6 +239,11 @@ def vault():
         case("refuses an unsigned owner", expect="MissingRequiredSignature", data=data(1, 1), accounts=accs(held, owner={"signer": False})),
         case("refuses another owner's vault", expect="InvalidSeeds", data=data(1, 1), accounts=[{"name": "victim", "hidden": True}] + accs(held, vault={"pda": ["str:vault", "key:victim"]})),
         case("refuses a wrong bump", expect="InvalidSeeds", data=["u8:1", "u8:0", "u64:1"], accounts=accs(held)),
+        case("refuses a wrong bump for a deposit", expect="InvalidSeeds", data=["u8:0", "u8:0", "u64:1"], accounts=accs(held)),
+        # These seeds and this bump do give this address, but no program can sign for it. A deposit there
+        # would be lost. A withdrawal has to be signed, so the runtime refuses it.
+        case("refuses to deposit where nobody can withdraw", expect="InvalidSeeds", data=data(0, 1), accounts=accs(held, vault={"on_curve": True})),
+        case("cannot withdraw from an address on the curve", expect="ProgramFailedToComplete", log="Provided seeds do not result in a valid address", data=data(1, 1), accounts=accs(held, vault={"on_curve": True})),
         case("refuses zero", expect="InvalidArgument", data=data(0, 0), accounts=accs(held)),
         case("refuses an unknown action", expect="InvalidInstructionData", data=data(2, 1), accounts=accs(held)),
         case("refuses a fake system program", expect="IncorrectProgramId", data=data(0, 1), accounts=accs(held, system={"name": "fake", "lamports": RENT})),
@@ -358,6 +363,11 @@ def guards():
         case("return data does not touch a call being built", data=["u8:13"], accounts=pay, after={"to": {"lamports": 10**9 + 5}}),
         case("refuses to add to a call its clone has written", expect=trap, log="blood trap: assert", data=["u8:14"], accounts=pay),
         case("refuses to add to seeds their clone has written", expect=trap, log="blood trap: assert", data=["u8:15", "bump:user", "u8:0"], accounts=[{"name": "user", "pda": ["str:user"]}]),
+        case("hashes 16 seeds as the runtime does", data=["u8:16", "u8:15", "bump:many"], accounts=[{"name": "many", "pda": [f"u8:{i}" for i in range(15)]}]),
+        case("hashes no seed but the bump as the runtime does", data=["u8:16", "u8:0", "bump:many"], accounts=[{"name": "many", "pda": []}]),
+        case("the hash refuses another bump", expect="InvalidSeeds", data=["u8:16", "u8:15", "u8:0"], accounts=[{"name": "many", "pda": [f"u8:{i}" for i in range(15)]}]),
+        case("the hash refuses overwritten seeds", expect=trap, log="blood trap: assert", data=["u8:17", "bump:user", "bump:boss"], accounts=[
+            {"name": "user", "pda": ["str:user"], "hidden": True}, {"name": "boss", "pda": ["str:boss"]}]),
         case("refuses a 33rd account in a call", expect=trap, log="blood trap: assert", data=["u8:5", "u8:33"], accounts=[payer, system]),
         case("passes 32 accounts to a call", data=["u8:5", "u8:32"], accounts=[payer, system]),
         case("finds a bump for 15 seeds", data=["u8:6", "u8:15"], accounts=[]),

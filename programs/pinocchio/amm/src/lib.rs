@@ -6,7 +6,7 @@
 //! `Custom(1)` means the price moved past the limit.
 #![no_std]
 #![allow(unexpected_cfgs)]
-use common::{data, ensure, math::{mul_div, mul_div_by, sum}, owner, require_address, require_token_program, token_transfer, TokenAccount};
+use common::{MARKER, data, ensure, math::{mul_div, mul_div_by, sum}, owner, require_owned_or_signed, require_token_program, token_transfer, TokenAccount};
 use pinocchio::{
     address::address_eq, error::ProgramError, no_allocator, nostd_panic_handler, program_entrypoint_with_r2, AccountView, Address, ProgramResult,
 };
@@ -49,8 +49,9 @@ fn process(program_id: &Address, accounts: &mut [AccountView], ix: &[u8]) -> Pro
     // Either direction, but only between this pool's own two vaults.
     let between = |a: &Address, b: &Address| address_eq(vault_in.address(), a) && address_eq(vault_out.address(), b);
     ensure!(between(&state.vault_a, &state.vault_b) || between(&state.vault_b, &state.vault_a), ProgramError::InvalidAccountData);
-    let seeds: [&[u8]; 2] = [b"pool", core::slice::from_ref(&state.bump)];
-    require_address(pool, &seeds, program_id)?;
+    let parts: [&[u8]; 4] = [b"pool", core::slice::from_ref(&state.bump), program_id.as_array(), MARKER];
+    require_owned_or_signed(pool, &parts)?;
+    let Some(seeds) = parts.first_chunk::<2>() else { unreachable!() };
 
     let reserve_in = TokenAccount::load(vault_in)?.amount;
     let reserve_out = TokenAccount::load(vault_out)?.amount;
@@ -59,6 +60,6 @@ fn process(program_id: &Address, accounts: &mut [AccountView], ix: &[u8]) -> Pro
 
     require_token_program(token)?;
     token_transfer(token, user_in, vault_in, user, amount_in, &[]);
-    token_transfer(token, vault_out, user_out, pool, amount_out, &seeds);
+    token_transfer(token, vault_out, user_out, pool, amount_out, seeds);
     Ok(())
 }

@@ -21,11 +21,13 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi } fails 
     seeds.bytes("vault")
     seeds.address(owner.address())
     seeds.byte(data.u8(1))
-    seeds.require(c.program(), vault)?
 
     if action == 0 {
+        // Nothing signs for the vault here, so a wrong bump could send the deposit where nobody can reach it.
+        seeds.require(c.program(), vault)?
         solana.transfer(system, owner, vault, lamports)?
     } else if action == 1 {
+        seeds.require_owned_or_signed(c.program(), vault)?
         solana.transfer_signed(system, vault, owner, lamports, seeds)?
     } else {
         fail .InvalidInstructionData
