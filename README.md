@@ -154,7 +154,7 @@ is lost.
   starts as a child process
 - `tools/idl/`: writes a program's interface as an Anchor IDL
 - `clients/`: the applications' IDLs, the generator of TypeScript clients, and their tests
-- `programs/blood/`: example programs, with `guards`, `declared` and `probe` as regression tests, and
+- `programs/blood/`: example programs, with `guards`, `declared` and `probe` as regression tests, `fake_pyth` for tests on a local validator, and
   `declared_counter` and `declared_escrow` to compare declared accounts with hand-written checks
 - `programs/blood/{escrow_app,amm_app,lending_app}/`: an escrow, a pool and a lending market that can be set up and used
   from start to finish, built on the programs above

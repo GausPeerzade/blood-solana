@@ -32,9 +32,11 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 - [x] `escrow_app` (make, take, cancel), `amm_app` (create, add and remove liquidity with a mint of shares, swap),
       with declared accounts. docs/architecture.md says what is left out
 - [x] `lending_app` with real tokens: markets, positions, deposits, withdrawals, collateral, loans, repayments and liquidations
-      that take a loss off the books. It replaces the version that only kept books. 604 on-chain cases, of which 297 are
-      steps of six long random uses, and four random tests of who gains and loses. Its price is
-      reported by one key that the market names, not read from Pyth or Switchboard
+      that take a loss off the books. It replaces the version that only kept books. 723 on-chain cases, of which 345 are
+      steps of seven long random uses, and four random tests of who gains and loses
+- [x] Its prices come from Pyth (`sdk/pyth.blood`): the owner, the feed, full verification, age, spread, and never backwards. A
+      refresh of the market from two feeds costs 476 CU. It replaces the one key that reported the price. Tested with accounts that the
+      tests made, and never with one of a public network
 - [x] The three used from start to finish on a local validator (Solana 4.3.2 with mainnet's active features),
       again after the changes of the second review below (`scripts/clients.sh`)
 
