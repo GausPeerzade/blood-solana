@@ -29,7 +29,7 @@ the order it should happen in.
 
 ## 4. The applications
 
-- [ ] `lending_app`: read the price from Pyth, with its confidence and its time, instead of from one key.
+- [ ] `lending_app`: try it with real accounts of Pyth, on devnet. Needs the owner's word.
 - [ ] `lending_app`: show the losses of all bad loans at once, or delay withdrawals. Today a lender can liquidate one of several bad
       loans and leave with that cash before the losses of the others show.
 - [ ] `lending_app`: a protocol fee, and closing a market that nobody uses.

@@ -58,7 +58,8 @@ Blood sees an account as numbers at an address, so nothing in the language would
 one that the SDK relies on. The tests in `crates/vm/src/abi.rs` compare them with the input that Solana's runtime serializes, the clock
 and rent it serves, and the accounts that the token program itself writes, and fail if a name is not compared. Changing any
 of the 32 numbers fails a test. The records of a call are built in `tools/sbpf/runtime.blood`. The runtime
-checks those itself, and every case that calls another program depends on them.
+checks those itself, and every case that calls another program depends on them. The layout of a Pyth price (`sdk/pyth.blood`) is
+Pyth's and not Solana's, and these tests do not compare it.
 
 ## Bytes
 

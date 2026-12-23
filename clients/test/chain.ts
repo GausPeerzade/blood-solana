@@ -10,11 +10,18 @@ import {
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
 import {
+  AccountRole,
+  address,
   type Address,
   appendTransactionMessageInstructions,
   createSolanaRpc,
   createTransactionMessage,
   generateKeyPairSigner,
+  getAddressDecoder,
+  getAddressEncoder,
+  getI32Encoder,
+  getI64Encoder,
+  getU64Encoder,
   getBase64EncodedWireTransaction,
   getSignatureFromTransaction,
   type Instruction,
@@ -29,6 +36,14 @@ import {
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
 } from "@solana/kit";
 import { fetchSysvarClock } from "@solana/sysvars";
+
+/** The program that owns the prices of Pyth Core. */
+export const PYTH = address("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
+
+/** A feed's id, which Pyth writes in hexadecimal, in the form that the clients take 32 bytes. */
+export const feedId = (hex: string): Address => getAddressDecoder().decode(Buffer.from(hex, "hex"));
+export const SOL_USD = feedId("ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d");
+export const USDC_USD = feedId("eaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a");
 
 export class Chain {
   readonly rpc;
@@ -132,6 +147,25 @@ export class Chain {
     if (amount > 0n) instructions.push(getMintToInstruction({ mint, token: token.address, mintAuthority: this.payer, amount }));
     await this.send(...instructions);
     return token.address;
+  }
+
+  /**
+   * An account with the price of a feed in dollars, as Pyth's receiver program writes it: `price`, with 8 decimals, and how
+   * uncertain it is. On this validator another program stands at the receiver's address, and takes any price.
+   */
+  async price(feed: Address, price: bigint, spread: bigint, time: bigint): Promise<Address> {
+    const account = await generateKeyPairSigner();
+    const u64 = getU64Encoder(), i64 = getI64Encoder(), nobody = getAddressEncoder().encode(this.payer.address);
+    const data = Buffer.concat([
+      Buffer.from("22f123639d7ef4cd", "hex"), nobody, [1], getAddressEncoder().encode(feed), i64.encode(price), u64.encode(spread), getI32Encoder().encode(-8),
+      i64.encode(time), i64.encode(time - 1n), i64.encode(price), u64.encode(spread), u64.encode(1n), [0],
+    ].map((part) => Uint8Array.from(part)));
+    const space = data.length;
+    await this.send(
+      getCreateAccountInstruction({ payer: this.payer, newAccount: account, lamports: await this.rent(space), space, programAddress: PYTH }),
+      { programAddress: PYTH, accounts: [{ address: account.address, role: AccountRole.WRITABLE }], data },
+    );
+    return account.address;
   }
 
   /** How many tokens each account holds. */

@@ -22,6 +22,7 @@ priv fn World.address(w: World, name: str) -> [u8; 32] fails { sbpf.Error } {
     if name == "program" { return PROGRAM }
     if name == "system" { return SYSTEM_PROGRAM }
     if name == "token" { return TOKEN_PROGRAM }
+    if name.starts_with("at:") { return address_from(name[3..])? }
     if w.addresses.get_view(name) is .Some(a) { a } else { fail sbpf.Error { message: "no account named `$name`" } }
 }
 
@@ -182,6 +183,8 @@ priv fn world_of(c: Case, mut keys: Keys) -> World fails { sbpf.Error } {
             address
         } else if is_reserved(a.name) {
             continue
+        } else if a.name.starts_with("at:") {
+            w.address(a.name)?
         } else {
             keys.address(a.name)
         }

@@ -245,7 +245,7 @@ programs add the instructions that create and end that state, dispatch on one by
 |---|---|---|---|
 | `escrow_app` | make, take, cancel | `declared_escrow.settle`, which moves the money and closes the accounts | Several escrows for one maker |
 | `amm_app` | create, add liquidity, swap, remove liquidity | `amm.swap_output`, the price | Fees for others than the holders of shares, closing a pool |
-| `lending_app` | create market, set price, open and close position, deposit, withdraw, add and remove collateral, borrow, repay, liquidate | `lending.borrow_rate`, the rate | A price from Pyth or Switchboard: one key that the market names reports it. Fees for others than the lenders, several collaterals for a loan, closing a market |
+| `lending_app` | create market, refresh price, open and close position, deposit, withdraw, add and remove collateral, borrow, repay, liquidate | `lending.borrow_rate`, the rate | Fees for others than the lenders, several collaterals for a loan, closing a market, other oracles than Pyth |
 
 None of them supports Token-2022. The package of a benchmark program is used as a library, and its own
 entrypoint is not emitted, because nothing the application's `main` reaches calls it.
@@ -255,15 +255,15 @@ a day after interest was last added, unless there is none to add:
 
 | Instruction | CU | Instruction | CU |
 |---|---:|---|---:|
-| create market | 16,464 | add collateral | 1,258 |
-| set price | 210 | remove collateral | 2,100 |
+| create market | 16,622 | add collateral | 1,258 |
+| refresh price | 500 | remove collateral | 2,100 |
 | open position | 4,519 | borrow | 2,412 |
 | deposit | 2,328 | repay | 2,108 |
 | withdraw | 2,181 | liquidate | 3,600 |
 | | | close position | 104 |
 
 Creating an account searches for its address, so those two depend on the keys. There is no such program in Pinocchio to
-compare with, so these are not benchmarks; the program is 42,080 bytes.
+compare with, so these are not benchmarks; the program is 47,976 bytes.
 
 What they do about hostile input, each with a case that fails without it:
 
@@ -289,7 +289,11 @@ What they do about hostile input, each with a case that fails without it:
 - **Numbers that would stop a market for good.** No market owes its lenders more than 2^63 units: a deposit beyond that is
   refused, and interest stops there, or where the index no longer fits. Everyone can still repay and leave.
 - **A price that is too old** stops loans, liquidations, and taking out collateral while something is owed. Lenders can
-  still leave, and loans can still be repaid. Nothing protects a market from its own oracle.
+  still leave, and loans can still be repaid.
+- **Prices that the caller picks.** Anyone can hand over any price that Pyth ever signed. `sdk/pyth.blood` takes only accounts of
+  Pyth's receiver program, verified in full. The market takes only its two feeds, only when Pyth is certain enough, and never an
+  older pair than it has. The two must be from within 10 seconds of each other, or two real prices could make one that never was. Within `price_lasts` seconds a borrower can still use the last price that someone brought, though a newer one exists.
+- **A market with the wrong feeds.** Nothing on the chain says which feed belongs to a mint, so whoever uses a market has to check.
 - **A loan that its collateral no longer pays for** can only be liquidated whole: whoever does it pays for all the collateral, and
   the rest of the debt goes off the books in the same instruction. A part would let a lender put cash into an empty
   market, leave with it at the full price, and leave the loss to the others. This closes it for one loan and not for several: until
@@ -327,6 +331,8 @@ instruction to their last, on accounts that only their own instructions made.
 
 ## Known limits
 
+- Pyth's prices were tested with accounts that the tests made: one in the bytes that Pyth's own Rust library writes, and on a local
+  validator from a program that stands in for Pyth's (`programs/blood/fake_pyth`). Never with an account of a public network.
 - Tested in LiteSVM 0.18.5 and on a local Solana 4.3.2 validator, on Linux x86-64. Never on a public
   network, and not audited.
 - One Blood version. The rewrite refuses IR with another data layout or triple, but a new release could

@@ -1030,12 +1030,27 @@ def lending_app():
     MOST = 1 << 63
     start, day = 1_700_000_000, 86_400
     now = start + day
-    terms = dict(price_unit=ONE, price_lasts=60, base=20_000_000, below=80_000_000, above=ONE, kink=800_000_000, ltv=750_000_000, threshold=800_000_000, bonus=50_000_000)
-    market_size, position_size = 2 + 7 * 8 + 32 + 8 + 5 * 32 + 9 * 8, 2 + 2 * 32 + 3 * 8
+    terms = dict(price_unit=ONE, price_lasts=60, price_spread=20_000_000, base=20_000_000, below=80_000_000, above=ONE, kink=800_000_000, ltv=750_000_000, threshold=800_000_000, bonus=50_000_000)
+    market_size, position_size = 2 + 7 * 8 + 32 + 8 + 7 * 32 + 2 + 10 * 8, 2 + 2 * 32 + 3 * 8
 
-    # The books: cash, supply shares, debt shares, index, updated, price, priced.
+    # The books: cash, supply shares, debt shares, index, updated, price, and when the older of the two prices it comes from was published.
     def books(cash=0, supply=0, debt=0, index=INDEX_ONE, updated=now, price=25 * 10**6, priced=now):
         return dict(cash=cash, supply=supply, debt=debt, index=index, updated=updated, price=price, priced=priced)
+
+    # Pyth's two programs, and the ids of two of its feeds, SOL and USDC in dollars.
+    PYTH, COMPATIBLE = "at:rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ", "at:rec2HHDDnjLfj4kE7VyEtFA1HPGQLK33259532cRyHp"
+    SOL, USDC = "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a"
+    DECIMALS = {"collateral": 9, "loan": 6}
+
+    def quote(feed, price, spread=0, exponent=-8, time=now, level=("u8:1",), tag="0x22f123639d7ef4cd"):
+        """The 134 bytes of a price update. They end with the average price and its spread, a slot, and what is left over."""
+        body = [tag, "key:mallory", *level, feed, f"i64:{price}", f"u64:{spread}", f"u32:{exponent % 2**32}", f"i64:{time}", f"i64:{max(time - 1, -2**63)}", "i64:7", "u64:7", "u64:7"]
+        return body + (["u8:0"] if len(level) == 1 else [])
+
+    def priced_at(collateral, loan, t=terms):
+        """What `price_unit` units of collateral are worth in units of the loan, from (price, exponent) of each."""
+        dollars = [Fraction(p) * Fraction(10) ** e / 10 ** DECIMALS[k] for k, (p, e) in (("collateral", collateral), ("loan", loan))]
+        return int(t["price_unit"] * dollars[0] / dollars[1])
 
     def owed(shares, index):
         return ceil_div(shares * index, INDEX_ONE)
@@ -1085,10 +1100,11 @@ def lending_app():
         return shares, paid, got, None if got else "Custom(6001)"
 
     def tail(t):
-        return u64s(*(t[k] for k in ("price_unit", "price_lasts", "base", "below", "above", "kink", "ltv", "threshold", "bonus")))
+        return u64s(*(t[k] for k in ("price_unit", "price_lasts", "price_spread", "base", "below", "above", "kink", "ltv", "threshold", "bonus")))
 
     def market_data(b, t=terms, kind=1, bump="bump:market", creator="creator"):
-        return [f"u8:{kind}", bump] + u64s(*b.values()) + [f"key:{creator}", "u64:7"] + [f"key:{k}" for k in ("loan_mint", "collateral_mint", "loan_vault", "collateral_vault", "oracle")] + tail(t)
+        return [f"u8:{kind}", bump] + u64s(*b.values()) + [f"key:{creator}", "u64:7"] + [f"key:{k}" for k in ("loan_mint", "collateral_mint", "loan_vault", "collateral_vault")] + \
+            [f"key:{t.get('pyth', PYTH)}", t.get("feed", SOL), USDC, "u8:9", "u8:6"] + tail(t)
 
     def position_data(supply=0, collateral=0, debt=0, kind=2, market="market", owner="user", bump="bump:position"):
         return [f"u8:{kind}", bump, f"key:{market}", f"key:{owner}"] + u64s(supply, collateral, debt)
@@ -1106,9 +1122,9 @@ def lending_app():
     # --- Creating a market.
     def ask_create(**changed):
         t = terms | changed
-        return ["u8:0", f"u64:{changed.get('id', 7)}", "key:oracle"] + tail(t)
+        return ["u8:0", f"u64:{changed.get('id', 7)}", f"key:{t.get('pyth', PYTH)}", SOL, USDC] + tail(t)
 
-    create = {**hide({"mallory": plain, "oracle": plain}), "creator": {"signer": True, "writable": True, "lamports": 10**10}, "market": {"pda": market_seeds, **NEW}, **mints,
+    create = {**hide({"mallory": plain}), "creator": {"signer": True, "writable": True, "lamports": 10**10}, "market": {"pda": market_seeds, **NEW}, **mints,
               **{k: {**v, **NEW} for k, v in vaults.items()}, "token": {}, "system": {}}
     paid = rent(market_size) + 2 * rent(165)
     empty = books(updated=start, price=0, priced=0)
@@ -1143,13 +1159,18 @@ def lending_app():
         ("a bonus above 100%", "InvalidArgument", ask_create(ltv=1, threshold=20_000_000, bonus=ONE + 1)),
         ("a bonus that overflows", "InvalidArgument", ask_create(bonus=TOP)),
         ("a liquidation that must lose", "InvalidArgument", ask_create(threshold=952_380_953)),
+        ("prices of a program that is not Pyth's", "InvalidArgument", ask_create(pyth="mallory")),
+        ("prices that last longer than ten minutes", "InvalidArgument", ask_create(price_lasts=601)),
+        ("one feed for both", "InvalidArgument", [x.replace(USDC, SOL) for x in ask_create()]),
+        ("a spread above 10%", "InvalidArgument", ask_create(price_spread=100_000_001)),
         ("short data", "InvalidInstructionData", ask_create()[:-1]),
         ("long data", "InvalidInstructionData", ask_create() + ["u8:0"]),
         ("too few accounts", "NotEnoughAccountKeys", {"system": {"drop": True}}),
     ], now=start)
     limits = dict(price_unit=1, price_lasts=0, above=10 * ONE - terms["base"] - terms["below"], ltv=942_380_952, threshold=952_380_952)
     out.append(case("create: allows every limit", now=start, data=ask_create(**limits), accounts=rows(create), after={"market": {"data": market_data(empty, terms | limits)}}))
-    for name, edge in [("a threshold of 100%", dict(ltv=990_000_000, threshold=ONE, bonus=0)), ("a bonus of 100%", dict(ltv=400_000_000, threshold=500_000_000, bonus=ONE)), ("a threshold of 1%", dict(ltv=0, threshold=10_000_000))]:
+    for name, edge in [("a threshold of 100%", dict(ltv=990_000_000, threshold=ONE, bonus=0)), ("a bonus of 100%", dict(ltv=400_000_000, threshold=500_000_000, bonus=ONE)), ("a threshold of 1%", dict(ltv=0, threshold=10_000_000)),
+                       ("Pyth's other program", dict(pyth=COMPATIBLE)), ("prices that last ten minutes, with a spread of 10%", dict(price_lasts=600, price_spread=100_000_000)), ("only exact prices", dict(price_spread=0))]:
         out.append(case(f"create: allows {name}", now=start, data=ask_create(**edge), accounts=rows(create), after={"market": {"data": market_data(empty, terms | edge)}}))
     early = {k: (r | {"missing": False, "lamports": 7} if r.get("missing") else r) for k, r in create.items()}
     out.append(case("create: works when a stranger sent lamports to every address first", now=start, data=ask_create(), accounts=rows(early), after=after | {"creator": {"lamports": 10**10 - paid + 21}}))
@@ -1159,7 +1180,7 @@ def lending_app():
         """`gift` was sent to both vaults. `all_collateral` counts other positions too."""
         held = collateral if all_collateral is None else all_collateral
         # Accounts that the program or the market owns too stand by, to take the place of the right ones.
-        return {**hide({"mallory": plain, "creator": plain, "oracle0": plain | {"name": "oracle"}, "user0": plain | {"name": "user", "writable": True, "lamports": 10**9}, **mints}),
+        return {**hide({"mallory": plain, "creator": plain, "user0": plain | {"name": "user", "writable": True, "lamports": 10**9}, **mints}),
                 "other_market": {"owner": "program", "writable": True, "data": market_data(b, t), "hidden": True},
                 "other_loan": bag("loan_mint", "market", b["cash"], hidden=True), "other_collateral": bag("collateral_mint", "market", held, hidden=True),
                 "market": {"pda": market_seeds, "owner": "program", "writable": True, "data": market_data(b, t)},
@@ -1167,11 +1188,11 @@ def lending_app():
                 "loan_vault": {**vaults["loan_vault"], **bag("loan_mint", "market", b["cash"] + gift)},
                 "collateral_vault": {**vaults["collateral_vault"], **bag("collateral_mint", "market", held + gift)},
                 "user": {"name": "user", "again": True, "signer": True, "writable": True},
-                "oracle": {"name": "oracle", "again": True, "signer": True},
+                "collateral_price": {"owner": PYTH, "data": quote(SOL, 25 * 10**8)}, "loan_price": {"owner": PYTH, "data": quote(USDC, 10**8)},
                 "user_loan": bag("loan_mint", "user", have_loan), "user_collateral": bag("collateral_mint", "user", have_collateral), "token": {}, "system": {}}
 
     takes = {
-        "price": ("oracle", "market"), "deposit": ("user", "market", "position", "loan_vault", "user_loan", "token"), "close": ("user", "position"),
+        "price": ("market", "collateral_price", "loan_price"), "deposit": ("user", "market", "position", "loan_vault", "user_loan", "token"), "close": ("user", "position"),
         "add": ("user", "market", "position", "collateral_vault", "user_collateral", "token"),
         "liquidate": ("user", "market", "position", "loan_vault", "collateral_vault", "user_loan", "user_collateral", "token"),
     }
@@ -1182,8 +1203,6 @@ def lending_app():
         """The accounts of `what` in its order, after all others, which it is not given."""
         order = takes[what]
         w = dict(w)
-        if "oracle" not in order:
-            w.pop("oracle")
         if "user" not in order:
             w.pop("user")
         rest = {k: r | {"hidden": True} for k, r in w.items() if k not in order and k not in ("token", "system")}
@@ -1207,7 +1226,7 @@ def lending_app():
         if "user" in order:
             list_.append(("an unsigned user", "MissingRequiredSignature", {"user": {"name": "user", "again": True, "writable": True}}))
         for n in order:
-            if n not in ("user", "token", "oracle") and (what, n) != ("add", "market"):
+            if n not in ("user", "token", "collateral_price", "loan_price") and (what, n) != ("add", "market"):
                 list_.append((f"a read-only {n}", "InvalidArgument", {n: {"writable": False}}))
         if "market" in order:
             b = SAMPLE
@@ -1253,15 +1272,120 @@ def lending_app():
 
     vault, purse, held_all, purse_c = SAMPLE["cash"], PURSE["have_loan"], PURSE["all_collateral"], PURSE["have_collateral"]
 
-    out += broken("price", [tags["price"], f"u64:{26 * 10**6}"], given("price", sample()), {"after": ends(SAMPLE | {"price": 26 * 10**6, "priced": now})}, wrongs("price") + [
-        ("an unsigned oracle", "MissingRequiredSignature", {"oracle": {"name": "oracle", "again": True}}),
-        ("another oracle", "InvalidAccountData", {"oracle": {"name": "stranger", "signer": True, **plain}}),
-        ("the market's creator", "InvalidAccountData", {"creator": {"hidden": True}, "oracle": {"name": "creator", "again": True, "signer": True}}),
-        ("a price of 0", "InvalidArgument", [tags["price"], "u64:0"]),
-        *lengths("price", 1)], now=now)
+    def prices(collateral, loan, b=SAMPLE, t=terms):
+        w = world(b, *HELD, t=t, **PURSE)
+        return given("price", w | {"collateral_price": {"owner": PYTH, "data": collateral}, "loan_price": {"owner": PYTH, "data": loan}})
+
+    # 25.12 dollars and 0.9998, each with a spread of just 2% of it, published at two times.
+    dear, cheap = quote(SOL, 2_512_345_678, 50_246_913, time=now - 5), quote(USDC, 99_980_001, 1_999_600, time=now - 3)
+    price = priced_at((2_512_345_678, -8), (99_980_001, -8))
+    assert price == 25_128_482
+    newer = SAMPLE | {"price": price, "priced": now - 5}
+
+    def either(what, error, change):
+        """What is wrong with the price of the collateral, then with that of the loan."""
+        return [(f"{what} for the {k}", error, {f"{k}_price": change(*args)}) for k, args in (("collateral", (SOL, 2_512_345_678)), ("loan", (USDC, 99_980_001)))]
+
+    out += broken("refresh price", [tags["price"]], prices(dear, cheap), {"after": ends(newer)}, wrongs("price") + [
+        *either("a forged price", "InvalidAccountOwner", lambda *a: {"owner": "system"}),
+        *either("a price of Pyth's other program", "InvalidAccountOwner", lambda *a: {"owner": COMPATIBLE}),
+        *either("a price of the market's own program", "InvalidAccountOwner", lambda *a: {"owner": "program"}),
+        *either("another account of Pyth's", "InvalidAccountData", lambda *a: {"data": quote(*a, tag="0x22f123639d7ef4ce")}),
+        *either("a price that few guardians signed", "InvalidAccountData", lambda *a: {"data": quote(*a, level=("u8:0", "u8:12"))}),
+        *either("a price that no guardian signed", "InvalidAccountData", lambda *a: {"data": quote(*a, level=("u8:0", "u8:0"))}),
+        *either("an unknown verification", "InvalidAccountData", lambda *a: {"data": quote(*a, level=("u8:2",))}),
+        *either("a short price", "InvalidAccountData", lambda *a: {"data": quote(*a)[:-2] + ["zero:7"]}),
+        *either("no data", "InvalidAccountData", lambda *a: {"data": ["zero:0"]}),
+        *either("the price of another feed", "Custom(6009)", lambda feed, p: {"data": quote(feed[:-1] + "0", p)}),
+        ("two prices in the wrong order", "Custom(6009)", {"collateral_price": {"data": cheap}, "loan_price": {"data": dear}}),
+        ("one price for both", "Custom(6009)", {"loan_price": {"name": "collateral_price", "again": True}}),
+        *either("a price of 0", "InvalidAccountData", lambda feed, p: {"data": quote(feed, 0)}),
+        *either("a negative price", "InvalidAccountData", lambda feed, p: {"data": quote(feed, -p)}),
+        ("a spread above 2% for the loan, by a hair", "Custom(6010)", {"loan_price": {"data": quote(USDC, 99_980_001, 1_999_601)}}),
+        *either("a spread above 2%", "Custom(6010)", lambda feed, p: {"data": quote(feed, p, p // 50 + 1)}),
+        *either("the largest spread", "Custom(6010)", lambda feed, p: {"data": quote(feed, p, TOP)}),
+        ("too few accounts", "NotEnoughAccountKeys", {"loan_price": {"drop": True}})], now=now)
+
+    def price_case(name, collateral, loan, times=(now - 5, now - 3), b=SAMPLE, t=terms, at=now, expect=None, spreads=(0, 0)):
+        """A new price from (price, exponent) of each. It is written when the older of the two is newer than the market's price."""
+        rows_ = rows(prices(quote(SOL, collateral[0], spreads[0], collateral[1], times[0]), quote(USDC, loan[0], spreads[1], loan[1], times[1]), b, t))
+        if expect:
+            return case(name, now=at, data=[tags["price"]], accounts=rows_, expect=expect)
+        after = b | {"price": priced_at(collateral, loan, t), "priced": min(times)} if min(times) > b["priced"] else b
+        return case(name, now=at, data=[tags["price"]], accounts=rows_, after=ends(after, t))
+
+    sol, usd = (2_512_345_678, -8), (99_980_001, -8)
+    both, first = SAMPLE | {"priced": now - 10}, SAMPLE | {"price": 0, "priced": 0}
+    apart, ahead = "Custom(6012)", now + 60
+    out += [
+        price_case("refresh price: the first", sol, usd, b=first),
+        price_case("refresh price: the first with six digits", (1, 0), (10_000, 0), b=first, t=terms | {"price_unit": 10**12}),
+        price_case("refresh price: refuses a first one with five digits", (99_999, 0), (10**9, 0), b=first, t=terms | {"price_unit": 10**12}, expect="Custom(6011)"),
+        price_case("refresh price: a later one may have a single digit", (1, 0), (10**9, 0), t=terms | {"price_unit": 10**12}),
+        price_case("refresh price: an old pair changes nothing, though it is good", sol, usd, (now - 11, now - 11), both),
+        price_case("refresh price: an older one for the collateral changes nothing", sol, usd, (now - 11, now - 1), both),
+        price_case("refresh price: an older one for the loan changes nothing", sol, usd, (now - 1, now - 11), both),
+        price_case("refresh price: the same pair changes nothing", sol, usd, (now - 10, now - 10), both),
+        price_case("refresh price: a newer one for the collateral only changes nothing", sol, usd, (now, now - 10), both),
+        price_case("refresh price: a newer one for the loan only changes nothing", sol, usd, (now - 10, now), both),
+        price_case("refresh price: an old pair changes nothing, however far apart, uncertain, or low", (1, -30), (1, 8), (now - 5000, now + 5000), both, spreads=(TOP, 0)),
+        price_case("refresh price: from before 1970 changes nothing", sol, usd, (-5, now), first),
+        price_case("refresh price: from the first time there is changes nothing", sol, usd, (-2**63, now), first),
+        price_case("refresh price: a newer one for both, though the loan's is not the last there was", sol, usd, (now - 1, now - 9), both),
+        price_case("refresh price: one that is too old to use is still the newest", sol, usd, (now - 1000, now - 1000), SAMPLE | {"priced": start}),
+        price_case("refresh price: ten seconds apart, the loan's older", sol, usd, (now, now - 10), SAMPLE),
+        price_case("refresh price: ten seconds apart, the collateral's older", sol, usd, (now - 10, now), SAMPLE),
+        price_case("refresh price: refuses eleven seconds apart, the loan's older", sol, usd, (now, now - 11), SAMPLE, expect=apart),
+        price_case("refresh price: refuses eleven seconds apart, the collateral's older", sol, usd, (now - 11, now), SAMPLE, expect=apart),
+        price_case("refresh price: a minute ahead of the chain's clock", sol, usd, (ahead - 3, ahead), SAMPLE),
+        price_case("refresh price: refuses more than a minute ahead", sol, usd, (ahead + 1, ahead - 3), SAMPLE, expect=apart),
+        price_case("refresh price: refuses the largest time", sol, usd, (2**63 - 1, 2**63 - 1), SAMPLE, expect=apart),
+        price_case("refresh price: exponents that differ", (2512, -2), (99_980_001_234, -11)),
+        price_case("refresh price: exponents above 0", (2512, 3), (9, 1)),
+        price_case("refresh price: a product that needs 128 bits", (6_512_345_678_901_234, -11), (99_980_001, -8)),
+        price_case("refresh price: a token worth far less than the other", (1234, -12), (6_512_345_678_901, -8), t=terms | {"price_unit": 10**19}),
+        price_case("refresh price: ten to the 19th below", (3, -16), (2, 0), t=terms | {"price_unit": 10**19}),
+        price_case("refresh price: ten to the 18th below", (3, -15), (2, 0), t=terms | {"price_unit": 10**19}),
+        price_case("refresh price: ten to the 19th above", (1, 22), (1, 0), t=terms | {"price_unit": 1}),
+        price_case("refresh price: ten to the 18th above", (1, 21), (1, 0), t=terms | {"price_unit": 1}),
+        price_case("refresh price: refuses one that rounds to 0", (1, -8), (3 * 10**15, -8), expect="Custom(6011)"),
+        price_case("refresh price: refuses one far below 0", (1, -30), (1, 8), expect="Custom(6011)"),
+        price_case("refresh price: refuses the smallest exponent", (1, -2**31), (1, 2**31 - 1), expect="Custom(6011)"),
+        price_case("refresh price: refuses one that does not fit", (2**63 - 1, 0), (1, 0), expect="ArithmeticOverflow"),
+        price_case("refresh price: refuses the largest exponent", (1, 2**31 - 1), (1, -2**31), expect="ArithmeticOverflow"),
+        price_case("refresh price: a unit that turns the power of ten around", (15, 4), (10, 0), t=terms | {"price_unit": 10**17}),
+        price_case("refresh price: refuses a unit that is too large for the power of ten", (15, 6), (10**15, 0), t=terms | {"price_unit": 10**17}, expect="ArithmeticOverflow"),
+    ]
+    # Two pairs of real prices, 50 seconds apart, in which both tokens are worth the same and fell together. One of each would say that the collateral lost 6%, or won it.
+    out += [price_case(f"refresh price: refuses {what} of now with {other} of 50 seconds ago", c, l, times, SAMPLE, expect=apart) for what, other, c, l, times in [
+        ("a collateral's price", "a loan's", (94 * 10**8, -8), (100 * 10**8, -8), (now, now - 50)), ("a loan's price", "a collateral's", (100 * 10**8, -8), (94 * 10**8, -8), (now - 50, now))]]
+    # Whoever owes brought the last price of the loan with an older one of the collateral. That does not keep a newer pair out, though its loan's price is older than that one.
+    out.append(price_case("refresh price: a pair with one old price does not keep a newer pair out", (12 * 10**8, -8), usd, (now - 2, now - 2), SAMPLE | {"priced": now - 11}))
+    rng = random.Random(23)
+    for i in range(12):
+        exponents = rng.randint(-12, -2), rng.randint(-12, -2)
+        t = terms | {"price_unit": 10 ** rng.randint(3, 12)}
+        pair = [rng.getrandbits(rng.randint(20, 52)) + 1 for _ in range(2)]
+        got = priced_at(*zip(pair, exponents), t)
+        raw = Fraction(t["price_unit"] * pair[0], pair[1])
+        out.append(price_case(f"refresh price: random {i}", *zip(pair, exponents), t=t, expect="ArithmeticOverflow" if got > TOP or (raw >= 2**64 and exponents[0] - exponents[1] < 3) else None if got else "Custom(6011)"))
+    # An account in the bytes that Pyth's own Rust library, `pyth-solana-receiver-sdk` 2.0.0, writes for it: 25.12345678, published 10 seconds ago. The second is the
+    # same, signed by five guardians.
+    theirs = ["22f123639d7ef4cd" + "09" * 32 + level + SOL[2:] + "4e5abf950000000087d6120000000000f8ffffff7642556500000000754255650000000001f9029500000000824f12000000000003a3e11100000000" + rest
+              for level, rest in (("01", "00"), ("0005", ""))]
+    assert all(len(x) == 268 for x in theirs) and 0x65554276 == now - 10
+    out.append(case("refresh price: an account that Pyth's own library wrote", now=now, data=[tags["price"]], accounts=rows(prices(["0x" + theirs[0]], cheap)),
+                    after=ends(SAMPLE | {"price": priced_at((2_512_345_678, -8), (99_980_001, -8)), "priced": now - 10})))
+    out.append(case("refresh price: refuses one that Pyth's own library wrote as partly verified", now=now, data=[tags["price"]], accounts=rows(prices(["0x" + theirs[1]], cheap)), expect="InvalidAccountData"))
+    for size, change in (("a byte less than Pyth gives it", lambda d: d[:-1]), ("a byte more", lambda d: d + ["u8:0"])):
+        out.append(case(f"refresh price: takes accounts with {size}", now=now, data=[tags["price"]], accounts=rows(prices(change(dear), change(cheap))), after=ends(newer)))
+    other = terms | {"pyth": COMPATIBLE}
+    w = prices(dear, cheap, t=other)
+    out.append(case("refresh price: from Pyth's other program, when the market names it", now=now, data=[tags["price"]],
+                    accounts=rows({k: r | ({"owner": COMPATIBLE} if k.endswith("_price") else {}) for k, r in w.items()}), after=ends(newer, other)))
 
     used = sample()
-    opening = {k: used[k] for k in ("mallory", "creator", "oracle0", "loan_mint", "collateral_mint", "other_market")} | {
+    opening = {k: used[k] for k in ("mallory", "creator", "loan_mint", "collateral_mint", "other_market")} | {
         "user": {"signer": True, "writable": True, "lamports": 10**10}, "market": used["market"] | {"writable": False}, "position": {"pda": ["str:position", "key:market", "key:user"], **NEW}, "system": {},
         **hide({k: used[k] for k in ("loan_vault", "collateral_vault")})}
     out += broken("open", [tags["open"]], opening, {"after": {"position": {"data": position_data(), "owner": "program", "lamports": rent(position_size)}, "user": {"lamports": 10**10 - rent(position_size)}}}, [
@@ -1351,6 +1475,7 @@ def lending_app():
                   wrongs("remove", [("one unit that the loan needs", "Custom(6003)", [tags["remove"], f"u64:{most_out + 1}"]),
                                     ("more than the position has", "Custom(6006)", [tags["remove"], f"u64:{collateral + 1}"]),
                                     ("a price that is too old", "Custom(6002)", {"market": {"data": market_data(SAMPLE | {"priced": now - 61})}}),
+
                                     ("no price at all", "Custom(6002)", {"market": {"data": market_data(SAMPLE | {"price": 0, "priced": now})}}), *lengths("remove", 1)]), now=now)
     out.append(case("remove collateral: all of it without a loan, though the price is old", now=now, data=[tags["remove"], "u64:900"],
                     accounts=rows(given("remove", world(books(cash=5, supply=5, debt=7, updated=start, priced=0), 5, 900, 0)))
@@ -1369,6 +1494,7 @@ def lending_app():
         ("a loan without collateral", "Custom(6003)", {"position": {"data": position_data(supply, 0, 0)}}),
         ("a loan of nothing", "Custom(6001)", [tags["borrow"], "u64:0"]),
         ("a price that is too old", "Custom(6002)", {"market": {"data": market_data(SAMPLE | {"priced": now - 61})}}),
+
         ("no price at all", "Custom(6002)", {"market": {"data": market_data(SAMPLE | {"price": 0, "priced": now})}}),
         ("more than there is", "Custom(6005)", [tags["borrow"], f"u64:{vault + 1}"]), *lengths("borrow", 1)], now=now)
 
@@ -1430,6 +1556,7 @@ def lending_app():
         ("a loan that is covered", "Custom(6004)", {"market": {"data": market_data(low | {"price": 12_500_000})}}),
         ("a loan of nothing", "Custom(6004)", {"position": {"data": position_data(supply, collateral, 0)}}),
         ("a price that is too old", "Custom(6002)", {"market": {"data": market_data(low | {"priced": now - 61})}}),
+
         ("no price at all", "Custom(6002)", {"market": {"data": market_data(low | {"price": 0, "priced": now})}}), *lengths("liquidate", 1, 0)], now=now)
 
     def liquidate_case(name, b, most, held, at=now, t=terms, owner="mallory", expect=None, **kw):
@@ -1493,9 +1620,9 @@ def lending_app():
     # --- Stories: each case starts from what the one before it must have left, so together they are one long use by three
     # people who do anything they like, while time passes and the price moves.
     all_lost = []
-    for seed, chosen in enumerate([500, 502, 505, 513, 517, 520]):  # in each of these someone is liquidated
+    for seed, chosen in enumerate([610, 621, 698, 708, 721, 754, 846]):  # in each of these someone is liquidated
         rng = random.Random(chosen)
-        t = dict(terms, price_unit=rng.choice([1, 10**6, ONE]), above=rng.choice([ONE, 3 * ONE]), price_lasts=10**7)
+        t = dict(terms, price_unit=rng.choice([1, 10**6, ONE]), above=rng.choice([ONE, 3 * ONE]), price_lasts=600)
         fair = rng.choice([1, 3, 25]) * t["price_unit"] // rng.choice([1, 2])
         fair = max(fair, 2)
         at = start
@@ -1508,9 +1635,10 @@ def lending_app():
             ending = i >= steps
             what = rng.choice(["deposit", "deposit", "withdraw", "add", "add", "remove", "borrow", "borrow", "borrow", "borrow", "repay", "liquidate", "price", "wait"])
             name = rng.choice(list(people))
-            crash = bool(soon)
-            if soon:  # what often follows a loan, or few would ever be liquidated
+            crash = False
+            if soon:  # what often follows a loan, or few would ever be liquidated, and a new price after a while
                 what = soon.pop(0)
+                crash, what = what != "refresh", "price" if what == "refresh" else what
             if ending:  # everyone repays, then everyone leaves
                 name = list(people)[i % 3]
                 what = ["repay", "remove", "withdraw"][(i - steps) // 3]
@@ -1520,6 +1648,8 @@ def lending_app():
             held, was = who["held"], accrue(b, at, t)
             if what == "wait":
                 at += rng.choice([1, 60, day, 30 * day])
+                if rng.random() < 0.7:
+                    soon = ["refresh"]
                 continue
             tokens = dict(b=b, t=t, all_collateral=sum(p["held"][1] for p in people.values()), have_loan=who["loan"], have_collateral=who["collateral"], owner=name)
             error, target, after_b, price = None, name, was, None
@@ -1527,7 +1657,12 @@ def lending_app():
             new = list(held)
             if what == "price":
                 price = max(1, int(fair * (rng.uniform(0.3, 0.8) if crash else rng.uniform(0.7, 1.3))))
-                numbers, after_b = [price], b | {"price": price, "priced": at}
+                # The loan's token is worth a dollar, give or take, and the collateral what makes this price of it.
+                dollar = rng.randint(99_000_000, 101_000_000)
+                worth_ = max(1, price * dollar * 1000 // t["price_unit"]), dollar
+                times = at - rng.randint(0, 5), at - rng.randint(0, 5)
+                fresh_ = min(times) > b["priced"]
+                numbers, after_b = [], b | {"price": priced_at((worth_[0], -8), (dollar, -8), t), "priced": min(times)} if fresh_ else b
             elif what == "deposit":
                 most = rng.randint(1, max(who["loan"] // 2, 1)) if i else 5 * 10**7
                 shares, cost = bought(was, most)
@@ -1585,7 +1720,12 @@ def lending_app():
             if not error and loan_in > who["loan"]:
                 error = "Custom(1)"
             tokens["owner"] = target
+            stale = at - b["priced"] > t["price_lasts"]
+            if stale and (what == "liquidate" or (what == "remove" and held[2]) or (what == "borrow" and error not in ("Custom(6001)", "Custom(6005)"))):
+                error = "Custom(6002)"
             w = world(tokens.pop("b"), *held, **tokens)
+            if what == "price":
+                w |= {f"{k}_price": {"owner": PYTH, "data": quote(feed, p, p // 100, time=x)} for k, feed, p, x in zip(("collateral", "loan"), (SOL, USDC), worth_, times)}
             # The person who asks is `user` in the accounts, and the position's owner may be someone else.
             swap = lambda x: json.loads(json.dumps(x).replace('"user"', f'"{name}"').replace("key:user", f"key:{name}").replace(",user,", f",{name},"))
             w = swap(given(what, w))

@@ -252,6 +252,6 @@ test "a full market still lets everyone repay and leave" (seed: u64, mut random:
 }
 
 test "the part of a market's account that changes is `Books`" (seed: u64) {
-    assert Market.size() == BOOKS_AT + Books.size() + 32 + 8 + 5 * 32 + 9 * 8
+    assert Market.size() == BOOKS_AT + Books.size() + 32 + 8 + 7 * 32 + 2 + 10 * 8
     assert Position.size() == DEBT_SHARES_AT + 8
 }
