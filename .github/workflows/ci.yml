@@ -1,6 +1,13 @@
 name: ci
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -44,6 +51,8 @@ jobs:
       - run: scripts/guide.sh check
       # Random uses of the three applications, others each time. The seed is the number of the run.
       - run: scripts/stories.sh "$GITHUB_RUN_NUMBER" 5
+      # Accounts that an attacker would swap in, also others each time.
+      - run: scripts/hostile.sh "$GITHUB_RUN_NUMBER"
       # Every program has the bytes that were committed, whichever machine built them.
       - run: scripts/reproduce.sh
       # The same random instructions give the same results in every implementation.
