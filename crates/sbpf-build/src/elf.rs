@@ -123,6 +123,27 @@ pub fn inspect(b: &[u8]) -> Result<Image, BadImage> {
     Ok(image)
 }
 
+/// The sBPF version of any program, not only v3.
+pub fn version(b: &[u8]) -> Result<u32, BadImage> {
+    u32_at(b, 48)
+}
+
+/// Instructions in the code of any version, for comparing programs this crate did not build.
+pub fn count_instructions(b: &[u8]) -> Result<usize, BadImage> {
+    let phoff = u64_at(b, 32)? as usize;
+    for i in 0..usize::from(u16_at(b, 56)?) {
+        let p = phoff + i * 56;
+        if u32_at(b, p)? != 1 || u32_at(b, p + 4)? & 1 == 0 {
+            continue;
+        }
+        let (off, len) = (u64_at(b, p + 8)? as usize, u64_at(b, p + 32)? as usize);
+        let Some(code) = off.checked_add(len).and_then(|end| b.get(off..end)) else { return bad("truncated code") };
+        // The second half of a 64-bit load has opcode 0, which no real instruction has.
+        return Ok(code.chunks_exact(8).filter(|ins| ins[0] != 0).count());
+    }
+    bad("no code segment")
+}
+
 /// The largest frame in an object compiled with `-fstack-size-section`, in bytes.
 pub fn largest_frame(object: &[u8]) -> Result<u64, BadImage> {
     let shoff = u64_at(object, 40)? as usize;

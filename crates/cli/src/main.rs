@@ -1,6 +1,7 @@
 mod bench;
 mod commands;
 mod scenario;
+mod trace;
 
 const USAGE: &str = "\
 blood-solana: Solana programs written in Blood

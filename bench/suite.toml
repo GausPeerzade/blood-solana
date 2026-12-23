@@ -1,0 +1,15 @@
+# Every implementation in a group runs the same cases.toml: same accounts, data and expectations.
+
+[[group]]
+name = "baseline"
+cases = "programs/blood/counter/cases.toml"
+implementation = [
+  { label = "Rust, inline", cargo = "baseline/handler", features = ["inline"], target = "sbpf-solana-solana", before = "baseline/extract.py" },
+  { label = "Rust, external", cargo = "baseline/handler", features = ["external_rust"], target = "sbpf-solana-solana" },
+  { label = "Blood, external", cargo = "baseline/handler", features = ["external_blood"], target = "sbpf-solana-solana" },
+]
+
+[[group]]
+name = "counter"
+cases = "programs/blood/counter/cases.toml"
+implementation = [{ label = "Blood", blood = "counter" }]

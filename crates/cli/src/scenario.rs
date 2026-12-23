@@ -13,7 +13,7 @@ use solana_signer::Signer;
 use solana_transaction::Transaction;
 use std::collections::BTreeMap;
 
-const PROGRAM: [u8; 32] = [7; 32];
+pub const PROGRAM: [u8; 32] = [7; 32];
 const TOKEN: &str = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 
 #[derive(Deserialize)]
@@ -90,7 +90,6 @@ struct After {
 
 pub struct Outcome {
     pub units: u64,
-    pub logs: Vec<String>,
 }
 
 /// Names to addresses for one case. Plain names hash to a fixed keypair, so runs are identical.
@@ -181,6 +180,11 @@ fn token_account(mint: Address, owner: Address, amount: u64) -> Vec<u8> {
 impl Case {
     /// Runs the case on a fresh VM. `Err` says which expectation failed.
     pub fn run(&self, program: &[u8]) -> Result<Outcome, String> {
+        self.run_on(program, LiteSVM::new())
+    }
+
+    /// Runs the case on `svm`, which must be new.
+    pub fn run_on(&self, program: &[u8], mut svm: LiteSVM) -> Result<Outcome, String> {
         let program_id = Address::new_from_array(PROGRAM);
         let mut world = World { addresses: BTreeMap::new(), bumps: BTreeMap::new() };
         for a in self.accounts.iter().filter(|a| !a.again) {
@@ -202,7 +206,6 @@ impl Case {
             }
         }
 
-        let mut svm = LiteSVM::new();
         svm.add_program(program_id, program).map_err(|e| format!("the VM refused the program: {e:?}"))?;
         if let Some(now) = self.now {
             let mut clock = svm.get_sysvar::<solana_clock::Clock>();
@@ -279,7 +282,7 @@ impl Case {
                 }
             }
         }
-        Ok(Outcome { units: meta.compute_units_consumed, logs: meta.logs })
+        Ok(Outcome { units: meta.compute_units_consumed })
     }
 }
 
