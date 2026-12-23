@@ -162,7 +162,7 @@ pub fn retarget(ir: [u8], options: Options, mut traps: Vec<Trap>) -> std.bytes.B
                 if after < end && close < end { note(mut traps, symbol, ir[after + 1..close]) }
             }
         }
-        if wide < end { wide_product(mut e, ir, start, wide, end) }
+        if wide < end { wide_product(mut e, ir, start, wide, end)? }
         if scope is .ExportWrapper { drop_volatile(mut e, ir, start, if name < end { name } else { end }) }
         if name < end { name = names(mut e, ir, start, name, end, scope is .ExportWrapper)? }
     }
@@ -183,7 +183,7 @@ priv fn note(mut traps: Vec<Trap>, name: [u8], params: [u8]) {
 
 /// A product of two widened `u64`s as a call of the runtime's, which inlines. The backend has only a
 /// function for 128 bits by 128, at more than twice the units.
-priv fn wide_product(mut e: Edit, ir: [u8], start: u64, at: u64, end: u64) {
+priv fn wide_product(mut e: Edit, ir: [u8], start: u64, at: u64, end: u64) fails { sbpf.Error } {
     let before: [u8] = ir[start..at]
     let left = at + "i128 ".len()
     let right = std.bytes.find(ir, left, end, ", ") + 2
@@ -194,6 +194,8 @@ priv fn wide_product(mut e: Edit, ir: [u8], start: u64, at: u64, end: u64) {
     if !std.bytes.starts_with(ir[left + 3..end], "_l_") { return }
     if !std.bytes.starts_with(ir[right..end], b"%m") { return }
     if right + 3 > end || ir[right + 2] != kind || !std.bytes.starts_with(ir[right + 3..end], "_r_") { return }
+    // Rewritten to the end of the line, so nothing in it may be left for others to rewrite.
+    if std.bytes.find_byte(ir, start, end, '@') < end { fail sbpf.Error { message: "a 128-bit product shares a line with a name: this build understands only the IR Blood 0.0.19 emits" } }
     e.put(ir, at - op.len(), left, " = call i128 @__bls_mul_wide(i128 ")
     e.put(ir, right, right, "i128 ")
     e.put(ir, end, end, ")")

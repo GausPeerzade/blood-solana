@@ -195,12 +195,19 @@ priv fn results_json(rows: Vec<Row>) -> str fails { sbpf.Error } {
     "${text.trim()}\n"
 }
 
-/// Fails unless the published results still hold for every Blood program: the same units for every
-/// case and the same size. Groups are independent, so they run side by side. Building the other implementations takes long and they do not change.
+/// Fails unless the published results still hold for every Blood program: the same units for every case, the same
+/// size and the same number of instructions. Groups are independent, so they run side by side. The other
+/// implementations are not built again, because that takes long: only that they have a row is checked. Memory and
+/// rebuild times are not measured again either.
 priv fn check(tools: sbpf.Toolchain, root: str, groups: Vec<Group>) needs { Machine, std.tasks.Tasks } fails { sbpf.Error } {
     let path = "$root/bench/results/results.json"
     let text = read_utf8(path)?
     let published = std.json.decode<Vec<Row>>(text) catch { std.json.Bad { .. } => fail sbpf.Error { message: "$path does not hold the results of a benchmark" } }
+    known(groups, published)?
+    let shown_path = "$root/bench/results/RESULTS.md"
+    if std.bytes.of_str(read_utf8(shown_path)?) != table(published).into_vec() {
+        fail sbpf.Error { message: "bench/results/RESULTS.md is not the table of results.json. Both are written by `blood-solana benchmark`" }
+    }
     let helper = helper_path()
     let reports = std.tasks.par_map_dynamic(groups, 1, { g => try check_group(tools, helper, root, g, published) })
     let stale: Vec<str> = []
@@ -217,6 +224,29 @@ priv fn check(tools: sbpf.Toolchain, root: str, groups: Vec<Group>) needs { Mach
     fail sbpf.Error {
         message: "bench/results no longer describes this source (${std.text.join(stale, ", ")}). If the change is meant, run `blood-solana benchmark` and commit the results"
     }
+}
+
+/// Fails if the rows are not one for each implementation of the suite, each with the cases to report.
+priv fn known(groups: Vec<Group>, published: Vec<Row>) fails { sbpf.Error } {
+    let count: u64 = 0
+    for g in groups { count += g.implementations.len() }
+    for n in 0..published.len() {
+        let r = published[n]
+        let listed = for g in groups {
+            if g.name == r.group && g.implementations.any({ i => i.label == r.label }) { break true }
+        } else { false }
+        if !listed { fail sbpf.Error { message: "bench/results has a row for ${r.group} (${r.label}), which is not in bench/suite.toml" } }
+        for m in 0..n {
+            if published[m].group == r.group && published[m].label == r.label { fail sbpf.Error { message: "bench/results has two rows for ${r.group} (${r.label})" } }
+        }
+        // Rows of a group follow each other, so its first is before this one.
+        for m in 0..n {
+            if published[m].group != r.group { continue }
+            let first = [c.case.clone() for c in published[m].measured]
+            for c in r.measured { if !first.contains(c.case) { fail sbpf.Error { message: "bench/results has the case `${c.case}` for ${r.group} (${r.label}) only" } } }
+        }
+    }
+    if published.len() != count { fail sbpf.Error { message: "bench/results has ${published.len()} rows, and bench/suite.toml $count implementations" } }
 }
 
 /// The lines for one group, and what no longer matches.
@@ -244,6 +274,12 @@ priv fn check_group(tools: sbpf.Toolchain, helper: str, root: str, g: Group, pub
             if r.group == g.name && r.label == i.label { break Option<Row>.Some(r.clone()) }
         } else { Option<Row>.None }
         report.compare(g.name, "bytes", bytes.len(), if row is .Some(r) { .Some(r.file_bytes) } else { .None })
+        report.compare(g.name, "instructions", sbpf.elf.count_instructions(bytes)?, if row is .Some(r) { .Some(r.instructions) } else { .None })
+        if row is .Some(r) {
+            for m in r.measured {
+                if !cases.any({ c => c.name == m.case }) { fail sbpf.Error { message: "bench/results has the case `${m.case}` for ${g.name}, which ${g.cases} does not have" } }
+            }
+        }
         let outcomes = run_cases(mut vm, mut keys, cases, bytes, false)?
         for n in 0..cases.len() {
             let units = outcomes[n].units() catch { e => fail sbpf.Error { message: "${g.name}, case `${cases[n].name}`: ${e.message}" } }

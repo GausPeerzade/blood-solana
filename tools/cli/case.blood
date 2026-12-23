@@ -185,6 +185,10 @@ priv fn first_named(accounts: Vec<AccountSpec>, end: u64, name: str) -> Option<u
 
 /// Refuses a case that says something the run would quietly ignore.
 pub fn Case.validate(c: Case) fails { sbpf.Error } {
+    for b in std.bytes.of_str(c.name) {
+        if b < ' ' { fail sbpf.Error { message: "its name must be one line of text" } }
+    }
+    if c.log is .Some("") { fail sbpf.Error { message: "every line of the log contains an empty `log`" } }
     for i in 0..c.accounts.len() {
         let a = c.accounts[i]
         let reserved = is_reserved(a.name)
@@ -207,6 +211,8 @@ pub fn Case.validate(c: Case) fails { sbpf.Error } {
             "is a program-derived address, which cannot sign a transaction"
         } else if a.lamports is .Some(0) {
             "has no lamports, so it would not exist; write `missing = true`"
+        } else if a.on_curve && a.pda.is_none() {
+            "is `on_curve`, which only a `pda` can be"
         } else if a.again && first.is_none() {
             "is `again` but not listed before"
         } else {

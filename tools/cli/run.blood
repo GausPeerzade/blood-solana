@@ -156,6 +156,8 @@ priv fn nth_set(c: Case, n: u64) -> str {
 
 priv fn world_of(c: Case, mut keys: Keys) -> World fails { sbpf.Error } {
     let w = World { addresses: Map.new(), bumps: Map.new() }
+    // Two accounts at one address would overwrite each other.
+    let taken: Vec<(str, [u8; 32])> = [("program", PROGRAM), ("system", SYSTEM_PROGRAM), ("token", TOKEN_PROGRAM), (FEE_PAYER, keys.address(FEE_PAYER))]
     for a in c.accounts {
         if a.again { continue }
         let address: [u8; 32] = if a.pda is .Some(fields) {
@@ -174,6 +176,10 @@ priv fn world_of(c: Case, mut keys: Keys) -> World fails { sbpf.Error } {
             keys.address(a.name)
         }
         if w.addresses.contains(a.name) { fail sbpf.Error { message: "account `${a.name}` is listed twice; write `again = true`" } }
+        for (other, same) in taken {
+            if same == address { fail sbpf.Error { message: "accounts `$other` and `${a.name}` have the same address; list it once, and again with `again = true`" } }
+        }
+        taken.push((a.name.clone(), address))
         w.addresses.insert(a.name.clone(), address)
     }
     w
@@ -197,8 +203,26 @@ priv fn request_of(c: Case, w: World, mut keys: Keys) -> Request fails { sbpf.Er
     }
     let wanted: Vec<[u8; 32]> = []
     for after in c.after { wanted.push(w.address(after.name)?) }
-    Request { program: PROGRAM, now: c.now, accounts, signers, metas, data: w.bytes(c.data)?, wanted }
+    let data = w.bytes(c.data)?
+    let size = transaction_size(signing, metas, data.len())
+    if size > MAX_TRANSACTION { fail sbpf.Error { message: "needs a transaction of $size bytes, and the network takes at most $MAX_TRANSACTION" } }
+    Request { program: PROGRAM, now: c.now, accounts, signers, metas, data, wanted }
 }
+
+/// What fits into one packet.
+const MAX_TRANSACTION: u64 = 1232
+
+/// The bytes of the transaction that holds one instruction with `data` bytes of data.
+priv fn transaction_size(signing: Vec<[u8; 32]>, metas: Vec<Meta>, data: u64) -> u64 {
+    let keys = signing.clone()
+    keys.push(PROGRAM)
+    for m in metas { if !keys.contains(m.address) { keys.push(m.address) } }
+    // Signatures, three counts of the header, addresses, a recent block, and one instruction.
+    counted(signing.len(), 64) + 3 + counted(keys.len(), 32) + 32 + 1 + 1 + counted(metas.len(), 1) + counted(data, 1)
+}
+
+/// `n` items of `size` bytes, after their number in groups of seven bits.
+priv fn counted(n: u64, size: u64) -> u64 { (if n < 0x80 { 1u64 } else if n < 0x4000 { 2 } else { 3 }) + n * size }
 
 priv fn outcome_of(c: Case, w: World, run: Run) -> Outcome {
     try {

@@ -35,3 +35,26 @@ test "reads the address the Solana CLI prints" {
     assert program_id("{\"programId\": \"abc\", \"signature\": null}")? == "abc"
     assert (try program_id("{}")).is_err()
 }
+
+test "subscriptions go to the node that the programs go to" {
+    let nodes: [(str, str); 6] = [
+        ("localhost", "ws://localhost:8900/"),
+        ("http://127.0.0.1:18899", "ws://127.0.0.1:18900/"),
+        ("http://127.0.0.1:18899/x", "ws://127.0.0.1:18900/"),
+        ("http://localhost", "ws://localhost/"),
+        ("d", "wss://api.devnet.solana.com/"),
+        ("https://api.testnet.solana.com", "wss://api.testnet.solana.com/"),
+    ]
+    for (url, node) in nodes {
+        assert is_test_network(url)
+        assert subscriptions(url) == node
+    }
+}
+
+test "only a workspace without tests may end as one" {
+    let none = "refused : no matching tests\nlisted=0 picked=0 executed=0 passed=0 failed=0 skipped=0 refused=1\n"
+    assert had_no_tests("query-v2 test scope=workspace\n", none)
+    assert !had_no_tests("", "refused a test: [check] rejected type_mismatch: no matching tests\nlisted=0 picked=15 executed=0 passed=14 failed=0 skipped=0 refused=1\n")
+    assert !had_no_tests("", "refused a: x\n$none")
+    assert !had_no_tests("", "")
+}

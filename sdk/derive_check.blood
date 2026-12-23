@@ -638,12 +638,15 @@ priv fn members_of(mut b: std.meta.Builder, s: std.meta.Schema, d: Declared) -> 
     let before = "${json_docs(d.doc)}\"accounts\":[${std.text.join(accounts, ",")}],\"args\":[${std.text.join(args, ",")}],\"types\":["
     let parts: Vec<std.meta.Expr> = [std.meta.str_lit(mut b, before)]
     let layout = std.meta.declared_use(s, "solana.Record")?
-    let named: Vec<str> = []
+    // Two layouts can have the same name in different namespaces. Both are told, and then an IDL refuses them.
+    let told: Vec<str> = []
     for slot in d.slots {
         let .Some(ty) = slot.layout else { continue }
-        if named.contains(slot.layout_name) { continue }
-        if named.len() != 0 { parts.push(std.meta.str_lit(mut b, ",")) }
-        named.push(slot.layout_name.clone())
+        let std.meta.TyNode.Named { def, .. } = std.meta.ty_node(s, ty) else { continue }
+        let path = std.meta.def_info(s, def).path
+        if told.contains(path) { continue }
+        if told.len() != 0 { parts.push(std.meta.str_lit(mut b, ",")) }
+        told.push(path)
         parts.push(quote { $layout.describe::<$(ty)>() })
     }
     parts.push(std.meta.str_lit(mut b, "]"))

@@ -7,22 +7,26 @@ priv fn build_side_by_side(tools: sbpf.Toolchain, root: str, programs: [Program]
 }
 
 /// The build in `answer`, once Solana's loader has checked it.
-priv fn checked(name: str, answer: std.Result<sbpf.Build, sbpf.Error>, mut vm: Vm) -> sbpf.Build fails { sbpf.Error } {
+priv fn checked(name: str, answer: std.Result<sbpf.Build, sbpf.Error>, mut vm: Vm) -> sbpf.Build needs { std.sys.Fs } fails { sbpf.Error } {
     let built = match answer {
         .Ok(b) => b.clone()
         .Err(e) => fail sbpf.Error { message: "$name: ${e.message}" }
     }
-    vm.accepts(built.bytes) catch { e => fail sbpf.Error { message: "$name: ${e.message}" } }
+    accepted(name, built, mut vm)?
     built
+}
+
+/// Has Solana's loader check a build, and removes the program if it is refused.
+priv fn accepted(name: str, built: sbpf.Build, mut vm: Vm) needs { std.sys.Fs } fails { sbpf.Error } {
+    vm.accepts(built.bytes) catch { e => {
+        let _ = try std.sys.Fs.remove(built.path)
+        fail sbpf.Error { message: "$name: ${e.message}" }
+    } }
 }
 
 /// Builds a program and has Solana's loader check it.
 pub fn build_one(tools: sbpf.Toolchain, mut vm: Vm, root: str, name: str, out: str, options: sbpf.retarget.Options) -> sbpf.Build needs { std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
-    try {
-        let built = sbpf.build(tools, root, name, out, options)?
-        vm.accepts(built.bytes)?
-        built
-    } catch { e => fail sbpf.Error { message: "$name: ${e.message}" } }
+    checked(name, try sbpf.build(tools, root, name, out, options), mut vm)?
 }
 
 pub fn build(args: Vec<str>) needs { Machine, std.os.Libc, std.tasks.Tasks } fails { sbpf.Error } {
@@ -48,12 +52,12 @@ pub fn build(args: Vec<str>) needs { Machine, std.os.Libc, std.tasks.Tasks } fai
 pub fn test_programs(args: Vec<str>) needs { Machine, std.os.Libc, std.tasks.Tasks } fails { sbpf.Error } {
     let root = root()?
     let (picked, options) = select(root, args)?
+    let by_name = args.any({ a => !a.starts_with("-") })
     let tools = compilers()?
     let host = sbpf.run(sbpf.Job { argv: [tools.blood.clone(), "test"], folder: root.clone(), env: .Some(tools.blood_env.clone()) })?
     say(host.stdout)?
     say(host.stderr)?
-    // Exit status 2 is "no test matched", which is fine for a workspace that has none.
-    if !host.ok && host.status != "exit status: 2" { fail sbpf.Error { message: "Blood tests failed" } }
+    if !host.ok && !had_no_tests(sbpf.text(host.stdout), sbpf.text(host.stderr)) { fail sbpf.Error { message: "Blood tests failed" } }
 
     let vm = Vm.open(helper_path())?
     defer Vm.close(move vm)
@@ -67,12 +71,13 @@ pub fn test_programs(args: Vec<str>) needs { Machine, std.os.Libc, std.tasks.Tas
         for i in 0..some.len() {
             let name = some[i].name
             let file = "${some[i].folder}/cases.toml"
+            let built = checked(name, answers[i], mut vm)?
             if !is_file(file) {
+                if by_name { fail sbpf.Error { message: "$name has no cases.toml, so nothing was run" } }
                 say("$name: no cases.toml\n")?
                 continue
             }
             let cases = load_cases(file)?
-            let built = checked(name, answers[i], mut vm)?
             let outcomes = run_cases(mut vm, mut keys, cases, built.bytes, false)?
             ran += cases.len()
             failed += report(name, cases, outcomes)?
@@ -81,6 +86,18 @@ pub fn test_programs(args: Vec<str>) needs { Machine, std.os.Libc, std.tasks.Tas
     }
     say("$ran on-chain cases, $failed failed\n")?
     if failed > 0 { fail sbpf.Error { message: "on-chain cases failed" } }
+}
+
+/// Whether `blood test` refused only because the workspace has no tests, which is fine. It ends in the same way when a
+/// test does not compile.
+priv fn had_no_tests(stdout: str, stderr: str) -> bool {
+    let refused: Vec<str> = []
+    let none_picked = false
+    for line in "$stdout\n$stderr".lines() {
+        if line.starts_with("refused") { refused.push(line.clone()) }
+        if line.starts_with("listed=") && line.contains(" picked=0 ") && line.contains(" failed=0 ") { none_picked = true }
+    }
+    none_picked && refused.len() == 1 && refused[0].contains("no matching tests")
 }
 
 /// Prints a line for each case, and gives how many failed.
@@ -101,7 +118,7 @@ priv fn report(name: str, cases: Vec<Case>, outcomes: Vec<Outcome>) -> u64 needs
 }
 
 pub fn verify(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error } {
-    if !(args.len() == 1 || args.len() == 3 && args[1] == "--against") {
+    if !(args.len() == 1 || args.len() == 3 && args[1] == "--against") || args[0].starts_with("-") {
         fail sbpf.Error { message: "usage: blood-solana verify PROGRAM [--against FILE]" }
     }
     let against: Option<str> = if args.len() == 3 { .Some(absolute(args[2])?) } else { .None }
@@ -144,7 +161,8 @@ pub fn deploy(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error 
     verify([name.clone()])?
     let folder = "${root()?}/build/verify-1"
     let program = "$folder/$name.so"
-    let argv: Vec<str> = [solana(), "program", "deploy", "--output", "json", "--url", url.clone()]
+    // Without `--ws` the CLI would take the address for subscriptions from the user's configuration.
+    let argv: Vec<str> = [solana(), "program", "deploy", "--output", "json", "--url", url.clone(), "--ws", subscriptions(url)]
     if args.len() == 5 {
         argv.push("--program-id")
         argv.push(args[4].clone())
@@ -180,6 +198,23 @@ priv fn solana() -> str needs { std.sys.Env, std.sys.Fs } {
 priv fn run_solana(argv: Vec<str>, hint: str) -> sbpf.Ran needs { std.sys.Process } fails { sbpf.Error } {
     let program = argv[0]
     sbpf.run(sbpf.Job { argv: argv.clone() }) catch { e => fail sbpf.Error { message: "${e.message.replace("cannot run $program", "cannot run the Solana CLI")}$hint" } }
+}
+
+/// Where a node takes subscriptions, for a `url` that `is_test_network`: a validator on this machine does so on the
+/// next port.
+priv fn subscriptions(url: str) -> str {
+    let full = match url {
+        "localhost" | "l" => "http://localhost:8899"
+        "devnet" | "d" => "https://api.devnet.solana.com"
+        "testnet" | "t" => "https://api.testnet.solana.com"
+        _ => url
+    }
+    let secure = full.starts_with("https://")
+    let authority = full.split("/")[2].clone()
+    let scheme = if secure { "wss" } else { "ws" }
+    let colon = authority.find(":") catch { std.NotFound { .. } => return "$scheme://$authority/" }
+    let port = std.text.parse_u64(authority[colon + 1..]) catch { std.Malformed { .. } | std.Overflow { .. } => return "$scheme://$authority/" }
+    "$scheme://${authority[0..colon]}:${port + 1}/"
 }
 
 /// An allow-list: an unknown address could be a mainnet node. A URL with any part that could make

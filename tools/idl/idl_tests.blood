@@ -136,6 +136,11 @@ test "the tool asks a program, from its source to its IDL" {
         // The workspace was only read.
         assert !exists(std.path.join(root, "programs/tiny/src/blood_solana_idl_facts.blood")) && !exists(std.path.join(root, ".blood"))
 
+        // Two layouts of one name, in one instruction.
+        write(source, "namespace tiny.two\n@derive(solana.Layout) pub struct Pot { @solana.Layout(kind: 9) kind: u8, b: u8 }\nnamespace tiny\n@derive(solana.Layout) pub struct Pot { @solana.Layout(kind: 1) kind: u8, a: u64 }\n@derive(solana.Check) pub struct Go { a: solana.State<Pot>, b: solana.State<tiny.two.Pot> }\npub fn describe() -> str { Go.describe() }\n")?
+        let twins = try generate(root, "tiny", "")
+        assert twins is .Err(e) && e.message.contains("Pot")
+
         write(source, "namespace tiny\npub fn describe() -> str { nothing() }\n")?
         let broken = try generate(root, "tiny", "")
         assert broken is .Err(e) && e.message.contains("nothing")

@@ -124,6 +124,7 @@ pub fn Vm.accepts(mut vm: Vm, program: [u8]) fails { sbpf.Error } {
     let answer = vm.ask(b)?
     let r = AnswerReader { bytes: answer, at: 4 }
     let why = r.text()?
+    r.done()?
     if !why.is_empty() { fail sbpf.Error { message: why } }
 }
 
@@ -140,6 +141,7 @@ pub fn Vm.run(mut vm: Vm, program: [u8], requests: Vec<Request>, traced: bool) -
     let r = AnswerReader { bytes, at: 4 }
     let answers: Vec<Answer> = Vec.with_capacity(requests.len())
     for q in requests { answers.push(read_answer(mut r, q, traced)?) }
+    r.done()?
     answers
 }
 
@@ -181,6 +183,9 @@ priv fn AnswerReader.take(mut r: AnswerReader, n: u64) -> [u8] from { r } fails 
     if r.bytes.len() - r.at < n { fail sbpf.Error { message: "$HELPER gave an answer that is too short" } }
     r.at += n
     r.bytes.view_range(r.at - n, r.at)
+}
+priv fn AnswerReader.done(r: AnswerReader) fails { sbpf.Error } {
+    if r.at != r.bytes.len() { fail sbpf.Error { message: "$HELPER gave an answer that is too long" } }
 }
 priv fn AnswerReader.flag(mut r: AnswerReader) -> bool fails { sbpf.Error } { r.take(1)?[0] != 0 }
 priv fn AnswerReader.count(mut r: AnswerReader) -> u64 fails { sbpf.Error } { std.bytes.load_u32_le(r.take(4)?, 0).to_u64() }

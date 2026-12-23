@@ -13,7 +13,7 @@ priv fn refusal_of(account: str) -> str { refusal("[[case]]\nname = 'x'\naccount
 
 test "refuses cases that would not mean what they say" {
     assert refusal_of("{ name = 'b', data = ['u8:1'] }") == ""
-    let wrong: [(str, str); 10] = [
+    let wrong: [(str, str); 11] = [
         ("{ name = 'token', data = ['u8:1'] }", "existing program"),
         ("{ name = 'a', again = true, lamports = 5 }", "is `again`"),
         ("{ name = 'b', again = true }", "not listed before"),
@@ -24,11 +24,14 @@ test "refuses cases that would not mean what they say" {
         ("{ name = 'b', missing = true, owner = 'program' }", "is `missing`"),
         ("{ name = 'b', pda = ['str:b'], signer = true }", "cannot sign"),
         ("{ name = 'b', lamports = 0, data = ['u8:1'] }", "no lamports"),
+        ("{ name = 'b', on_curve = true }", "only a `pda`"),
     ]
     for (account, why) in wrong { assert refusal_of(account).contains(why) }
     assert refusal("case = []") == "no cases"
     assert refusal("[[case]]\nname = 'x'\n[[case]]\nname = 'x'") == "two cases are named `x`"
     assert refusal("[[case]]\nname = 'x'\nafter.b = { lamports = 1 }") == "case `x`: `after.b` is not one of its accounts"
+    assert refusal("[[case]]\nname = 'x'\nlog = ''").contains("empty `log`")
+    assert refusal("[[case]]\nname = \"x\\nok\"").contains("one line")
 }
 
 test "shows the line of what does not fit" {
@@ -49,6 +52,7 @@ test "takes amounts that TOML's integers cannot hold" {
     assert (c[0].accounts[1].lamports ?? 0) == 9223372036854775808
     assert refusal("[[case]]\nname = 'a'\nafter = { x = { tokens = 9223372036854775808, tokns = 1 } }")
         == "TOML parse error at line 3, column 47\n  |\n3 | after = { x = { tokens = 9223372036854775808, tokns = 1 } }\n  |                                               ^^^^^\nunknown field `tokns`, expected one of `exists`, `data`, `lamports`, `tokens`, `owner`\n"
+    assert refusal("[[case]]\nname = 'a'\naccounts = [{ name = 'b', lamports = 0001-01-01T00:00:00.5 }]").contains("a time has no meaning here")
     assert refusal("now = 18446744073709551616").contains("line 1, column 27\n")
     assert refusal("now = -9223372036854775809").contains("out of range")
     assert refusal("[[case]]\nname = 18446744073709551615").contains("integer `18446744073709551615`, expected a string")

@@ -34,15 +34,21 @@ pub fn absolute(path: str) -> str needs { std.sys.Fs } fails { sbpf.Error } {
     out
 }
 
-/// The programs in the folders that may hold some: each is a package whose entry is `NAME.main`.
-pub fn programs(root: str) -> Vec<Program> needs { std.sys.Fs } {
+/// The programs in the folders that may hold some: each is a package whose entry is `NAME.main`, in a folder
+/// of that name. A package without an entry is a library. One with another entry is refused, not skipped: its
+/// tests would seem to pass.
+pub fn programs(root: str) -> Vec<Program> needs { std.sys.Fs } fails { sbpf.Error } {
     let found: Vec<Program> = []
     for parent in ["$root/programs", "$root/programs/blood"] {
         for entry in std.sys.Fs.list(parent) catch { std.sys.IoError { .. } => continue } {
             let name = entry.name
             let folder = "$parent/$name"
-            let manifest = std.sys.Fs.read_text("$folder/package.blood") catch { std.sys.IoError { .. } | std.Malformed { .. } => continue }
-            if manifest.contains("entry: \"$name.main\"") { found.push(Program { name: name.clone(), folder }) }
+            if !is_file("$folder/package.blood") { continue }
+            let .Some(program) = idl.entry_of(read_utf8("$folder/package.blood")?) else { continue }
+            if program != "$name.main" {
+                fail sbpf.Error { message: "$folder/package.blood has the entry `$program`: a program's entry is its folder's name and `.main`, so `$name.main`" }
+            }
+            found.push(Program { name: name.clone(), folder })
         }
     }
     found.sort_by { a, b => std.text.cmp(a.name, b.name) }
@@ -51,7 +57,7 @@ pub fn programs(root: str) -> Vec<Program> needs { std.sys.Fs } {
 
 /// The programs that `args` name, or all when they name none, and whether `--null-checks` is among them.
 pub fn select(root: str, args: Vec<str>) -> (Vec<Program>, sbpf.retarget.Options) needs { std.sys.Fs } fails { sbpf.Error } {
-    let all = programs(root)
+    let all = programs(root)?
     let options = sbpf.retarget.Options {}
     let picked: Vec<Program> = []
     for a in args {

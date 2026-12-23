@@ -60,3 +60,19 @@ test "pads by characters" {
     assert left("longer", 3) == "longer"
     assert right(42, 5) == "   42"
 }
+
+test "published rows are those of the suite" {
+    let groups: Vec<Group> = [Group { name: "counter", implementations: [Implementation { label: "Blood" }, Implementation { label: "Anchor" }] }]
+    let rows = std.json.decode<Vec<Row>>(PUBLISHED)?
+    known(groups, rows)?
+    let twice = rows.clone()
+    twice.push(rows[0].clone())
+    assert (try known(groups, twice)).is_err()
+    assert (try known(groups, rows.slice(0, 1))).is_err()
+    let other = rows.clone()
+    other[1].group = "noop"
+    assert (try known(groups, other)).is_err()
+    let more = rows.clone()
+    more[1].measured = [Measured { case: "adds two", units: 1, own_units: 1, stack_bytes: 0, heap_bytes: 0 }]
+    assert (try known(groups, more)).is_err()
+}

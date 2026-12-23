@@ -212,18 +212,21 @@ pub fn count_instructions(b: [u8]) -> u64 fails { sbpf.Error } {
     fail bad("no code segment")
 }
 
-/// The largest frame in an object compiled with `-fstack-size-section`, in bytes.
+/// The largest frame in an object compiled with `-fstack-size-section`, in bytes. Fails if it says nothing of frames.
 pub fn largest_frame(object: [u8]) -> u64 fails { sbpf.Error } {
     let first = u64_at(object, 40)?
     if first > object.len() { fail bad("truncated file") }
     let entry = u16_at(object, 58)?
-    let strings = u64_at(object, first + u16_at(object, 62)? * entry + 24)?
+    let names = part(object, first + u16_at(object, 62)? * entry, 64, "section")?
+    let strings = u64_at(names, 24)?
+    let told = false
     let largest: u64 = 0
     for i in 0..u16_at(object, 60)? {
         let s = first + i * entry
         let name = u32_at(object, s)?
         if strings > object.len() || name > object.len() - strings { continue }
         if !std.bytes.starts_with(object[strings + name..], b".stack_sizes\0") { continue }
+        told = true
         let rows = part(object, u64_at(object, s + 24)?, u64_at(object, s + 32)?, "section")?
         // Each row is the function's address, and its frame's size in 7-bit groups, lowest first.
         let at: u64 = 0
@@ -242,5 +245,6 @@ pub fn largest_frame(object: [u8]) -> u64 fails { sbpf.Error } {
             if size > largest { largest = size }
         }
     }
+    if !told { fail bad("the object has no stack sizes") }
     largest
 }

@@ -16,7 +16,7 @@ pub extern service Sys {
 
     priv fn sha256(slices: u64, count: u64, out: u64) -> u64 = "sol_sha256";
 
-    // Not syscalls: the SDK's working memory, by offset. `runtime.rs` defines these as loads and stores
+    // Not syscalls: the SDK's working memory, by offset. `tools/sbpf/runtime.blood` defines these as loads and stores
     // from one pointer, so LLVM knows which of them overlap and drops checks it can prove.
     priv fn slot(off: u64) -> u64 = "__bls_slot";
     priv fn slot_load_u8(off: u64) -> u8 = "__bls_slot_load_u8";

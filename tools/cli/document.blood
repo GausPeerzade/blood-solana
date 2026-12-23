@@ -97,6 +97,8 @@ pub struct Document {
 const WIDE_NUMBER: str = "0001-01-01T00:00:00."
 
 pub fn parse_toml(text: str) -> Document fails { sbpf.Error } {
+    let same = std.bytes.find(text, 0, text.len(), WIDE_NUMBER)
+    if same < text.len() { fail pointed(text, toml.Span { start: same, end: same + WIDE_NUMBER.len() }, "a time has no meaning here") }
     let parsed = text.clone()
     let changes: Vec<(u64, u64)> = []
     loop {

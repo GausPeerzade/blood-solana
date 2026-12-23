@@ -16,9 +16,11 @@ pub struct Build {
     pub largest_frame: u64
 }
 
-/// Builds the program `name`, whose entry is `name.main`, of the workspace at `root`, to `out/name.so`.
+/// Builds the program `name`, whose entry is `name.main`, of the workspace at `root`, to `out/name.so`. When it
+/// fails, no program is left there from an earlier build.
 pub fn build(tools: Toolchain, root: str, name: str, out: str, options: sbpf.retarget.Options) -> Build needs { std.sys.Fs, std.sys.Process } fails { Error } {
     std.sys.Fs.make_dir_all(out) catch { e => fail Error.io(out, e) }
+    let _ = try std.sys.Fs.remove("$out/$name.so")
     let work = work_folder(out, name)?
     let built = try build_in(tools, root, name, out, options, work)
     if !tools.keep_ir {
@@ -29,9 +31,11 @@ pub fn build(tools: Toolchain, root: str, name: str, out: str, options: sbpf.ret
 
 /// A folder of its own, so builds that run at the same time cannot mix their files.
 priv fn work_folder(out: str, name: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Error } {
+    let own = std.sys.Process.pid()
+    remove_abandoned(out, own)
     let n: u64 = 0
     loop {
-        let work = "$out/$name.work.${std.sys.Process.pid()}.$n"
+        let work = "$out/$name.work.$own.$n"
         n += 1
         try { std.sys.Fs.create_dir(work)? } catch {
             // A build beside this one has it, or one that was killed left it: process numbers come back.
@@ -42,6 +46,25 @@ priv fn work_folder(out: str, name: str) -> str needs { std.sys.Fs, std.sys.Proc
         }
         return std.sys.Fs.resolve(work) catch { e => fail Error.io(work, e) }
     }
+}
+
+/// Removes the folders of builds that were stopped before they could: Ctrl-C ends this program at once, while the
+/// compilers it started are in groups of their own and run to their end.
+priv fn remove_abandoned(out: str, own: u32) needs { std.sys.Fs, std.sys.Process } {
+    for entry in std.sys.Fs.list(out) catch { std.sys.IoError { .. } => return } {
+        let .Some(pid) = builder_of(entry.name) else { continue }
+        if pid == own { continue }
+        let answer = run(Job { argv: ["kill", "-0", "$pid"] }) catch { Error { .. } => return }
+        if !answer.ok { let _ = try std.sys.Fs.remove_tree("$out/${entry.name}") }
+    }
+}
+
+/// The process whose build made the folder `NAME.work.PID.N`.
+priv fn builder_of(folder: str) -> Option<u32> {
+    let parts = folder.split(".")
+    if parts.len() != 4 || parts[1] != "work" { return .None }
+    let pid = std.text.parse_u64(parts[2]) catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+    if pid > 0 && pid <= 0x7fff_ffff { .Some(pid.to_u32()) } else { .None }
 }
 
 priv fn build_in(tools: Toolchain, root: str, name: str, out: str, options: sbpf.retarget.Options, work: str) -> Build needs { std.sys.Fs, std.sys.Process } fails { Error } {

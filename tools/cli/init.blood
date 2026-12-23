@@ -6,14 +6,14 @@
 namespace blood_solana
 
 /// Blood's keywords and scalar types, and the names a new workspace already uses.
-const TAKEN: [str; 80] = [
-    "all", "as", "assert", "bool", "break", "buf", "bundle", "catch", "const", "continue", "copy", "default",
+const TAKEN: [str; 84] = [
+    "all", "as", "assert", "bool", "break", "buf", "build", "bundle", "catch", "const", "continue", "copy", "default",
     "defer", "dyn", "else", "ensures", "enum", "errdefer", "extern", "f16", "f32", "f64", "fail", "fails", "false",
     "fn", "for", "fork", "from", "i16", "i32", "i64", "i8", "if", "impl", "in", "is", "layer", "let", "linear",
-    "loop", "match", "move", "mut", "namespace", "needs", "priv", "prop", "provide", "pub", "quote", "race",
+    "loop", "match", "move", "mut", "namespace", "needs", "package", "priv", "prop", "provide", "pub", "quote", "race",
     "race_ok", "recur", "region", "requires", "return", "scope", "sdk", "self", "service", "shareable", "simd",
-    "solana", "std", "str", "struct", "test", "trait", "true", "try", "type", "u16", "u32", "u64", "u8", "view",
-    "where", "while", "with_timeout",
+    "solana", "std", "str", "struct", "target", "test", "trait", "true", "try", "type", "u16", "u32", "u64", "u8", "view",
+    "where", "while", "with_timeout", "workspace",
 ]
 
 /// The `workspace.blood` of a workspace with the SDK and the programs in `programs`.

@@ -112,6 +112,15 @@ priv fn member(dir: str, manifest: str) -> Member {
     m
 }
 
+/// The `entry` that a manifest gives.
+pub fn entry_of(manifest: str) -> Option<str> {
+    let words = words_of(manifest)
+    for i in 0..words.len() {
+        if i + 2 < words.len() && words[i] == .Name("entry") && words[i + 1] == .Mark(':') && words[i + 2] is .Text(entry) { return .Some(entry.clone()) }
+    }
+    .None
+}
+
 @derive(Eq)
 priv enum Word { Name(str), Text(str), Mark(u8) }
 
