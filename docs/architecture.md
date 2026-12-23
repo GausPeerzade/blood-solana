@@ -76,7 +76,8 @@ An account is one pointer to the header the loader wrote. Nothing is parsed, cop
   adding up their lengths. A review found that resizing one account then made an attacker's bytes read
   as the next account, signature flag included. `programs/blood/guards` repeats that attack.
 - **Fixed places.** Seeds, CPI records and call data live at fixed addresses in the first 8 KiB of the
-  heap. `Seeds` and `Invoke` remember a turn number, and an overwritten one traps.
+  heap. A counter there moves with every start and addition. `Seeds` and `Invoke` remember where it stood,
+  so one that a newer one, or a clone, has overwritten traps.
 - **Effects.** `Vm`, `Log`, `Pda`, `Cpi`, `Sysvar` and `Output` are Blood services. A function's `needs`
   says which of them it can reach, so a function without `Cpi` cannot call another program. They are
   resolved at compile time and cost no units.

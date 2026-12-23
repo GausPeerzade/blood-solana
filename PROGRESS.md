@@ -37,20 +37,23 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 
 ## Review
 
-Two reviewers who had not written the code tested the SDK and the build pipeline. What they found and
-what was done:
+Two reviewers who had not written the code tested the SDK and the build pipeline, and a third then
+checked the fixes. What they found and what was done:
 
 | Finding | Severity | Now |
 |---|---|---|
 | After an account was resized, the next one could be read from attacker-written bytes | Critical | Accounts come from the loader's pointer table. `guards` repeats the attack, and the old code fails it |
 | A second live `Seeds` or `Invoke` silently replaced the first | High | The older one traps |
 | Sending lamports to an address first blocked its creation | High | Topped up, allocated and assigned instead |
+| That fix let a fully funded address be created without the payer's signature | High | The payer must sign in every case |
+| Setting return data overwrote a call being built, and a clone could share its bytes | Medium | A place of its own, and clones trap |
 | Without null checks, LLVM could treat a load from address 0 as impossible | High | Declared as defined behaviour |
 | Comparing slices of unknown length crashed the backend | High | Uses `sol_memcmp_` |
 | `deploy` could be pointed at mainnet with a crafted URL | High | Stricter parsing, with tests |
 | Escrow: the taker had no minimum, and could be made to pay nothing to the maker | Medium | Both refused, in all four implementations |
 | Lending with an empty reserve, swap with an empty side | Medium | Both refused, in all four implementations |
-| Parallel builds shared files; benchmark notes were not re-checked; cases could say things that were ignored | Medium | Fixed, with tests |
+| Benchmark notes were not re-checked; cases could say things that were ignored | Medium | Fixed, with tests |
+| Parallel builds shared files | Medium | Each has its own folder. Eight at once were tried by hand; there is no automatic test. Once, Blood itself stopped with "superseded by a newer owner" when two of its commands ran together; running again worked |
 
 The syscall list was also wrong: it offered three syscalls mainnet does not register, and lacked three
 that it does. A test now compares it with agave's.

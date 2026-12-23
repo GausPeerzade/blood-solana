@@ -25,6 +25,7 @@ the order it should happen in.
 - [ ] Associated Token Accounts, Token-2022, and mint, burn and approve calls.
 - [ ] Instruction sysvar, return data from a callee, and sibling instructions.
 - [ ] Separate types for accounts whose writable or signer flag was checked.
+- [ ] Try Blood's `linear` types for `Seeds` and `Invoke`, to refuse stale use at compile time.
 - [ ] Account type tags as a small helper.
 - [ ] Close the rest of the gap to Pinocchio: 28 to 44 units in one CPI, most of it moving records
       through fixed heap addresses and the checks for stale ones.

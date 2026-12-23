@@ -39,7 +39,8 @@ repeats the first proof of concept, on sBPF v0.
 - Native Rust and Anchor are written the usual way. Someone could tune them closer to Pinocchio.
 - `arithmetic` depends on one trick. sBPF v3 has no instruction for the high half of a product, so an
   ordinary `checked_mul` calls a 128-bit helper. Blood's `solana.checked_mul` and the first Pinocchio row
-  test for small factors first. The row "plain checked_mul" shows Pinocchio without the trick.
+  test for small factors first. The row "plain checked_mul" shows Pinocchio without the trick. Native
+  Rust and Anchor use the ordinary `checked_mul`, which is nearly all of their distance in this group.
 - `pda` with a known bump could cost about 145 units instead of 1,500 by hashing directly. That skips the
   check that the address is off the curve, so no implementation here does it.
 - Most of `cpi`, `token`, `vault`, `escrow` and `amm` is the runtime's own price for a call and what the

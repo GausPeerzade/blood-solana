@@ -1,7 +1,8 @@
 # Blood Solana
 
 Solana programs written entirely in [Blood](https://github.com/anomalyco/blood): no Rust on chain, no
-allocations, and compute costs close to hand-tuned [Pinocchio](https://github.com/anza-xyz/pinocchio).
+allocations, and compute costs near those of hand-tuned
+[Pinocchio](https://github.com/anza-xyz/pinocchio).
 
 **Status: pre-alpha.** It runs in LiteSVM only. Nothing here was deployed or audited. Do not use it with
 real funds. [PROGRESS.md](PROGRESS.md) says what is finished and [ROADMAP.md](ROADMAP.md) what is not.
@@ -30,8 +31,7 @@ same test cases for every implementation. All rows, sizes, memory and build time
 
 <!-- results -->
 
-Blood is far below native Rust and Anchor in every row. Against hand-tuned Pinocchio it ties on the
-no-op and costs more everywhere else.
+<!-- summary -->
 
 ## Try it
 
