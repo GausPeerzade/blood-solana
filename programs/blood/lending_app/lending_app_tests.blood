@@ -1,0 +1,186 @@
+/// Who has what after random uses of a market, with amounts, prices and interest of any size. `cases.toml` tests the
+/// whole program.
+///
+/// The expectations here are about who gains and who loses. None repeats a formula of the program.
+namespace lending_app
+
+fn pick_amount(mut random: std.Tape, most_bits: u64) -> u64 {
+    // Even spread over sizes, not over values.
+    let bits = random.pick(most_bits) + 1
+    random.pick((1 << bits) - 1) + 1
+}
+
+/// Whether `a / b >= c / d`, exactly.
+fn at_least(a: u64, b: u64, c: u64, d: u64) -> bool {
+    let left = a.mul_wide(d)
+    let right = c.mul_wide(b)
+    left.hi > right.hi || (left.hi == right.hi && left.lo >= right.lo)
+}
+
+/// Someone's position, and the loan tokens they got less those they paid. Collateral is counted where it moves.
+@derive(Copy)
+struct Actor { supply_shares: u64, collateral: u64, debt_shares: u64, got: u64, paid: u64 }
+
+/// A market, its prices, and what an outsider sees of it.
+@derive(Copy)
+struct Scene { books: Books, rates: Rates, unit: u64, loan_to_value: u64, threshold: u64, bonus: u64 }
+
+fn nobody() -> Actor { Actor { supply_shares: 0, collateral: 0, debt_shares: 0, got: 0, paid: 0 } }
+
+fn sure(got: Result<u64, solana.ProgramError>) -> u64 {
+    assert got is .Ok(_)
+    match got { .Ok(v) => v, .Err(_) => 0 }
+}
+
+fn all_of(b: Books) -> u64 { sure(try supplied(b)) }
+
+fn pick_scene(mut random: std.Tape, bits: u64) -> Scene {
+    // The threshold with its bonus stays below 100%, as `create_market` asks.
+    let threshold = random.pick(900_000_000) + 2
+    let rates = Rates { base: random.pick(ONE), below: random.pick(ONE), above: random.pick(8 * ONE), kink: random.pick(ONE - 1) + 1 }
+    let index = INDEX_ONE + random.pick(2) * pick_amount(mut random, 62)
+    let books = Books { cash: 0, supply_shares: 0, debt_shares: 0, index, updated: 1000, price: pick_amount(mut random, bits), priced: 1000 }
+    Scene { books, rates, unit: pick_amount(mut random, bits), loan_to_value: random.pick(threshold - 1) + 1, threshold, bonus: random.pick(ONE / 10) }
+}
+
+/// Lends, or changes nothing.
+fn lend(mut s: Scene, mut who: Actor, most: u64) -> bool {
+    let got = try deposit_shares(s.books, most)
+    let .Ok((shares, paid)) = got else { return false }
+    assert paid <= most && shares > 0
+    let before = s.books
+    s = Scene { books: Books { cash: before.cash + paid, supply_shares: before.supply_shares + shares, ..before }, ..s }
+    who = Actor { supply_shares: who.supply_shares + shares, paid: who.paid + paid, ..who }
+    // What was just paid is still worth as much, but for one unit.
+    assert sure(try withdrawal(s.books, shares)) <= paid && sure(try withdrawal(s.books, shares)) + 1 >= paid
+    true
+}
+
+fn leave(mut s: Scene, mut who: Actor, shares: u64) -> bool {
+    let amount = sure(try withdrawal(s.books, shares))
+    if amount > s.books.cash { return false }
+    s = Scene { books: Books { cash: s.books.cash - amount, supply_shares: s.books.supply_shares - shares, ..s.books }, ..s }
+    who = Actor { supply_shares: who.supply_shares - shares, got: who.got + amount, ..who }
+    true
+}
+
+fn take_loan(mut s: Scene, mut who: Actor, amount: u64) -> bool {
+    if amount > s.books.cash { return false }
+    let .Ok(shares) = try loan_shares(amount, s.books.index) else { return false }
+    let .Ok(debt) = try owed(who.debt_shares + shares, s.books.index) else { return false }
+    let .Ok(fine) = try covered(debt, who.collateral, s.books.price, s.unit, s.loan_to_value) else { return false }
+    if !fine { return false }
+    let after = Books { cash: s.books.cash - amount, debt_shares: s.books.debt_shares + shares, ..s.books }
+    if (try supplied(after)) is .Err(_) || all_of(after) > MOST_SUPPLIED { return false }
+    // It costs at least what it gave, even when it is repaid at once.
+    assert sure(try owed(shares, s.books.index)) >= amount
+    s = Scene { books: after, ..s }
+    who = Actor { debt_shares: who.debt_shares + shares, got: who.got + amount, ..who }
+    true
+}
+
+fn pay_back(mut s: Scene, mut who: Actor, most: u64) -> bool {
+    let .Ok((shares, paid)) = try repayment(who.debt_shares, s.books.index, most) else { return false }
+    assert paid <= most
+    s = Scene { books: Books { cash: s.books.cash + paid, debt_shares: s.books.debt_shares - shares, ..s.books }, ..s }
+    who = Actor { debt_shares: who.debt_shares - shares, paid: who.paid + paid, ..who }
+    true
+}
+
+/// Liquidates `whose` loan if that is allowed. Says what the lenders lost by it.
+fn end_loan(mut s: Scene, mut whose: Actor, mut liquidator: Actor, most: u64) -> u64 {
+    let .Ok(debt) = try owed(whose.debt_shares, s.books.index) else { return 0 }
+    let .Ok(fine) = try covered(debt, whose.collateral, s.books.price, s.unit, s.threshold) else { return 0 }
+    if fine { return 0 }
+    let .Ok(z) = try seizure(whose.debt_shares, s.books.index, whose.collateral, s.books.price, s.unit, s.bonus, most) else { return 0 }
+    assert z.paid <= most && z.paid <= debt && z.seized <= whose.collateral && z.ended <= whose.debt_shares
+    // Nobody gets collateral for more than what they paid with the bonus.
+    let value = sure(try solana.mul_div(z.seized, s.books.price, s.unit))
+    let most_value = sure(try solana.mul_div_up(z.paid, ONE + s.bonus, ONE))
+    assert value <= most_value
+    let before = all_of(s.books)
+    s = Scene { books: Books { cash: s.books.cash + z.paid, debt_shares: s.books.debt_shares - z.ended, ..s.books }, ..s }
+    whose = Actor { debt_shares: whose.debt_shares - z.ended, collateral: whose.collateral - z.seized, ..whose }
+    liquidator = Actor { paid: liquidator.paid + z.paid, ..liquidator }
+    // Debt without any collateral never stays.
+    assert whose.collateral > 0 || whose.debt_shares == 0
+    let after = all_of(s.books)
+    if after < before { assert whose.collateral == 0; before - after } else { 0 }
+}
+
+test "nobody takes from the lenders but by a loan that was lost, and in the end everyone can leave" (seed: u64, mut random: std.Tape) {
+    for _ in 0..10 {
+        let bits = random.pick(40) + 10
+        let s = pick_scene(mut random, bits)
+        let (ann, ben) = (nobody(), nobody())
+        let at: i64 = 1000
+        for _ in 0..25 {
+            let before = s.books
+            let what = random.pick(9)
+            let lost: u64 = 0
+            // One of the two acts, and the other one may be liquidated by them.
+            let ann_acts = random.pick(2) == 0
+            let (who, other) = if ann_acts { (ann, ben) } else { (ben, ann) }
+            match what {
+                0 | 1 => { let _ = lend(mut s, mut who, pick_amount(mut random, bits)) }
+                2 => { let _ = leave(mut s, mut who, random.pick(who.supply_shares + 1)) }
+                3 => { if who.collateral < 1 << 60 { who = Actor { collateral: who.collateral + pick_amount(mut random, bits), ..who } } }
+                4 | 5 => { let _ = take_loan(mut s, mut who, if random.pick(3) == 0 { s.books.cash } else { pick_amount(mut random, bits) }) }
+                6 => { let _ = pay_back(mut s, mut who, if random.pick(2) == 0 { std.u64.MAX } else { pick_amount(mut random, bits) }) }
+                7 => {
+                    if random.pick(2) == 0 { s = Scene { books: Books { price: pick_amount(mut random, bits), ..s.books }, ..s } }
+                    lost = end_loan(mut s, mut other, mut who, if random.pick(2) == 0 { std.u64.MAX } else { pick_amount(mut random, bits) })
+                }
+                _ => {
+                    at += random.pick(1 << (random.pick(28) + 1)).to_i64()
+                    let grown = try accrue(s.books, s.rates, at)
+                    assert grown is .Ok(_)
+                    let next = match grown { .Ok(v) => v, .Err(_) => s.books }
+                    assert next.index >= s.books.index && next.updated == at && next.cash == s.books.cash
+                    s = Scene { books: next, ..s }
+                }
+            }
+            ann = if ann_acts { who } else { other }
+            ben = if ann_acts { other } else { who }
+            // Every share is in a position.
+            assert ann.supply_shares + ben.supply_shares == s.books.supply_shares && ann.debt_shares + ben.debt_shares == s.books.debt_shares
+            // A share of the supply is never worth less than before, unless a loan was lost.
+            if lost == 0 { assert at_least(all_of(s.books) + 1, s.books.supply_shares + 1, all_of(before) + 1, before.supply_shares + 1) }
+            // One unit can be too much, when the last debt rounds up.
+            assert all_of(s.books) <= MOST_SUPPLIED + 25
+        }
+        let _ = pay_back(mut s, mut ann, std.u64.MAX)
+        let _ = pay_back(mut s, mut ben, std.u64.MAX)
+        assert s.books.debt_shares == 0
+        let all = ann.supply_shares
+        assert leave(mut s, mut ann, all)
+        let all = ben.supply_shares
+        assert leave(mut s, mut ben, all)
+        // No token was made or lost: what is left in the vault is what came in and did not go out.
+        assert s.books.supply_shares == 0 && ann.paid + ben.paid == ann.got + ben.got + s.books.cash
+    }
+}
+
+test "whoever only lends and leaves between others takes no more than the interest" (seed: u64, mut random: std.Tape) {
+    for _ in 0..20 {
+        let bits = random.pick(50) + 10
+        let s = pick_scene(mut random, bits)
+        let (owner, stranger) = (nobody(), nobody())
+        if random.pick(2) == 0 { let _ = lend(mut s, mut owner, pick_amount(mut random, bits)) }
+        for _ in 0..10 {
+            if random.pick(2) == 0 { let _ = lend(mut s, mut stranger, pick_amount(mut random, bits)) }
+            else { let _ = leave(mut s, mut stranger, random.pick(stranger.supply_shares + 1)) }
+        }
+        let all = stranger.supply_shares
+        assert leave(mut s, mut stranger, all)
+        assert stranger.got <= stranger.paid
+        let all = owner.supply_shares
+        assert leave(mut s, mut owner, all)
+        assert owner.got + 1 >= owner.paid
+    }
+}
+
+test "the part of a market's account that changes is `Books`" (seed: u64) {
+    assert Market.size() == BOOKS_AT + Books.size() + 32 + 8 + 5 * 32 + 9 * 8
+    assert Position.size() == DEBT_SHARES_AT + 8
+}

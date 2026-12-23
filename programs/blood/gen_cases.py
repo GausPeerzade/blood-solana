@@ -1000,123 +1000,572 @@ def amm_app():
 
 
 def lending_app():
-    rates = (20_000_000, 80_000_000, 1_000_000_000, 800_000_000)
-    start = 1_700_000_000
-    size = 1 + 1 + 32 + 3 * 8 + 10 * 8
+    """The specification in the program's header, in whole numbers without a limit."""
+    MOST = 1 << 63
+    start, day = 1_700_000_000, 86_400
+    now = start + day
+    terms = dict(price_unit=ONE, price_lasts=60, base=20_000_000, below=80_000_000, above=ONE, kink=800_000_000, ltv=750_000_000, threshold=800_000_000, bonus=50_000_000)
+    market_size, position_size = 2 + 7 * 8 + 32 + 8 + 5 * 32 + 9 * 8, 2 + 2 * 32 + 3 * 8
 
-    def record(available, borrowed, index, updated, reported=None, rates=rates, ltv=750_000_000, price=25 * ONE, kind=1, bump="bump:reserve", authority="authority"):
-        """`reported` is the amount and the index of the last report, by default these."""
-        return [f"u8:{kind}", bump, f"key:{authority}", "u64:7"] + u64s(*(reported or (borrowed, index)), available, borrowed, index, updated, *rates, ltv, price)
+    # The books: cash, supply shares, debt shares, index, updated, price, priced.
+    def books(cash=0, supply=0, debt=0, index=INDEX_ONE, updated=now, price=25 * 10**6, priced=now):
+        return dict(cash=cash, supply=supply, debt=debt, index=index, updated=updated, price=price, priced=priced)
 
-    def interest(available, borrowed, index, seconds, reported=None):
-        """The amount is what was reported, grown as the index has since: rounded up once, however often this runs."""
-        reported, since = reported or (borrowed, index)
-        base, below, above, kink = rates
-        if seconds and borrowed:
-            use = borrowed * ONE // (available + borrowed)
-            rate = base + (below * use // kink if use <= kink else below + above * (use - kink) // (ONE - kink))
-            growth = ceil_div(rate * 1000 * seconds, YEAR)
-            index += ceil_div(index * growth, INDEX_ONE)
-            borrowed = ceil_div(reported * index, since)
-        return borrowed, index
+    def owed(shares, index):
+        return ceil_div(shares * index, INDEX_ONE)
 
-    def terms(id=7, available=600, borrowed=400, base=rates[0], below=rates[1], above=rates[2], kink=rates[3], ltv=750_000_000, price=25 * ONE):
-        return ["u8:0"] + u64s(id, available, borrowed, base, below, above, kink, ltv, price)
+    def total(b):
+        return b["cash"] + owed(b["debt"], b["index"])
 
-    seeds = ["str:reserve", "key:authority", "u64:7"]
-    init = {"mallory": plain | {"hidden": True}, "authority": {"signer": True, "writable": True, "lamports": 10**10}, "reserve": {"pda": seeds, **NEW}, "system": {}}
-    after = {"reserve": {"data": record(600, 400, INDEX_ONE, start), "owner": "program", "lamports": rent(size)}, "authority": {"lamports": 10**10 - rent(size)}}
-    out = broken("init", terms(), init, {"after": after}, [
-        ("an unsigned authority", "MissingRequiredSignature", {"authority": {"signer": False}}),
-        ("a read-only authority", "InvalidArgument", {"authority": {"writable": False}}),
-        ("a read-only reserve", "InvalidArgument", {"reserve": {"writable": False}}),
-        ("a reserve that exists", "AccountAlreadyInitialized", {"reserve": {"missing": False, "owner": "program", "data": record(1, 1, INDEX_ONE, start)}}),
-        ("another authority's address", "InvalidSeeds", {"reserve": {"pda": ["str:reserve", "key:mallory", "u64:7"]}}),
-        ("another number than the address is for", "InvalidSeeds", terms(id=8)),
+    def accrue(b, at, t=terms):
+        b = dict(b)
+        seconds = max(at - b["updated"], 0)
+        b["updated"] += seconds
+        if not seconds or not b["debt"] or b["cash"] >= MOST:
+            return b
+        use = owed(b["debt"], b["index"]) * ONE // total(b)
+        rate = t["base"] + (t["below"] * use // t["kink"] if use <= t["kink"] else t["below"] + t["above"] * (use - t["kink"]) // (ONE - t["kink"]))
+        growth = ceil_div(rate * 1000 * seconds, YEAR)
+        grown = b["index"] + ceil_div(b["index"] * growth, INDEX_ONE)
+        b["index"] = max(b["index"], min(grown, (MOST - b["cash"]) * INDEX_ONE // b["debt"], TOP))
+        return b
+
+    def bought(b, most):
+        shares = most * (b["supply"] + 1) // (total(b) + 1)
+        return shares, ceil_div(shares * (total(b) + 1), b["supply"] + 1)
+
+    def worth(b, shares):
+        return shares * (total(b) + 1) // (b["supply"] + 1)
+
+    def allowed(b, collateral, part, t=terms):
+        return collateral * b["price"] // t["price_unit"] * part // ONE
+
+    def repaid(b, debt, most):
+        shares = min(debt, most * INDEX_ONE // b["index"])
+        return shares, owed(shares, b["index"])
+
+    def liquidated(b, collateral, debt, most, t=terms):
+        shares, paid = repaid(b, debt, most)
+        seized = paid * (ONE + t["bonus"]) // ONE * t["price_unit"] // b["price"]
+        if seized < collateral:
+            return shares, paid, seized
+        return debt, min(paid, ceil_div(ceil_div(collateral * b["price"], t["price_unit"]) * ONE, ONE + t["bonus"])), collateral
+
+    def tail(t):
+        return u64s(*(t[k] for k in ("price_unit", "price_lasts", "base", "below", "above", "kink", "ltv", "threshold", "bonus")))
+
+    def market_data(b, t=terms, kind=1, bump="bump:market", creator="creator"):
+        return [f"u8:{kind}", bump] + u64s(*b.values()) + [f"key:{creator}", "u64:7"] + [f"key:{k}" for k in ("loan_mint", "collateral_mint", "loan_vault", "collateral_vault", "oracle")] + tail(t)
+
+    def position_data(supply=0, collateral=0, debt=0, kind=2, market="market", owner="user", bump="bump:position"):
+        return [f"u8:{kind}", bump, f"key:{market}", f"key:{owner}"] + u64s(supply, collateral, debt)
+
+    market_seeds = ["str:market", "key:creator", "u64:7"]
+    vaults = {"loan_vault": {"pda": ["str:loan_vault", "key:market"]}, "collateral_vault": {"pda": ["str:collateral_vault", "key:market"]}}
+    mints = {"loan_mint": {"owner": "token", "data": ["mint:6"]}, "collateral_mint": {"owner": "token", "data": ["mint:9"]}}
+
+    def rows(r):
+        return [{"name": k, **v} for k, v in r.items()]
+
+    def hide(r):
+        return {k: v | {"hidden": True} for k, v in r.items()}
+
+    # --- Creating a market.
+    def ask_create(**changed):
+        t = terms | changed
+        return ["u8:0", f"u64:{changed.get('id', 7)}", "key:oracle"] + tail(t)
+
+    create = {**hide({"mallory": plain, "oracle": plain}), "creator": {"signer": True, "writable": True, "lamports": 10**10}, "market": {"pda": market_seeds, **NEW}, **mints,
+              **{k: {**v, **NEW} for k, v in vaults.items()}, "token": {}, "system": {}}
+    paid = rent(market_size) + 2 * rent(165)
+    empty = books(updated=start, price=0, priced=0)
+    after = {"market": {"data": market_data(empty), "owner": "program", "lamports": rent(market_size)},
+             "loan_vault": {"data": ["tokens:loan_mint,market,0"], "owner": "token", "lamports": rent(165)},
+             "collateral_vault": {"data": ["tokens:collateral_mint,market,0"], "owner": "token", "lamports": rent(165)}, "creator": {"lamports": 10**10 - paid}}
+    exists = {"missing": False, "lamports": RENT}
+    out = broken("create", ask_create(), create, {"after": after}, [
+        ("an unsigned creator", "MissingRequiredSignature", {"creator": {"signer": False}}),
+        *((f"a read-only {n}", "InvalidArgument", {n: {"writable": False}}) for n in ("creator", "market", "loan_vault", "collateral_vault")),
+        ("a market that exists", "AccountAlreadyInitialized", {"market": {**exists, "owner": "program", "data": market_data(empty)}}),
+        ("a loan vault that exists", "AccountAlreadyInitialized", {"loan_vault": {"missing": False, **bag("loan_mint", "market", 0)}}),
+        ("a collateral vault that exists", "AccountAlreadyInitialized", {"collateral_vault": {"missing": False, **bag("collateral_mint", "market", 0)}}),
+        ("another creator's address", "InvalidSeeds", {"market": {"pda": ["str:market", "key:mallory", "u64:7"]}}),
+        ("another number than the address is for", "InvalidSeeds", ask_create(id=8)),
+        ("a loan vault at another address", "InvalidSeeds", {"loan_vault": {"pda": ["str:vault_x", "key:market"]}}),
+        ("a collateral vault at another address", "InvalidSeeds", {"collateral_vault": {"pda": ["str:vault_x", "key:market"]}}),
+        ("a loan mint that is none", "InvalidAccountOwner", {"loan_mint": {"owner": "system"}}),
+        ("a collateral mint that is none", "InvalidAccountData", {"collateral_mint": {"data": ["zero:81"]}}),
+        ("one mint for both", "InvalidArgument", {"collateral_mint": {"name": "loan_mint", "again": True}}),
+        ("a fake token program", "IncorrectProgramId", {"token": fake}),
         ("a fake system program", "IncorrectProgramId", {"system": fake}),
-        ("a kink of 0", "InvalidArgument", terms(kink=0)),
-        ("a kink of 100%", "InvalidArgument", terms(kink=ONE)),
-        ("a rate above 1,000%", "InvalidArgument", terms(above=10 * ONE - rates[0] - rates[1] + 1)),
-        ("rates that overflow", "InvalidArgument", terms(base=TOP)),
-        ("to lend more than the collateral", "InvalidArgument", terms(ltv=ONE + 1)),
-        ("a price of 0", "InvalidArgument", terms(price=0)),
-        ("amounts that overflow", "ArithmeticOverflow", terms(available=TOP, borrowed=1)),
-        ("short data", "InvalidInstructionData", terms()[:-1]),
-        ("long data", "InvalidInstructionData", terms() + ["u8:0"]),
+        ("a kink of 0", "InvalidArgument", ask_create(kink=0)),
+        ("a kink of 100%", "InvalidArgument", ask_create(kink=ONE)),
+        ("a rate above 1,000%", "InvalidArgument", ask_create(above=10 * ONE - terms["base"] - terms["below"] + 1)),
+        ("rates that overflow", "InvalidArgument", ask_create(base=TOP)),
+        ("a price for nothing", "InvalidArgument", ask_create(price_unit=0)),
+        ("loans up to the threshold", "InvalidArgument", ask_create(ltv=terms["threshold"])),
+        ("a threshold above 100%", "InvalidArgument", ask_create(threshold=ONE + 1, bonus=0)),
+        ("a bonus above 100%", "InvalidArgument", ask_create(ltv=1, threshold=2, bonus=ONE + 1)),
+        ("a bonus that overflows", "InvalidArgument", ask_create(bonus=TOP)),
+        ("a liquidation that must lose", "InvalidArgument", ask_create(threshold=952_380_953)),
+        ("short data", "InvalidInstructionData", ask_create()[:-1]),
+        ("long data", "InvalidInstructionData", ask_create() + ["u8:0"]),
         ("too few accounts", "NotEnoughAccountKeys", {"system": {"drop": True}}),
     ], now=start)
-    limits = dict(above=10 * ONE - rates[0] - rates[1], ltv=ONE, price=1, available=TOP - 1, borrowed=1)
-    out.append(case("init: allows every limit", now=start, data=terms(**limits), accounts=[{"name": k, **r} for k, r in init.items()], after={"reserve": {
-        "data": record(TOP - 1, 1, INDEX_ONE, start, rates=(*rates[:2], limits["above"], rates[3]), ltv=ONE, price=1)}}))
-    sent = init | {"reserve": {"pda": seeds, "writable": True, "lamports": 5}}
-    out.append(case("init: works when a stranger sent lamports first", now=start, data=terms(), accounts=[{"name": k, **r} for k, r in sent.items()],
-                    after=after | {"authority": {"lamports": 10**10 - rent(size) + 5}}))
+    limits = dict(price_unit=1, price_lasts=0, above=10 * ONE - terms["base"] - terms["below"], ltv=952_380_951, threshold=952_380_952)
+    out.append(case("create: allows every limit", now=start, data=ask_create(**limits), accounts=rows(create), after={"market": {"data": market_data(empty, terms | limits)}}))
+    early = {k: (r | {"missing": False, "lamports": 7} if r.get("missing") else r) for k, r in create.items()}
+    out.append(case("create: works when a stranger sent lamports to every address first", now=start, data=ask_create(), accounts=rows(early), after=after | {"creator": {"lamports": 10**10 - paid + 21}}))
 
-    names = {"mallory": plain | {"hidden": True}, "authority0": plain | {"name": "authority", "hidden": True}}
+    # --- A market in use, and what each instruction is given of it.
+    def world(b, supply=0, collateral=0, debt=0, have_loan=0, have_collateral=0, t=terms, gift=0, all_collateral=None, owner="user", lent=True):
+        """`gift` was sent to both vaults. `all_collateral` counts other positions too."""
+        held = collateral if all_collateral is None else all_collateral
+        # Accounts that the program or the market owns too stand by, to take the place of the right ones.
+        return {**hide({"mallory": plain, "creator": plain, "oracle0": plain | {"name": "oracle"}, "user0": plain | {"name": "user", "writable": True, "lamports": 10**9}, **mints}),
+                "other_market": {"owner": "program", "writable": True, "data": market_data(b, t), "hidden": True},
+                "other_loan": bag("loan_mint", "market", b["cash"], hidden=True), "other_collateral": bag("collateral_mint", "market", held, hidden=True),
+                "market": {"pda": market_seeds, "owner": "program", "writable": True, "data": market_data(b, t)},
+                "position": {"pda": ["str:position", "key:market", f"key:{owner}"], "owner": "program", "writable": True, "lamports": rent(position_size), "data": position_data(supply, collateral, debt, owner=owner)},
+                "loan_vault": {**vaults["loan_vault"], **bag("loan_mint", "market", b["cash"] + gift)},
+                "collateral_vault": {**vaults["collateral_vault"], **bag("collateral_mint", "market", held + gift)},
+                "user": {"name": "user", "again": True, "signer": True, "writable": True},
+                "oracle": {"name": "oracle", "again": True, "signer": True},
+                "user_loan": bag("loan_mint", "user", have_loan), "user_collateral": bag("collateral_mint", "user", have_collateral), "token": {}, "system": {}}
 
-    def reserve(*args, lamports=RENT, **more):
-        return {"pda": seeds, "owner": "program", "writable": True, "lamports": lamports, "data": record(*args, **more)}
+    takes = {
+        "price": ("oracle", "market"), "deposit": ("user", "market", "position", "loan_vault", "user_loan", "token"), "close": ("user", "position"),
+        "add": ("user", "market", "position", "collateral_vault", "user_collateral", "token"),
+        "liquidate": ("user", "market", "position", "loan_vault", "collateral_vault", "user_loan", "user_collateral", "token"),
+    }
+    takes |= {"withdraw": takes["deposit"], "borrow": takes["deposit"], "repay": takes["deposit"], "remove": takes["add"]}
+    tags = {n: f"u8:{i}" for i, n in enumerate(["create", "price", "open", "deposit", "withdraw", "add", "remove", "borrow", "repay", "liquidate", "close"])}
 
-    wrong_reserve = [
-        ("a read-only reserve", "InvalidArgument", {"reserve": {"writable": False}}),
-        ("a forged reserve", "InvalidAccountOwner", {"reserve": {"owner": "system"}}),
-        ("a record of another kind", "InvalidAccountData", {"reserve": {"data": record(6 * 10**11, 4 * 10**11, INDEX_ONE, start, kind=2)}}),
-        ("a record of another length", "InvalidAccountData", {"reserve": {"data": record(6 * 10**11, 4 * 10**11, INDEX_ONE, start) + ["u8:0"]}}),
+    def given(what, w):
+        """The accounts of `what` in its order, after all others, which it is not given."""
+        order = takes[what]
+        w = dict(w)
+        if "oracle" not in order:
+            w.pop("oracle")
+        if "user" not in order:
+            w.pop("user")
+        rest = {k: r | {"hidden": True} for k, r in w.items() if k not in order and k not in ("token", "system")}
+        # An address that is made from the market's comes after it.
+        late = {k: rest.pop(k) for k in ("position", "loan_vault", "collateral_vault") if k in rest}
+        # What can take the place of an account stands next to it.
+        places = [n for k in order for n in (k, {"market": "other_market", "loan_vault": "other_loan", "collateral_vault": "other_collateral"}.get(k)) if n]
+        return {k: r for k, r in rest.items() if k not in places} | {k: rest.get(k, w[k]) for k in places} | late
+
+    def ends(b=None, t=terms, position=None, owner="user", **tokens):
+        found = {k: {"tokens": v} for k, v in tokens.items()}
+        if b:
+            found["market"] = {"data": market_data(b, t)}
+        if position:
+            found["position"] = {"data": position_data(*position, owner=owner)}
+        return found
+
+    def wrongs(what, amount_wrongs=()):
+        order = takes[what]
+        list_ = []
+        if "user" in order:
+            list_.append(("an unsigned user", "MissingRequiredSignature", {"user": {"name": "user", "again": True, "writable": True}}))
+        for n in order:
+            if n not in ("user", "token", "oracle") and (what, n) != ("add", "market"):
+                list_.append((f"a read-only {n}", "InvalidArgument", {n: {"writable": False}}))
+        if "market" in order:
+            b = SAMPLE
+            list_ += [("a forged market", "InvalidAccountOwner", {"market": {"owner": "system"}}),
+                      ("a market's account of another kind", "InvalidAccountData", {"market": {"data": market_data(b, kind=2)}}),
+                      ("a market's account of another length", "InvalidAccountData", {"market": {"data": market_data(b) + ["u8:0"]}})]
+        if "position" in order:
+            list_ += [("a forged position", "InvalidAccountOwner", {"position": {"owner": "system"}}),
+                      ("a position's account of another kind", "InvalidAccountData", {"position": {"data": position_data(*HELD, kind=1)}}),
+                      ("a position's account of another length", "InvalidAccountData", {"position": {"data": position_data(*HELD) + ["u8:0"]}})]
+            if "market" in order:
+                list_ += [("a position in another market", "InvalidAccountData", {"position": {"data": position_data(*HELD, market="other_market")}}),
+                          ("another market than the position's", "InvalidAccountData", {"market": {"hidden": True}, "other_market": {"hidden": False}})]
+            if what not in ("repay", "liquidate"):
+                list_.append(("someone else's position", "InvalidAccountData", {"position": {"data": position_data(*HELD, owner="mallory")}}))
+        for vault, other in (("loan_vault", "other_loan"), ("collateral_vault", "other_collateral")):
+            if vault in order:
+                list_.append((f"a {vault.replace('_', ' ')} that is not the market's", "InvalidAccountData", {vault: {"hidden": True}, other: {"hidden": False}}))
+        if "token" in order:
+            list_.append(("a fake token program", "IncorrectProgramId", {"token": fake}))
+        for purse, mint, other in (("user_loan", "loan_mint", "collateral_mint"), ("user_collateral", "collateral_mint", "loan_mint")):
+            if purse in order:
+                list_.append((f"a {purse.replace('_', ' ')} account of another mint", "Custom(3)", {purse: bag(other, "user", 10**15)}))
+        if (what in ("deposit", "repay", "liquidate")):
+            list_ += [("someone else's tokens", "Custom(4)", {"user_loan": bag("loan_mint", "mallory", 10**15)}), ("more than the user has", "Custom(1)", {"user_loan": bag("loan_mint", "user", 1)})]
+        if what == "add":
+            list_ += [("someone else's tokens", "Custom(4)", {"user_collateral": bag("collateral_mint", "mallory", 10**15)}), ("more than the user has", "Custom(1)", {"user_collateral": bag("collateral_mint", "user", 1)})]
+        return list_ + list(amount_wrongs)
+
+    def lengths(what, *numbers):
+        ask = [tags[what]] + u64s(*numbers)
+        return [("short data", "InvalidInstructionData", ask[:-1]), ("long data", "InvalidInstructionData", ask + ["u8:0"])]
+
+    # 1,000 tokens of collateral worth 25 each, and a debt of about 10,000 since a day, of 40,000 that were lent out.
+    index = 1_100_000_000_000
+    SAMPLE = books(cash=60_000 * 10**6, supply=95_000 * 10**6, debt=36_000 * 10**6, index=index, updated=start, priced=now - 60)
+    HELD = (5_000 * 10**6, 1_000 * ONE, 9_000 * 10**6)
+    PURSE = dict(have_loan=50_000 * 10**6, have_collateral=500 * ONE, all_collateral=7_000 * ONE)
+    late = accrue(SAMPLE, now)
+
+    def sample(b=SAMPLE, held=HELD, **more):
+        return world(b, *held, **(PURSE | more))
+
+    vault, purse, held_all, purse_c = SAMPLE["cash"], PURSE["have_loan"], PURSE["all_collateral"], PURSE["have_collateral"]
+
+    out += broken("price", [tags["price"], f"u64:{26 * 10**6}"], given("price", sample()), {"after": ends(SAMPLE | {"price": 26 * 10**6, "priced": now})}, wrongs("price") + [
+        ("an unsigned oracle", "MissingRequiredSignature", {"oracle": {"name": "oracle", "again": True}}),
+        ("another oracle", "InvalidAccountData", {"oracle": {"name": "stranger", "signer": True, **plain}}),
+        ("the market's creator", "InvalidAccountData", {"creator": {"hidden": True}, "oracle": {"name": "creator", "again": True, "signer": True}}),
+        ("a price of 0", "InvalidArgument", [tags["price"], "u64:0"]),
+        *lengths("price", 1)], now=now)
+
+    used = sample()
+    opening = {k: used[k] for k in ("mallory", "creator", "oracle0", "loan_mint", "collateral_mint", "other_market")} | {
+        "user": {"signer": True, "writable": True, "lamports": 10**10}, "market": used["market"] | {"writable": False}, "position": {"pda": ["str:position", "key:market", "key:user"], **NEW}, "system": {},
+        **hide({k: used[k] for k in ("loan_vault", "collateral_vault")})}
+    out += broken("open", [tags["open"]], opening, {"after": {"position": {"data": position_data(), "owner": "program", "lamports": rent(position_size)}, "user": {"lamports": 10**10 - rent(position_size)}}}, [
+        ("an unsigned owner", "MissingRequiredSignature", {"user": {"signer": False}}),
+        ("a read-only owner", "InvalidArgument", {"user": {"writable": False}}),
+        ("a read-only position", "InvalidArgument", {"position": {"writable": False}}),
+        ("a position that exists", "AccountAlreadyInitialized", {"position": {"missing": False, "owner": "program", "lamports": RENT, "data": position_data(1, 2, 3)}}),
+        ("someone else's address", "InvalidSeeds", {"position": {"pda": ["str:position", "key:market", "key:mallory"]}}),
+        ("an address in another market", "InvalidSeeds", {"position": {"pda": ["str:position", "key:other_market", "key:user"]}}),
+        ("a forged market", "InvalidAccountOwner", {"market": {"owner": "system"}}),
+        ("a market's account of another kind", "InvalidAccountData", {"market": {"data": market_data(SAMPLE, kind=2)}}),
+        ("a market's account of another length", "InvalidAccountData", {"market": {"data": market_data(SAMPLE) + ["u8:0"]}}),
+        ("a fake system program", "IncorrectProgramId", {"system": fake}),
+        ("too few accounts", "NotEnoughAccountKeys", {"system": {"drop": True}}),
+    ], now=now)
+
+    # --- Lenders.
+    supply, collateral, debt = HELD
+    most = 1_234_567_891
+    shares, cost = bought(late, most)
+    out += broken("deposit", [tags["deposit"]] + u64s(most, shares), given("deposit", sample()),
+                  {"after": ends(late | {"cash": vault + cost, "supply": late["supply"] + shares}, position=(supply + shares, collateral, debt), loan_vault=vault + cost, user_loan=purse - cost)},
+                  wrongs("deposit") + [("fewer shares than the least", "Custom(6000)", [tags["deposit"]] + u64s(most, shares + 1)),
+                                       ("a deposit of nothing", "Custom(6001)", [tags["deposit"]] + u64s(0, 0)), *lengths("deposit", most, 0)], now=now)
+
+    def supply_case(name, b, most, at=now, held=(0, 0, 0), **more):
+        was = accrue(b, at)
+        shares, cost = bought(was, most)
+        fields = dict(now=at, data=[tags["deposit"]] + u64s(most, shares), accounts=rows(given("deposit", world(b, *held, have_loan=min(cost + 5, TOP - b["cash"]), **more))))
+        assert shares > 0 and cost <= most
+        return case(name, **fields, after=ends(was | {"cash": b["cash"] + cost, "supply": b["supply"] + shares}, position=(held[0] + shares, *held[1:]), user_loan=min(cost + 5, TOP - b["cash"]) - cost))
+
+    out += [
+        supply_case("deposit: the first, one share for each token", books(price=0, priced=0), 10**9),
+        supply_case("deposit: tokens that were sent to the vault change nothing", books(), 10**9, gift=10**12),
+        supply_case("deposit: takes only what the shares cost", books(cash=999, supply=1), 1400),
+        supply_case("deposit: after a loss", books(cash=400, supply=1000), 1000),
+        supply_case("deposit: after everyone left interest behind", books(cash=77, supply=0), 1000),
+        supply_case("deposit: the most there can be", books(), MOST),
+        supply_case("deposit: from a clock that went back", books(cash=500, supply=400, debt=100), 1000, at=now - 5),
     ]
-    now = start + 86_400
-    borrowed, index = interest(6 * 10**11, 4 * 10**11, INDEX_ONE, 86_400)
-    debt = ceil_div(10**10 * index, INDEX_ONE)
-    loan = {**names, "reserve": reserve(6 * 10**11, 4 * 10**11, INDEX_ONE, start)}
-    later = {"reserve": {"data": record(6 * 10**11, borrowed, index, now, (4 * 10**11, INDEX_ONE))}}
-    out += broken("assess", ["u8:1"] + u64s(10**10, 10**10), loan, {"return_data": u64s(debt), "after": later}, wrong_reserve + [
-        ("a loan that is too large", "Custom(2)", ["u8:1"] + u64s(10, 10**10)),
-        ("short data", "InvalidInstructionData", ["u8:1"] + u64s(1)),
-        ("long data", "InvalidInstructionData", ["u8:1"] + u64s(1, 1) + ["u8:0"]),
-    ], now=now)
-    out.append(case("assess: only adds the interest", now=now, data=["u8:1"] + u64s(0, 0), accounts=[{"name": k, **r} for k, r in loan.items()], return_data=u64s(0), after=later))
-    out.append(case("assess: refuses a clock that went back", now=start - 1, data=["u8:1"] + u64s(0, 0), accounts=[{"name": k, **r} for k, r in loan.items()], expect="InvalidAccountData"))
+    out += [case(name, now=now, expect=error, data=[tags["deposit"]] + u64s(most, 0), accounts=rows(given("deposit", world(b, have_loan=10**6)))) for name, error, b, most in [
+        ("deposit: refuses what is too little for a share", "Custom(6001)", books(cash=999, supply=1), 499),
+        ("deposit: refuses more than the most there can be", "ArithmeticOverflow", books(), MOST + 1),
+        ("deposit: refuses one more than fits", "ArithmeticOverflow", books(cash=MOST - 10, supply=MOST - 10), 11),
+        ("deposit: refuses more shares than fit", "ArithmeticOverflow", books(cash=1, supply=TOP - 5), 1),
+        ("deposit: refuses to buy into a market that lost everything", "ArithmeticOverflow", books(supply=10**15), 10**6)]]
 
-    # A million units, and someone who adds the interest every second for an hour.
-    first = (10**6, INDEX_ONE)
-    slow, slow_index = interest(10**6, *first, 3600)
-    amount, at = first
-    for second in range(3600):
-        before = amount, at
-        amount, at = interest(10**6, amount, at, 1, first)
-        if second in (0, 1, 3599):
-            out.append(case(f"assess: second {second + 1} of an hour in which every second is asked for", now=start + second + 1, data=["u8:1"] + u64s(0, 0), return_data=u64s(0),
-                            accounts=[{"name": k, **r} for k, r in (names | {"reserve": reserve(10**6, *before, start + second, first)}).items()],
-                            after={"reserve": {"data": record(10**6, amount, at, start + second + 1, first)}}))
-    # The growth and the index are both rounded up each time, by at most a part in 1e12.
-    assert 0 <= amount - slow <= 1 and 0 <= at - slow_index <= 2 * 3600 + 100
-    old, old_index = 777_777_777, 1_111_111_111_111
-    grown, grown_index = interest(10**9, 10**9, 1_428_571_428_570, 1000, (old, old_index))
-    out.append(case("assess: grows what was last reported, not what is shown", now=now, data=["u8:1"] + u64s(0, 0), return_data=u64s(0),
-                    accounts=[{"name": k, **r} for k, r in (names | {"reserve": reserve(10**9, 10**9, 1_428_571_428_570, now - 1000, (old, old_index))}).items()],
-                    after={"reserve": {"data": record(10**9, grown, grown_index, now, (old, old_index))}}))
+    part = 1_000_000_007
+    amount = worth(late, part)
+    out += broken("withdraw", [tags["withdraw"]] + u64s(part, amount), given("withdraw", sample()),
+                  {"after": ends(late | {"cash": vault - amount, "supply": late["supply"] - part}, position=(supply - part, collateral, debt), loan_vault=vault - amount, user_loan=purse + amount)},
+                  wrongs("withdraw") + [("less than the least", "Custom(6000)", [tags["withdraw"]] + u64s(part, amount + 1)),
+                                        ("more shares than the position has", "Custom(6006)", [tags["withdraw"]] + u64s(supply + 1, 0)), *lengths("withdraw", part, 0)], now=now)
 
-    fresh = {**names, "authority": {"name": "authority", "again": True, "signer": True}, "reserve": reserve(6 * 10**11, borrowed, index, now, (4 * 10**11, INDEX_ONE))}
-    ask = ["u8:2"] + u64s(5 * 10**11, 5 * 10**11, 26 * ONE)
-    out += broken("update", ask, fresh, {"after": {"reserve": {"data": record(5 * 10**11, 5 * 10**11, index, now, price=26 * ONE)}}}, wrong_reserve + [
-        ("an unsigned authority", "MissingRequiredSignature", {"authority": {"name": "authority", "again": True}}),
-        ("another authority", "InvalidAccountData", {"authority": {"name": "stranger", "signer": True, **plain}}),
-        ("a reserve whose interest is not up to date", "Custom(3)", {"reserve": {"data": record(6 * 10**11, 4 * 10**11, INDEX_ONE, now - 1)}}),
-        ("a price of 0", "InvalidArgument", ["u8:2"] + u64s(1, 1, 0)),
-        ("amounts that overflow", "ArithmeticOverflow", ["u8:2"] + u64s(TOP, 1, 1)),
-        ("short data", "InvalidInstructionData", ask[:-1]),
-        ("long data", "InvalidInstructionData", ask + ["u8:0"]),
-    ], now=now)
-    # The index no longer fits after one more second: nothing else works on this reserve.
-    full = {**names, "authority": {"name": "authority", "again": True, "signer": True, "writable": True}, "reserve": reserve(1, 10**9, TOP - 1, start, (10**9, INDEX_ONE), lamports=RENT)}
-    out.append(case("assess: fails when the index no longer fits", now=now, expect="ArithmeticOverflow", data=["u8:1"] + u64s(0, 0), accounts=[{"name": k, **r} for k, r in full.items() if k != "authority"]))
-    out.append(case("update: fails when the index no longer fits", now=now, expect="Custom(3)", data=ask, accounts=[{"name": k, **r} for k, r in full.items()]))
-    out += broken("close", ["u8:3"], full, {"after": {"reserve": {"exists": False}, "authority": {"lamports": 2 * RENT}}}, wrong_reserve + [
-        ("an unsigned authority", "MissingRequiredSignature", {"authority": {"name": "authority", "again": True, "writable": True}}),
-        ("a read-only authority", "InvalidArgument", {"authority": {"name": "authority", "again": True, "signer": True}}),
-        ("another authority", "InvalidAccountData", {"authority": {"name": "stranger", "signer": True, "writable": True, **plain}}),
-        ("too few accounts", "NotEnoughAccountKeys", {"reserve": {"drop": True}}),
-    ], now=now)
-    out.append(case("refuses an unknown instruction", expect="InvalidInstructionData", data=["u8:4"]))
+    def leave_case(name, b, shares, held, at=now, **more):
+        was = accrue(b, at)
+        amount = worth(was, shares)
+        fields = dict(now=at, data=[tags["withdraw"]] + u64s(shares, amount), accounts=rows(given("withdraw", world(b, *held, have_loan=3, **more))))
+        if amount > b["cash"]:
+            return case(name, expect="Custom(6005)", **fields)
+        return case(name, **fields, after=ends(was | {"cash": b["cash"] - amount, "supply": b["supply"] - shares}, position=(held[0] - shares, *held[1:]), user_loan=3 + amount))
+
+    out += [
+        leave_case("withdraw: all of it, though the price is old", books(cash=5000, supply=4000, priced=start), 4000, (4000, 0, 0)),
+        leave_case("withdraw: rounds down", books(cash=999, supply=500), 1, (500, 0, 0)),
+        leave_case("withdraw: shares that a loss left worthless", books(supply=500), 500, (500, 0, 0)),
+        leave_case("withdraw: the last shares after a loss", books(cash=100, supply=500), 500, (500, 0, 0)),
+        leave_case("withdraw: no shares", books(cash=100, supply=500), 0, (500, 0, 0)),
+        leave_case("withdraw: refuses what is lent out", books(cash=100, supply=1000, debt=900), 200, (1000, 0, 0)),
+        leave_case("withdraw: refuses what is lent out, though it was sent to the vault", books(cash=100, supply=1000, debt=900), 200, (1000, 0, 0), gift=10**6),
+        leave_case("withdraw: all the cash there is", books(cash=101, supply=1000, debt=900), 101, (1000, 0, 0)),
+    ]
+
+    # --- Collateral.
+    amount = 123_456_789
+    out += broken("add collateral", [tags["add"], f"u64:{amount}"], given("add", sample()),
+                  {"after": ends(SAMPLE, position=(supply, collateral + amount, debt), collateral_vault=held_all + amount, user_collateral=purse_c - amount)},
+                  wrongs("add", [("more than a position can count", "ArithmeticOverflow", {"position": {"data": position_data(0, TOP - amount + 1, 0)}}), *lengths("add", amount)]), now=now)
+    # Enough stays when 75% of its value is the debt.
+    needed = next(c for c in range(ceil_div(owed(debt, late["index"]) * ONE, 750_000_000) * ONE // SAMPLE["price"] - 100, 10**13) if allowed(late, c, terms["ltv"]) >= owed(debt, late["index"]))
+    most_out = collateral - needed
+    out += broken("remove collateral", [tags["remove"], f"u64:{most_out}"], given("remove", sample()),
+                  {"after": ends(late, position=(supply, needed, debt), collateral_vault=held_all - most_out, user_collateral=purse_c + most_out)},
+                  wrongs("remove", [("one unit that the loan needs", "Custom(6003)", [tags["remove"], f"u64:{most_out + 1}"]),
+                                    ("more than the position has", "Custom(6006)", [tags["remove"], f"u64:{collateral + 1}"]),
+                                    ("a price that is too old", "Custom(6002)", {"market": {"data": market_data(SAMPLE | {"priced": now - 61})}}),
+                                    ("no price at all", "Custom(6002)", {"market": {"data": market_data(SAMPLE | {"price": 0, "priced": now})}}), *lengths("remove", 1)]), now=now)
+    out.append(case("remove collateral: all of it without a loan, though the price is old", now=now, data=[tags["remove"], "u64:900"],
+                    accounts=rows(given("remove", world(books(cash=5, supply=5, debt=7, updated=start, priced=0), 5, 900, 0)))
+                    , after=ends(books(cash=5, supply=5, debt=7, updated=start, priced=0), position=(5, 0, 0), collateral_vault=0, user_collateral=900)))
+
+    # --- Borrowers.
+    def loan(b, debt, amount):
+        return ceil_div(amount * INDEX_ONE, b["index"])
+
+    room = allowed(late, collateral, terms["ltv"])
+    most = next(a for a in range(room - owed(debt, late["index"]) + 3, 0, -1) if owed(debt + loan(late, debt, a), late["index"]) <= room)
+    more = loan(late, debt, most)
+    lent_out = {"after": ends(late | {"cash": vault - most, "debt": late["debt"] + more}, position=(supply, collateral, debt + more), loan_vault=vault - most, user_loan=purse + most)}
+    out += broken("borrow", [tags["borrow"], f"u64:{most}"], given("borrow", sample()), lent_out, wrongs("borrow") + [
+        ("one unit more than the collateral covers", "Custom(6003)", [tags["borrow"], f"u64:{most + 1}"]),
+        ("a loan without collateral", "Custom(6003)", {"position": {"data": position_data(supply, 0, 0)}}),
+        ("a loan of nothing", "Custom(6001)", [tags["borrow"], "u64:0"]),
+        ("a price that is too old", "Custom(6002)", {"market": {"data": market_data(SAMPLE | {"priced": now - 61})}}),
+        ("no price at all", "Custom(6002)", {"market": {"data": market_data(SAMPLE | {"price": 0, "priced": now})}}),
+        ("more than there is", "Custom(6005)", [tags["borrow"], f"u64:{vault + 1}"]), *lengths("borrow", 1)], now=now)
+
+    def borrow_case(name, b, amount, held, at=now, t=terms, expect=None, **kw):
+        was = accrue(b, at, t)
+        more = loan(was, held[2], amount)
+        fields = dict(now=at, data=[tags["borrow"], f"u64:{amount}"], accounts=rows(given("borrow", world(b, *held, t=t, **kw))))
+        if expect:
+            return case(name, expect=expect, **fields)
+        assert owed(held[2] + more, was["index"]) <= allowed(was, held[1], t["ltv"], t) and amount <= b["cash"]
+        return case(name, **fields, after=ends(was | {"cash": b["cash"] - amount, "debt": b["debt"] + more}, t, position=(*held[:2], held[2] + more), user_loan=amount))
+
+    rich = (0, 10**15, 0)
+    out += [
+        borrow_case("borrow: all there is", books(cash=10**9, supply=10**9), 10**9, rich),
+        borrow_case("borrow: a unit costs a whole share", books(cash=10**9, supply=10**9, index=3 * INDEX_ONE), 1, rich),
+        borrow_case("borrow: a price from a clock that is ahead", books(cash=10**9, supply=10**9, priced=now + 100), 5, rich),
+        borrow_case("borrow: refuses tokens that were only sent to the vault", books(cash=10, supply=10), 11, rich, expect="Custom(6005)", gift=10**6),
+        borrow_case("borrow: refuses collateral whose value does not fit", books(cash=10**9, supply=10**9, price=TOP), 5, (0, TOP, 0), expect="ArithmeticOverflow"),
+    ]
+
+    pay = 2_000_000_001
+    ended, cost = repaid(late, debt, pay)
+    assert cost <= pay < cost + 2
+    out += broken("repay", [tags["repay"], f"u64:{pay}"], given("repay", sample()),
+                  {"after": ends(late | {"cash": vault + cost, "debt": late["debt"] - ended}, position=(supply, collateral, debt - ended), loan_vault=vault + cost, user_loan=purse - cost)},
+                  wrongs("repay") + [("nothing", "Custom(6001)", [tags["repay"], "u64:0"]), ("a loan of nothing", "Custom(6001)", {"position": {"data": position_data(5, 5, 0)}}), *lengths("repay", 1)], now=now)
+
+    def repay_case(name, b, most, held, at=now, owner="user", **kw):
+        was = accrue(b, at)
+        ended, cost = repaid(was, held[2], most)
+        return case(name, now=at, data=[tags["repay"], f"u64:{most}"], accounts=rows(given("repay", world(b, *held, have_loan=cost + 1, owner=owner, **kw))),
+                    after=ends(was | {"cash": b["cash"] + cost, "debt": b["debt"] - ended}, position=(*held[:2], held[2] - ended), owner=owner, user_loan=1))
+
+    out += [
+        repay_case("repay: all of it, with interest", SAMPLE, TOP, HELD),
+        repay_case("repay: all of it, though the price is old", SAMPLE | {"priced": 0}, TOP, HELD),
+        repay_case("repay: someone else's loan", SAMPLE, TOP, HELD, owner="mallory"),
+        repay_case("repay: the last loan", books(cash=5, supply=900, debt=900, index=INDEX_ONE + 7), 10**6, (0, 5, 900)),
+    ]
+    # A share is worth 3 units, so 2 pay for none, and 5 for one.
+    out.append(repay_case("repay: takes only what whole shares cost", books(cash=5, supply=900, debt=900, index=3 * INDEX_ONE), 5, (0, 5, 900)))
+    out.append(case("repay: refuses what is too little for a share", now=now, expect="Custom(6001)", data=[tags["repay"], "u64:2"], accounts=rows(given("repay", world(books(cash=5, supply=900, debt=900, index=3 * INDEX_ONE), 0, 5, 900, have_loan=5)))))
+
+    # --- Liquidation: at 12.3 for one, 1,000 of collateral are worth 12,300, and 80% of that is less than the debt.
+    low = SAMPLE | {"price": 12_300_000}
+    late = accrue(low, now)
+    assert allowed(late, collateral, terms["threshold"]) < owed(debt, late["index"]) < allowed(late, collateral, ONE)
+    ended, cost, got = liquidated(late, collateral, debt, pay)
+    assert ended < debt and got < collateral
+    out += broken("liquidate", [tags["liquidate"]] + u64s(pay, got), given("liquidate", sample(low)),
+                  {"after": ends(late | {"cash": vault + cost, "debt": late["debt"] - ended}, position=(supply, collateral - got, debt - ended), loan_vault=vault + cost, user_loan=purse - cost,
+                                 collateral_vault=held_all - got, user_collateral=purse_c + got)},
+                  wrongs("liquidate") + [
+        ("less collateral than the least", "Custom(6000)", [tags["liquidate"]] + u64s(pay, got + 1)),
+        ("a payment of nothing", "Custom(6001)", [tags["liquidate"]] + u64s(0, 0)),
+        ("a loan that is covered", "Custom(6004)", {"market": {"data": market_data(low | {"price": 12_500_000})}}),
+        ("a loan of nothing", "Custom(6004)", {"position": {"data": position_data(supply, collateral, 0)}}),
+        ("a price that is too old", "Custom(6002)", {"market": {"data": market_data(low | {"priced": now - 61})}}),
+        ("no price at all", "Custom(6002)", {"market": {"data": market_data(low | {"price": 0, "priced": now})}}), *lengths("liquidate", 1, 0)], now=now)
+
+    def liquidate_case(name, b, most, held, at=now, t=terms, owner="mallory", expect=None, **kw):
+        was = accrue(b, at, t)
+        ended, cost, got = liquidated(was, *held[1:], most, t)
+        fields = dict(now=at, data=[tags["liquidate"]] + u64s(most, got if not expect else 0), accounts=rows(given("liquidate", world(b, *held, have_loan=cost + 1, owner=owner, t=t, **kw))))
+        safe = owed(held[2], was["index"]) <= allowed(was, held[1], t["threshold"], t)
+        assert safe == (expect is not None)
+        if safe:
+            return case(name, expect=expect, **fields)
+        return case(name, **fields, after=ends(was | {"cash": b["cash"] + cost, "debt": b["debt"] - ended}, t, position=(held[0], held[1] - got, held[2] - ended), owner=owner,
+                                               user_loan=1, collateral_vault=(kw.get("all_collateral") or held[1]) - got, user_collateral=got))
+
+    # 10 of collateral at a price of 100 are worth 1,000, of which 800 can be owed.
+    unit = dict(terms, price_unit=1)
+    small = lambda debt, **kw: books(cash=10_000, supply=10_500, debt=debt, price=100, **kw)
+    out += [
+        liquidate_case("liquidate: all of a loan", low, TOP, HELD),
+        liquidate_case("liquidate: one's own loan", low, TOP, HELD, owner="user"),
+        liquidate_case("liquidate: refuses a loan at the threshold", small(800), TOP, (0, 10, 800), t=unit, expect="Custom(6004)"),
+        liquidate_case("liquidate: a loan just above the threshold", small(801), TOP, (0, 10, 801), t=unit),
+        liquidate_case("liquidate: a loss that all lenders bear", small(2000), TOP, (0, 10, 2000), t=unit),
+        liquidate_case("liquidate: a loss, by who offers just enough for the collateral", small(2000), 953, (0, 10, 2000), t=unit),
+        liquidate_case("liquidate: a part of a loan that will be lost, without a loss yet", small(2000), 500, (0, 10, 2000), t=unit),
+        liquidate_case("liquidate: collateral that is worth nothing any more costs one unit", books(cash=100, supply=1000, debt=900, price=1), TOP, (0, 5, 900)),
+        liquidate_case("liquidate: the only loan, so that the lenders are left with nothing but its collateral's price", books(supply=2000, debt=2000, price=100), TOP, (2000, 10, 2000), t=unit),
+        liquidate_case("liquidate: with interest that made it too large", books(cash=10_000, supply=10_800, debt=800, price=100, updated=start, priced=now), TOP, (0, 10, 800), t=unit),
+    ]
+
+    # --- The end of a position.
+    closing = given("close", sample(held=(0, 0, 0)))
+    out += broken("close", [tags["close"]], closing, {"after": {"position": {"exists": False}, "user": {"lamports": 10**9 + rent(position_size)}}}, wrongs("close") + [
+        ("a read-only owner", "InvalidArgument", {"user": {"name": "user", "again": True, "signer": True}}),
+        *((f"a position with {what}", "Custom(6007)", {"position": {"data": position_data(*held)}}) for what, held in [("a deposit", (1, 0, 0)), ("collateral", (0, 1, 0)), ("a debt", (0, 0, 1))]),
+        ("too few accounts", "NotEnoughAccountKeys", {"position": {"drop": True}})], now=now)
+
+    # --- Interest that would no longer fit stops, and everything still works.
+    full = books(cash=10, supply=10**9, debt=10**9, index=TOP - 5, updated=start)
+    out.append(repay_case("interest: stops when the index is the largest number", full, TOP, (0, 5, 3)))
+    huge = books(cash=5, supply=MOST - 100, debt=MOST - 105, updated=start)
+    assert MOST - 10**7 <= total(accrue(huge, now)) <= MOST
+    out.append(leave_case("interest: stops at the most there can be", huge, 5, (10**6, 0, 0)))
+    out.append(repay_case("interest: a loan can still be repaid at the most there can be", huge, 10**6, (0, 0, 10**7)))
+
+    # --- Stories: each case starts from what the one before it must have left, so together they are one long use by three
+    # people who do anything they like, while time passes and the price moves.
+    all_lost = []
+    for seed, chosen in enumerate([500, 502, 505, 513, 517, 520]):  # in each of these someone is liquidated
+        rng = random.Random(chosen)
+        t = dict(terms, price_unit=rng.choice([1, 10**6, ONE]), above=rng.choice([ONE, 3 * ONE]), price_lasts=10**7)
+        fair = rng.choice([1, 3, 25]) * t["price_unit"] // rng.choice([1, 2])
+        fair = max(fair, 2)
+        at = start
+        b = books(updated=at, priced=at, price=fair)
+        people = {n: {"loan": 10**8, "collateral": 10**8, "held": [0, 0, 0]} for n in ("ann", "ben", "cat")}
+        lost = 0
+        done, soon = set(), []
+        steps = 45
+        for i in range(steps + 9):
+            ending = i >= steps
+            what = rng.choice(["deposit", "deposit", "withdraw", "add", "add", "remove", "borrow", "borrow", "borrow", "borrow", "repay", "liquidate", "price", "wait"])
+            name = rng.choice(list(people))
+            crash = bool(soon)
+            if soon:  # what often follows a loan, or few would ever be liquidated
+                what = soon.pop(0)
+            if ending:  # everyone repays, then everyone leaves
+                name = list(people)[i % 3]
+                what = ["repay", "remove", "withdraw"][(i - steps) // 3]
+            if i < 4:
+                what, name = ("deposit", "ann") if i == 0 else ("add", list(people)[i - 1])
+            who = people[name]
+            held, was = who["held"], accrue(b, at, t)
+            if what == "wait":
+                at += rng.choice([1, 60, day, 30 * day])
+                continue
+            tokens = dict(b=b, t=t, all_collateral=sum(p["held"][1] for p in people.values()), have_loan=who["loan"], have_collateral=who["collateral"], owner=name)
+            error, target, after_b, price = None, name, was, None
+            loan_in = collateral_in = 0
+            new = list(held)
+            if what == "price":
+                price = max(1, int(fair * (rng.uniform(0.3, 0.8) if crash else rng.uniform(0.7, 1.3))))
+                numbers, after_b = [price], b | {"price": price, "priced": at}
+            elif what == "deposit":
+                most = rng.randint(1, max(who["loan"] // 2, 1)) if i else 5 * 10**7
+                shares, cost = bought(was, most)
+                numbers = [most, shares]
+                if not shares:
+                    error = "Custom(6001)"
+                loan_in, new[0] = cost, held[0] + shares
+                after_b = was | {"cash": was["cash"] + cost, "supply": was["supply"] + shares}
+            elif what == "withdraw":
+                shares = held[0] if ending else rng.randint(0, held[0])
+                amount = worth(was, shares)
+                numbers = [shares, amount]
+                if amount > was["cash"]:
+                    error = "Custom(6005)"
+                loan_in, new[0] = -amount, held[0] - shares
+                after_b = was | {"cash": was["cash"] - amount, "supply": was["supply"] - shares}
+            elif what == "add":
+                amount = rng.randint(0, who["collateral"] // 2)
+                numbers, collateral_in, new[1], after_b = [amount], amount, held[1] + amount, b
+            elif what == "remove":
+                amount = held[1] if ending else rng.randint(0, held[1])
+                numbers, collateral_in, new[1] = [amount], -amount, held[1] - amount
+                if not held[2]:
+                    after_b = b
+                elif owed(held[2], was["index"]) > allowed(was, new[1], t["ltv"], t):
+                    error = "Custom(6003)"
+            elif what == "borrow":
+                room = max(allowed(was, held[1], t["ltv"], t) - owed(held[2], was["index"]), 0)
+                amount = min(rng.choice([room, rng.randint(0, room), room + 5]), rng.choice([10**12, was["cash"]]))
+                shares = ceil_div(amount * INDEX_ONE, was["index"])
+                numbers, loan_in, new[2] = [amount], -amount, held[2] + shares
+                after_b = was | {"cash": was["cash"] - amount, "debt": was["debt"] + shares}
+                error = "Custom(6001)" if not amount else "Custom(6005)" if amount > was["cash"] else "Custom(6003)" if owed(new[2], was["index"]) > allowed(was, held[1], t["ltv"], t) else None
+            elif what == "repay":
+                most = TOP if ending else rng.randint(0, 10**8)
+                ended, cost = repaid(was, held[2], most)
+                numbers, loan_in, new[2] = [most], cost, held[2] - ended
+                after_b = was | {"cash": was["cash"] + cost, "debt": was["debt"] - ended}
+                error = None if ended else "Custom(6001)"
+            else:
+                target = max(people, key=lambda n: Fraction(owed(people[n]["held"][2], was["index"]), people[n]["held"][1] * was["price"] + 1))
+                held = people[target]["held"]
+                new = list(held)
+                most = rng.choice([TOP, rng.randint(1, 10**8)])
+                numbers = [most, 0]
+                if owed(held[2], was["index"]) <= allowed(was, held[1], t["threshold"], t):
+                    error = "Custom(6004)"
+                else:
+                    ended, loan_in, got = liquidated(was, held[1], held[2], most, t)
+                    collateral_in = -got
+                    new = [held[0], held[1] - got, held[2] - ended]
+                    after_b = was | {"cash": was["cash"] + loan_in, "debt": was["debt"] - ended}
+                    if got == held[1] and ended:
+                        lost += total(was) - total(after_b)
+            if not error and loan_in > who["loan"]:
+                error = "Custom(1)"
+            tokens["owner"] = target
+            w = world(tokens.pop("b"), *held, **tokens)
+            # The person who asks is `user` in the accounts, and the position's owner may be someone else.
+            swap = lambda x: json.loads(json.dumps(x).replace('"user"', f'"{name}"').replace("key:user", f"key:{name}").replace(",user,", f",{name},"))
+            w = swap(given(what, w))
+            if target != name:
+                w = {target: plain | {"hidden": True}} | w
+            title = f"story {seed + 1}, step {i + 1}: {name}, {what}" if what != "price" else f"story {seed + 1}, step {i + 1}: a new price"
+            fields = dict(now=at, data=[tags[what]] + u64s(*numbers), accounts=rows(w))
+            if error:
+                if not ending or what != "repay" or held[2]:
+                    out.append(case(title, expect=error, **fields))
+                assert not ending or not held[2] or what == "withdraw", (title, error)
+                continue
+            done.add(what)
+            if what == "borrow" and rng.random() < 0.4:
+                soon = ["price", "liquidate", "liquidate"]
+            people[target]["held"] = new
+            who["loan"] -= loan_in
+            who["collateral"] -= collateral_in
+            ending_tokens = {} if what == "price" else {"loan_vault": after_b["cash"], "user_loan": who["loan"]} if what in ("deposit", "withdraw", "borrow", "repay") else \
+                {"collateral_vault": sum(p["held"][1] for p in people.values()), "user_collateral": who["collateral"]}
+            if what == "liquidate":
+                ending_tokens |= {"loan_vault": after_b["cash"], "user_loan": who["loan"]}
+            out.append(case(title, **fields, after=ends(after_b, t, position=None if what == "price" else new, owner=target, **ending_tokens)))
+            # Nothing is made or lost, every share is counted, and no share loses value but by a loan that was lost.
+            assert after_b["cash"] + sum(p["loan"] for p in people.values()) == 3 * 10**8
+            assert sum(p["held"][1] + p["collateral"] for p in people.values()) == 3 * 10**8
+            assert after_b["supply"] == sum(p["held"][0] for p in people.values()) and after_b["debt"] == sum(p["held"][2] for p in people.values())
+            value = [Fraction(total(x) + 1, x["supply"] + 1) for x in (b, after_b)]
+            assert value[1] >= value[0] or (what == "liquidate" and new[1:] == [0, 0]), title
+            b = after_b
+        # Whoever is left with shares has none that cash does not cover, and what nobody owns is less than a few units.
+        assert not b["debt"] and not b["supply"] and all(p["held"] == [0, 0, 0] for p in people.values()), b
+        assert {"liquidate", "borrow", "repay", "withdraw", "remove"} <= done
+        assert b["cash"] <= 1
+        all_lost.append(lost)
+    assert 0 in all_lost and max(all_lost) > 10**6
+    out.append(case("refuses an unknown instruction", expect="InvalidInstructionData", data=["u8:11"]))
     write("lending_app", out)
 
 
