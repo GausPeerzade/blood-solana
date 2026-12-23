@@ -263,7 +263,7 @@ pub fn programs(programs: &[Vec<u8>], cases: &[Case], seed: u64, runs: u64) -> R
         let (least, changes) = changed(&cases[case], &seeds);
         One::Differs(Difference { case, changes, results: differ(&least, programs).unwrap_or_default() })
     };
-    let results = crate::run::side_by_side(runs as usize, |n| one(n as u64));
+    let results = crate::run::side_by_side(runs as usize, || (), |(), n| one(n as u64));
     let mut report = Report { succeeded: 0, refused: 0, not_run: 0, differences: Vec::new() };
     for r in results {
         match r {

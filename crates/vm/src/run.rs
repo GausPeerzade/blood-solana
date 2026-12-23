@@ -78,8 +78,13 @@ impl Case {
     /// Fails if the VM did not get as far as running the instruction. The index says which account it
     /// refused, if it was one.
     pub fn run(&self, program: &[u8], mut svm: LiteSVM) -> Result<Done, (Option<usize>, String)> {
+        add(&mut svm, self.program, program)?;
+        self.run_added(svm)
+    }
+
+    /// The same on a VM that already has the program.
+    fn run_added(&self, mut svm: LiteSVM) -> Result<Done, (Option<usize>, String)> {
         let refused = |e: String| (None, e);
-        svm.add_program(self.program, program).map_err(|e| refused(format!("the VM refused the program: {e:?}")))?;
         if let Some(now) = self.now {
             let mut clock = svm.get_sysvar::<solana_clock::Clock>();
             clock.unix_timestamp = now;
@@ -115,35 +120,49 @@ impl Case {
     }
 }
 
+fn add(svm: &mut LiteSVM, address: Address, program: &[u8]) -> Result<(), (Option<usize>, String)> {
+    svm.add_program(address, program).map_err(|e| (None, format!("the VM refused the program: {e:?}")))
+}
+
 pub type Outcome = Result<Done, (Option<usize>, String)>;
 
 /// Runs the cases side by side, each on a VM of its own, and answers in their order.
 pub fn all(program: &[u8], cases: &[Case], traced: bool) -> Vec<Outcome> {
-    let run = |c: &Case| {
-        if !traced {
-            return c.run(program, LiteSVM::new());
-        }
-        let (svm, seen) = trace::vm(c.program);
-        let mut done = c.run(program, svm)?;
-        done.memory = Some(*seen.lock().unwrap());
-        Ok(done)
+    if traced {
+        return side_by_side(cases.len(), || (), |(), n| {
+            let (svm, seen) = trace::vm(cases[n].program);
+            let mut done = cases[n].run(program, svm)?;
+            done.memory = Some(*seen.lock().unwrap());
+            Ok(done)
+        });
+    }
+    // Making a VM and loading the program take most of a case's time, so each thread does it once and every case gets a copy.
+    let fresh = || {
+        let mut svm = LiteSVM::new();
+        let address = cases[0].program;
+        add(&mut svm, address, program).map(|()| (address, svm))
     };
-    side_by_side(cases.len(), |n| run(&cases[n]))
+    side_by_side(cases.len(), fresh, |loaded, n| match loaded {
+        Ok((address, svm)) if *address == cases[n].program => cases[n].run_added(svm.clone()),
+        _ => cases[n].run(program, LiteSVM::new()),
+    })
 }
 
-/// The results of `work` for every number below `count`, in order, by as many threads as there are processors.
-pub fn side_by_side<T: Send>(count: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
+/// The results of `work` for every number below `count`, in order, by as many threads as there are processors. Each thread gets
+/// something of its own from `start`.
+pub fn side_by_side<S, T: Send>(count: usize, start: impl Fn() -> S + Sync, work: impl Fn(&S, usize) -> T + Sync) -> Vec<T> {
     let width = std::thread::available_parallelism().map_or(4, usize::from);
     let next = std::sync::atomic::AtomicUsize::new(0);
     let mut results: Vec<(usize, T)> = std::thread::scope(|s| {
         let worker = || {
             let mut mine = Vec::new();
+            let own = start();
             loop {
                 let n = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 if n >= count {
                     return mine;
                 }
-                mine.push((n, work(n)));
+                mine.push((n, work(&own, n)));
             }
         };
         let workers: Vec<_> = (0..width.min(count)).map(|_| s.spawn(worker)).collect();
