@@ -18,6 +18,17 @@ const COUNTER: &str = include_str!("../../../programs/blood/counter/counter.bloo
 const PACKAGE: &str = include_str!("../../../programs/blood/counter/package.blood");
 const CASES: &str = include_str!("../../../programs/blood/counter/cases.toml");
 
+/// Blood's keywords and scalar types, and the names a new workspace already uses.
+const TAKEN: &[&str] = &[
+    "all", "as", "assert", "bool", "break", "buf", "bundle", "catch", "const", "continue", "copy", "default",
+    "defer", "dyn", "else", "ensures", "enum", "errdefer", "extern", "f16", "f32", "f64", "fail", "fails", "false",
+    "fn", "for", "fork", "from", "i16", "i32", "i64", "i8", "if", "impl", "in", "is", "layer", "let", "linear",
+    "loop", "match", "move", "mut", "namespace", "needs", "priv", "prop", "provide", "pub", "quote", "race",
+    "race_ok", "recur", "region", "requires", "return", "scope", "sdk", "self", "service", "shareable", "simd",
+    "solana", "std", "str", "struct", "test", "trait", "true", "try", "type", "u16", "u32", "u64", "u8", "view",
+    "where", "while", "with_timeout",
+];
+
 pub fn init(args: &[String]) -> Result<(), String> {
     let [name] = args else { return Err("usage: blood-solana init NAME".into()) };
     create(Path::new("."), name)?;
@@ -27,8 +38,8 @@ pub fn init(args: &[String]) -> Result<(), String> {
 
 fn create(parent: &Path, name: &str) -> Result<(), String> {
     let valid = name.starts_with(|c: char| c.is_ascii_lowercase()) && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-    if !valid || matches!(name, "solana" | "std" | "sdk") {
-        return Err(format!("`{name}` cannot name a program: use lowercase letters, digits and `_`, and not `solana`, `std` or `sdk`"));
+    if !valid || TAKEN.contains(&name) {
+        return Err(format!("`{name}` cannot name a program: use lowercase letters, digits and `_`, and no word that Blood or the SDK already uses"));
     }
     let top = parent.join(name);
     // Never writes into something that is already there.
@@ -77,7 +88,7 @@ mod tests {
         assert!(source.contains("namespace tally"));
         assert!(std::fs::read_to_string(dir.join("tally/programs/tally/package.blood")).unwrap().contains("entry: \"tally.main\""));
         assert!(create(&dir, "tally").is_err());
-        for bad in ["", "../x", "Tally", "1st", "a-b", "solana"] {
+        for bad in ["", "../x", "Tally", "1st", "a-b", "solana", "match", "u64"] {
             assert!(create(&dir, bad).is_err(), "{bad}");
         }
         std::fs::remove_dir_all(&dir).unwrap();

@@ -36,8 +36,16 @@ pub struct Build {
 pub fn build(tools: &Toolchain, root: &Path, entry: &str, out: &Path, options: retarget::Options) -> Result<Build, String> {
     // A directory of its own, so builds that run at the same time cannot mix their files.
     static BUILDS: AtomicU32 = AtomicU32::new(0);
-    let work = out.join(format!("{entry}.work.{}.{}", std::process::id(), BUILDS.fetch_add(1, Ordering::Relaxed)));
-    std::fs::create_dir_all(&work).map_err(io(&work))?;
+    std::fs::create_dir_all(out).map_err(io(out))?;
+    let work = loop {
+        let work = out.join(format!("{entry}.work.{}.{}", std::process::id(), BUILDS.fetch_add(1, Ordering::Relaxed)));
+        match std::fs::create_dir(&work) {
+            Ok(()) => break work,
+            // Left by a build that was killed: process numbers come back.
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(io(&work)(e)),
+        }
+    };
     let work = work.canonicalize().map_err(io(&work))?;
     let built = build_in(tools, root, entry, out, options, &work);
     if std::env::var_os("BLOOD_SOLANA_KEEP_IR").is_none() {

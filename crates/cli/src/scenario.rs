@@ -14,6 +14,7 @@ use solana_transaction::Transaction;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const PROGRAM: [u8; 32] = [7; 32];
+const FEE_PAYER: &str = "fee payer";
 const RESERVED: &[&str] = &["program", "system", "token"];
 const TOKEN: &str = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 
@@ -227,7 +228,7 @@ impl Case {
             clock.unix_timestamp = now;
             svm.set_sysvar(&clock);
         }
-        let payer = keypair("fee payer");
+        let payer = keypair(FEE_PAYER);
         svm.airdrop(&payer.pubkey(), 1_000_000_000).map_err(|e| format!("{e:?}"))?;
         let mut metas = Vec::new();
         let mut signers = vec![payer.insecure_clone()];
@@ -286,7 +287,13 @@ impl Case {
             if after.exists.is_some_and(|want| want != got.is_some()) {
                 return fail(format!("`{name}` {}", if got.is_some() { "still exists" } else { "does not exist" }));
             }
-            let got = got.unwrap_or_default();
+            let Some(got) = got else {
+                // `exists = false` says all there is to say. Anything else would hold by accident.
+                if after.exists == Some(false) && after.data.is_none() && after.lamports.is_none() && after.tokens.is_none() && after.owner.is_none() {
+                    continue;
+                }
+                return fail(format!("`{name}` does not exist; if it should not, write only `exists = false`"));
+            };
             if let Some(want) = &after.data {
                 let want = world.bytes(want)?;
                 if got.data != want {
@@ -337,17 +344,25 @@ impl Case {
     fn validate(&self) -> Result<(), String> {
         for a in &self.accounts {
             let contents = a.lamports.is_some() || a.owner.is_some() || !a.data.is_empty();
-            let why = if RESERVED.contains(&a.name.as_str()) && (contents || a.pda.is_some() || a.missing) {
+            let first = self.accounts.iter().take_while(|b| !std::ptr::eq(*b, a)).find(|b| b.name == a.name && !b.again);
+            let is_pda = a.pda.is_some() || first.is_some_and(|f| f.pda.is_some());
+            let why = if a.name == FEE_PAYER {
+                "is the name of the account that pays the transaction's fee"
+            } else if RESERVED.contains(&a.name.as_str()) && a.signer {
+                "is a name for an existing program, which cannot sign"
+            } else if a.hidden && a.signer {
+                "is `hidden`, so the instruction would not see it sign"
+            } else if RESERVED.contains(&a.name.as_str()) && (contents || a.pda.is_some() || a.missing) {
                 "is a name for an existing program, so nothing about it can be set"
             } else if a.again && (contents || a.pda.is_some() || a.missing || a.hidden) {
                 "is `again`, so only `signer` and `writable` can differ"
             } else if a.missing && contents {
                 "is `missing`, so it has no lamports, owner or data"
-            } else if a.pda.is_some() && a.signer {
+            } else if is_pda && a.signer {
                 "is a program-derived address, which cannot sign a transaction"
             } else if a.lamports == Some(0) {
                 "has no lamports, so it would not exist; write `missing = true`"
-            } else if a.again && !self.accounts.iter().take_while(|b| !std::ptr::eq(*b, a)).any(|b| b.name == a.name && !b.again) {
+            } else if a.again && first.is_none() {
                 "is `again` but not listed before"
             } else {
                 continue;
@@ -375,6 +390,10 @@ mod tests {
             ("{ name = 'token', data = ['u8:1'] }", "existing program"),
             ("{ name = 'a', again = true, lamports = 5 }", "is `again`"),
             ("{ name = 'b', again = true }", "not listed before"),
+            ("{ name = 'b', hidden = true, signer = true }", "would not see it sign"),
+            ("{ name = 'token', signer = true }", "cannot sign"),
+            ("{ name = 'fee payer' }", "pays the transaction's fee"),
+            ("{ name = 'b', pda = ['str:b'] }, { name = 'b', again = true, signer = true }", "cannot sign"),
             ("{ name = 'b', missing = true, owner = 'program' }", "is `missing`"),
             ("{ name = 'b', pda = ['str:b'], signer = true }", "cannot sign"),
             ("{ name = 'b', lamports = 0, data = ['u8:1'] }", "no lamports"),
