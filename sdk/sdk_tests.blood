@@ -62,12 +62,14 @@ test "mul_div is the exact floor, or fails when it does not fit" (seed: u64, mut
 }
 
 test "mul_div_up is the floor, plus one unless exact" (seed: u64, mut random: std.Tape) {
+    let checked: u64 = 0
     for _ in 0..200 {
         let a = pick_wide(mut random)
         let b = pick_wide(mut random)
         let d = pick_wide(mut random)
         let down = try mul_div(a, b, d)
         let .Ok(floor) = down else { continue }
+        checked = checked + 1
         let exact = floor.wrapping_mul(d) == a.wrapping_mul(b)
         let got = try mul_div_up(a, b, d)
         match got {
@@ -76,6 +78,24 @@ test "mul_div_up is the floor, plus one unless exact" (seed: u64, mut random: st
             }
             .Err(_) => {
                 assert floor == std.u64.MAX && !exact
+            }
+        }
+    }
+    assert checked > 0
+}
+
+test "checked_mul gives the product, or fails when it does not fit" (seed: u64, mut random: std.Tape) {
+    for _ in 0..200 {
+        let a = pick_wide(mut random)
+        let b = pick_wide(mut random)
+        let wide = a.mul_wide(b)
+        let got = try checked_mul(a, b)
+        match got {
+            .Ok(p) => {
+                assert wide.hi == 0 && p == wide.lo
+            }
+            .Err(_) => {
+                assert wide.hi != 0
             }
         }
     }

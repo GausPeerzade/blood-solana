@@ -1,0 +1,47 @@
+/// The financial invariant of a swap, over random pools. `cases.toml` tests the whole program.
+namespace amm
+
+fn pick_amount(mut random: std.Tape) -> u64 {
+    // Even spread over sizes, not over values, so small pools are as likely as huge ones.
+    let bits = random.pick(64) + 1
+    random.pick(if bits == 64 { std.u64.MAX } else { (1 << bits) - 1 })
+}
+
+test "a swap never lowers the pool's product, and never empties a side" (seed: u64, mut random: std.Tape) {
+    let checked: u64 = 0
+    for _ in 0..500 {
+        let reserve_in = pick_amount(mut random)
+        let reserve_out = pick_amount(mut random)
+        let amount_in = pick_amount(mut random)
+        let fee = random.pick(10_000)
+        let got = try swap_output(reserve_in, reserve_out, amount_in, fee)
+        let .Ok(out) = got else { continue }
+        assert out < reserve_out || reserve_out == 0
+        // A deposit past u64::MAX fails later, in the token program.
+        let new_in = try reserve_in.checked_add(amount_in)
+        let .Ok(sum) = new_in else { continue }
+        let before = reserve_in.mul_wide(reserve_out)
+        let after = sum.mul_wide(reserve_out - out)
+        assert after.hi > before.hi || (after.hi == before.hi && after.lo >= before.lo)
+        checked = checked + 1
+    }
+    assert checked > 0
+}
+
+test "splitting a swap in two never pays more" (seed: u64, mut random: std.Tape) {
+    let checked: u64 = 0
+    for _ in 0..500 {
+        let reserve_in = random.pick(1 << 40) + 1
+        let reserve_out = random.pick(1 << 40) + 1
+        let first = random.pick(1 << 40)
+        let second = random.pick(1 << 40)
+        let whole = try swap_output(reserve_in, reserve_out, first + second, 0)
+        let a = try swap_output(reserve_in, reserve_out, first, 0)
+        let (.Ok(one), .Ok(out_a)) = (whole, a) else { continue }
+        let b = try swap_output(reserve_in + first, reserve_out - out_a, second, 0)
+        let .Ok(out_b) = b else { continue }
+        assert out_a + out_b <= one
+        checked = checked + 1
+    }
+    assert checked > 0
+}

@@ -1,0 +1,17 @@
+/// Properties of the interest curve. `cases.toml` tests the whole program.
+namespace lending
+
+test "the borrow rate never falls as utilization rises" (seed: u64, mut random: std.Tape) {
+    for _ in 0..500 {
+        let kink = random.pick(ONE - 1) + 1
+        let base = random.pick(ONE)
+        let below = random.pick(10 * ONE)
+        let above = random.pick(10 * ONE)
+        let low = random.pick(ONE)
+        let high = low + random.pick(ONE - low + 1)
+        let at_low = try borrow_rate(low, base, below, above, kink)
+        let at_high = try borrow_rate(high, base, below, above, kink)
+        let (.Ok(a), .Ok(b)) = (at_low, at_high) else { assert false; continue }
+        assert a >= base && a <= b && b <= base + below + above
+    }
+}
