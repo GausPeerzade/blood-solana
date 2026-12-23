@@ -24,15 +24,18 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 - [x] No allocation anywhere
 - [x] Declared accounts and layouts (`@derive(solana.Check)`, `@derive(solana.Layout)`), dispatch on an enum, and
       a description of both for tools. The counter costs 29 CU against 28 by hand, and the escrow 3,761
-      against 3,725, with six more checks. 88 on-chain cases: removing any one of the declared checks fails a case or stops the build. 66 wrong
+      against 3,725, with six more checks. 92 on-chain cases: removing any one of the declared checks fails a case or stops the build. 90 wrong
       declarations are refused (`scripts/refusals.py`)
 
 ## Applications
 
 - [x] `escrow_app` (make, take, cancel), `amm_app` (create, add and remove liquidity with a mint of shares, swap)
-      and `lending_app` (init reserve, assess, update by its authority), with declared accounts. 253 on-chain
-      cases. `lending_app` holds no tokens; docs/architecture.md says what else is left out
-- [x] The three used from start to finish on a local validator (Solana 4.3.2 with mainnet's active features)
+      and `lending_app` (init reserve, assess, update and close by its authority), with declared accounts. 355 on-chain
+      cases, 78 of them steps of long random uses. `lending_app` holds no tokens; docs/architecture.md says what else is
+      left out
+- [x] The three used from start to finish on a local validator (Solana 4.3.2 with mainnet's active features), as they
+      were before the second review below. That changed the data of a deposit and the layout of a reserve. The changed
+      programs ran in LiteSVM only
 
 ## Phase 4: benchmarks
 
@@ -73,3 +76,23 @@ checked the fixes. What they found and what was done:
 
 The syscall list was also wrong: it offered three syscalls mainnet does not register, and lacked three
 that it does. A test now compares it with agave's.
+
+### Second review: declared accounts and the applications
+
+Another agent, who had not written this code, reviewed it on 2026-12-23. That is not an outside audit, and there was none.
+Each fix has a case that fails without it, except where the table says "documented".
+
+| Finding | Severity | Now |
+|---|---|---|
+| Pool: tokens sent to an empty pool, or someone else's deposit just before, set the price a depositor paid | High | A deposit gives the least to pay of each token. The first is priced by its own amounts, `sqrt(a * b) - 1,000` shares |
+| Pool: a deposit with a tiny amount of one token could never be taken back | Medium to high | Refused only when both sides round to 0 |
+| Pool: a deposit could make the shares too many to count, and stop the pool for good | Medium | That deposit is refused |
+| Layouts: a `kind` at different places does not tell accounts apart | Medium | Only on the first field, and layouts of one size must differ in it |
+| Checks: bytes were trusted when the caller chose the account's owner | Medium | Only with a constant owner or this program |
+| Attributes where nothing reads them were ignored | Low to medium | They stop the build, except on a struct that derives neither `Check` nor `Layout` |
+| Two seeds without a comma became one | Low | Refused |
+| `authority` of a token account says nothing of a delegate or a close authority | Low | Documented, and `exclusive` requires that there is neither |
+| The README's escrow and `declared_escrow` took a look-alike vault | Low | The README stores the vault's address. `declared_escrow` mirrors the benchmark, and says so |
+| Reserve: whoever added interest often inflated the borrowed amount by rounding | Low | Fixed in `lending_app`. In `lending`, the benchmark, it stays |
+| Reserve: stopped for good once its index no longer fits | Low | The authority can close it in any state |
+| Errors and limits that the documentation left out or got wrong | Low | Corrected |

@@ -5,7 +5,8 @@ allocations, and compute costs near those of hand-tuned
 [Pinocchio](https://github.com/anza-xyz/pinocchio).
 
 **Status: pre-alpha.** It runs in LiteSVM and on a local Solana 4.3.2 validator. It was never deployed to a
-public network and is not audited. Do not use it with real funds. [PROGRESS.md](PROGRESS.md) says what is finished and [ROADMAP.md](ROADMAP.md) what is not.
+public network and is not audited: the reviews listed in [PROGRESS.md](PROGRESS.md) are no outside audit. Do not
+use it with real funds. PROGRESS.md also says what is finished, and [ROADMAP.md](ROADMAP.md) what is not.
 
 ```blood
 fn process(c: solana.Context) needs { solana.Vm } fails { solana.ProgramError } {

@@ -152,7 +152,7 @@ enum TestCall { @solana.Check(tag: 9) TakeAll(TestTake), Ping }
 /// What tools read. A change here is a change of the format in docs/architecture.md.
 const TAKE: str = r#""accounts":[{"name":"taker","docs":["Who takes."],"writable":false,"signer":true,"checks":{"kind":"account"}},{"name":"vault","writable":true,"signer":false,"relations":["pool"],"checks":{"kind":"account","address":"pool.vault"}},{"name":"pool","writable":true,"signer":false,"pda":{"seeds":[{"kind":"const","value":[112,111]},{"kind":"account","path":"taker"},{"kind":"account","path":"pool.shares","account":"TestPool"},{"kind":"arg","path":"least"}]},"checks":{"kind":"state","type":"TestPool","bump":"pool.bump"}},{"name":"system","writable":false,"signer":false,"address":"11111111111111111111111111111111","checks":{"kind":"program"}}],"args":[{"name":"least","type":"u64"}],"types":["#
 
-@derive(Check)
+@derive(Copy, Check)
 struct TestHeld { @solana.Check(exclusive) bag: TokenAccount }
 
 test "declared accounts describe themselves" {
