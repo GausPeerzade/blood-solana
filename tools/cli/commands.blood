@@ -1,5 +1,21 @@
 namespace blood_solana
 
+/// Builds programs side by side, at most as many as there are processors, and gives one answer for each. One
+/// build runs Blood and then the linker alone for most of its time, so several together finish sooner.
+priv fn build_side_by_side(tools: sbpf.Toolchain, root: str, programs: [Program], options: sbpf.retarget.Options) -> Vec<std.Result<sbpf.Build, sbpf.Error>> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+    std.tasks.par_map_dynamic(programs, 1, { p => try sbpf.build(tools, root, p.name, "$root/build", options) })
+}
+
+/// The build in `answer`, once Solana's loader has checked it.
+priv fn checked(name: str, answer: std.Result<sbpf.Build, sbpf.Error>, mut vm: Vm) -> sbpf.Build fails { sbpf.Error } {
+    let built = match answer {
+        .Ok(b) => b.clone()
+        .Err(e) => fail sbpf.Error { message: "$name: ${e.message}" }
+    }
+    vm.accepts(built.bytes) catch { e => fail sbpf.Error { message: "$name: ${e.message}" } }
+    built
+}
+
 /// Builds a program and has Solana's loader check it.
 pub fn build_one(tools: sbpf.Toolchain, mut vm: Vm, root: str, name: str, out: str, options: sbpf.retarget.Options) -> sbpf.Build needs { std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
     try {
@@ -9,20 +25,27 @@ pub fn build_one(tools: sbpf.Toolchain, mut vm: Vm, root: str, name: str, out: s
     } catch { e => fail sbpf.Error { message: "$name: ${e.message}" } }
 }
 
-pub fn build(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error } {
+pub fn build(args: Vec<str>) needs { Machine, std.os.Libc, std.tasks.Tasks } fails { sbpf.Error } {
     let root = root()?
     let (picked, options) = select(root, args)?
     let tools = compilers()?
     let vm = Vm.open(helper_path())?
     defer Vm.close(move vm)
-    for p in picked {
-        let b = build_one(tools, mut vm, root, p.name, "$root/build", options)?
-        let syscalls = if b.image.syscalls.len() == 0 { "none" } else { std.text.join(b.image.syscalls, ", ") }
-        say("${p.name}: ${b.image.file_bytes} bytes, ${b.image.instructions} instructions, largest frame ${b.largest_frame} bytes, syscalls: $syscalls\n")?
+    let from: u64 = 0
+    while from < picked.len() {
+        let some: [Program] = picked[from..std.num.min(from + tools.width, picked.len())]
+        let answers = build_side_by_side(tools, root, some, options)
+        for i in 0..some.len() {
+            let name = some[i].name
+            let b = checked(name, answers[i], mut vm)?
+            let syscalls = if b.image.syscalls.len() == 0 { "none" } else { std.text.join(b.image.syscalls, ", ") }
+            say("$name: ${b.image.file_bytes} bytes, ${b.image.instructions} instructions, largest frame ${b.largest_frame} bytes, syscalls: $syscalls\n")?
+        }
+        from += some.len()
     }
 }
 
-pub fn test_programs(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error } {
+pub fn test_programs(args: Vec<str>) needs { Machine, std.os.Libc, std.tasks.Tasks } fails { sbpf.Error } {
     let root = root()?
     let (picked, options) = select(root, args)?
     let tools = compilers()?
@@ -37,30 +60,44 @@ pub fn test_programs(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf
     let keys = Keys.new()
     let ran: u64 = 0
     let failed: u64 = 0
-    for p in picked {
-        let file = "${p.folder}/cases.toml"
-        if !is_file(file) {
-            say("${p.name}: no cases.toml\n")?
-            continue
+    let from: u64 = 0
+    while from < picked.len() {
+        let some: [Program] = picked[from..std.num.min(from + tools.width, picked.len())]
+        let answers = build_side_by_side(tools, root, some, options)
+        for i in 0..some.len() {
+            let name = some[i].name
+            let file = "${some[i].folder}/cases.toml"
+            if !is_file(file) {
+                say("$name: no cases.toml\n")?
+                continue
+            }
+            let cases = load_cases(file)?
+            let built = checked(name, answers[i], mut vm)?
+            let outcomes = run_cases(mut vm, mut keys, cases, built.bytes, false)?
+            ran += cases.len()
+            failed += report(name, cases, outcomes)?
         }
-        let cases = load_cases(file)?
-        let built = build_one(tools, mut vm, root, p.name, "$root/build", options)?
-        let outcomes = run_cases(mut vm, mut keys, cases, built.bytes, false)?
-        let report = std.bytes.Bytes.new()
-        for i in 0..cases.len() {
-            ran += 1
-            try {
-                let units = outcomes[i].units()?
-                report.push_str("ok    ${p.name}: ${cases[i].name} ($units CU)\n")
-            } catch { e => {
-                failed += 1
-                report.push_str("FAIL  ${p.name}: ${cases[i].name}: ${e.message}\n")
-            } }
-        }
-        say(report)?
+        from += some.len()
     }
     say("$ran on-chain cases, $failed failed\n")?
     if failed > 0 { fail sbpf.Error { message: "on-chain cases failed" } }
+}
+
+/// Prints a line for each case, and gives how many failed.
+priv fn report(name: str, cases: Vec<Case>, outcomes: Vec<Outcome>) -> u64 needs { std.sys.Stdio } fails { sbpf.Error } {
+    let failed: u64 = 0
+    let text = std.bytes.Bytes.new()
+    for i in 0..cases.len() {
+        try {
+            let units = outcomes[i].units()?
+            text.push_str("ok    $name: ${cases[i].name} ($units CU)\n")
+        } catch { e => {
+            failed += 1
+            text.push_str("FAIL  $name: ${cases[i].name}: ${e.message}\n")
+        } }
+    }
+    say(text)?
+    failed
 }
 
 pub fn verify(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error } {
