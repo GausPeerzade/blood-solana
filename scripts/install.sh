@@ -19,7 +19,9 @@ if [ -z "${BLOOD_CC:-}" ] && ! command -v clang >/dev/null; then export BLOOD_CC
 new=$to/.blood-solana.$$
 log=$(mktemp)
 trap 'rm -f "$new" "$log"' EXIT
-(cd tools && BLOOD_TOOLCHAIN=local "$home/blood/bin/blood" build blood_solana.main --release -o "$new") >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
+export BLOOD_TOOLCHAIN=local
+# The first run fetches the one package, at the commit and hash in tools/package.lock.
+(cd tools && "$home/blood/bin/blood" pkg fetch && "$home/blood/bin/blood" build blood_solana.main --release -o "$new") >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
 cargo build --quiet --locked --release -p blood-solana-vm
 # A program that is running can be replaced, but not written to.
 mv "$new" "$to/blood-solana"
