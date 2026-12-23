@@ -92,6 +92,7 @@ def accounts():
 
 TOKEN = {"name": "token"}
 RENT = 5_000_000
+REST = (96 + 128) * 6_960  # what 96 bytes of data need to stay rent-exempt
 
 
 def tokens(name, mint, owner, amount, **more):
@@ -338,6 +339,9 @@ def guards():
         case("creates an account that was sent lamports first", expect="IncorrectAuthority", data=make, accounts=[payer, system, {**record, "lamports": 1_000_000}, note, {"name": "stranger", "signer": True, "lamports": RENT}]),
         case("refuses to create an account that exists", expect="Custom(0)", data=make, accounts=[payer, system, {**record, "lamports": RENT, "data": ["zero:96"], "owner": "program"}, note]),
     ]
+    for held in (1, 1_559_039, 1_559_040, 3_000_000):
+        out.append(case(f"needs the payer's signature when the account holds {held}", expect="MissingRequiredSignature", data=make, accounts=[
+            {**payer, "signer": False}, system, {**record, "lamports": held}, note, {"name": "stranger", "signer": True, "lamports": RENT}]))
     for size in (42, 4096):
         out.append(case(f"finds a repeated account after closing {size} bytes", data=["u8:1"], return_data=u64s(1), accounts=[
             {"name": "own", "owner": "program", "writable": True, "data": [f"zero:{size}"]}, {"name": "to", "writable": True, "lamports": 10**9}, {"name": "to", "again": True, "writable": True}]))
@@ -347,6 +351,9 @@ def guards():
         case("refuses to add to an overwritten call", expect=trap, log="blood trap: assert", data=["u8:3"], accounts=pay),
         case("refuses overwritten seeds", expect=trap, log="blood trap: assert", data=["u8:4", "bump:user", "bump:boss"], accounts=[
             {"name": "user", "pda": ["str:user"], "hidden": True}, {"name": "boss", "pda": ["str:boss"]}]),
+        case("return data does not touch a call being built", data=["u8:13"], accounts=pay, after={"to": {"lamports": 10**9 + 5}}),
+        case("refuses to add to a call its clone has written", expect=trap, log="blood trap: assert", data=["u8:14"], accounts=pay),
+        case("refuses to add to seeds their clone has written", expect=trap, log="blood trap: assert", data=["u8:15", "bump:user", "u8:0"], accounts=[{"name": "user", "pda": ["str:user"]}]),
         case("refuses a 33rd account in a call", expect=trap, log="blood trap: assert", data=["u8:5", "u8:33"], accounts=[payer, system]),
         case("passes 32 accounts to a call", data=["u8:5", "u8:32"], accounts=[payer, system]),
         case("finds a bump for 15 seeds", data=["u8:6", "u8:15"], accounts=[]),
@@ -374,7 +381,7 @@ def guards():
     ]
     for n, at in [(0, 0), (3, 2), (3, 3), (32, 31), (48, 47), (63, 70), (64, 63), (65, 64), (65, 65), (80, 0), (80, 79)]:
         out.append(case(f"compares {n} bytes that differ at {at}", data=["u8:12", f"u8:{n}", f"u8:{at}"], return_data=u64s(int(at >= n)), accounts=[]))
-    out.append(case("refuses an unknown op", expect="InvalidInstructionData", data=["u8:13"]))
+    out.append(case("refuses an unknown op", expect="InvalidInstructionData", data=["u8:99"]))
     write("guards", out)
 
 

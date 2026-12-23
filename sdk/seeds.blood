@@ -27,7 +27,7 @@ priv fn seeds_current(s: Seeds) needs { Vm } { assert Vm.load_u64(AT_SEEDS_TURN)
 @inline
 @overflow(wrap)
 priv fn seeds_add(mut s: Seeds, at: u64, len: u64) needs { Vm } {
-    seeds_current(s)
+    turn_take(AT_SEEDS_TURN, mut s.turn)
     assert s.count < MAX_SEEDS
     let slot = AT_SEEDS + s.count * 16
     Vm.store_u64(slot, at)

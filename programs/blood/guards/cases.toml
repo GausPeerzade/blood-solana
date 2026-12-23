@@ -48,6 +48,54 @@ accounts = [
 ]
 
 [[case]]
+name = "needs the payer's signature when the account holds 1"
+expect = "MissingRequiredSignature"
+data = ["u8:0", "bump:record"]
+accounts = [
+  { name = "payer", signer = false, writable = true, lamports = 10000000000 },
+  { name = "system" },
+  { name = "record", pda = ["str:record"], writable = true, lamports = 1 },
+  { name = "note", data = ["0x0000000000000000ff01010000000000adadadadadadadadadadadadadadadadadadadadadadadadadadadadadadadad000000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000"] },
+  { name = "stranger", signer = true, lamports = 5000000 },
+]
+
+[[case]]
+name = "needs the payer's signature when the account holds 1559039"
+expect = "MissingRequiredSignature"
+data = ["u8:0", "bump:record"]
+accounts = [
+  { name = "payer", signer = false, writable = true, lamports = 10000000000 },
+  { name = "system" },
+  { name = "record", pda = ["str:record"], writable = true, lamports = 1559039 },
+  { name = "note", data = ["0x0000000000000000ff01010000000000adadadadadadadadadadadadadadadadadadadadadadadadadadadadadadadad000000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000"] },
+  { name = "stranger", signer = true, lamports = 5000000 },
+]
+
+[[case]]
+name = "needs the payer's signature when the account holds 1559040"
+expect = "MissingRequiredSignature"
+data = ["u8:0", "bump:record"]
+accounts = [
+  { name = "payer", signer = false, writable = true, lamports = 10000000000 },
+  { name = "system" },
+  { name = "record", pda = ["str:record"], writable = true, lamports = 1559040 },
+  { name = "note", data = ["0x0000000000000000ff01010000000000adadadadadadadadadadadadadadadadadadadadadadadadadadadadadadadad000000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000"] },
+  { name = "stranger", signer = true, lamports = 5000000 },
+]
+
+[[case]]
+name = "needs the payer's signature when the account holds 3000000"
+expect = "MissingRequiredSignature"
+data = ["u8:0", "bump:record"]
+accounts = [
+  { name = "payer", signer = false, writable = true, lamports = 10000000000 },
+  { name = "system" },
+  { name = "record", pda = ["str:record"], writable = true, lamports = 3000000 },
+  { name = "note", data = ["0x0000000000000000ff01010000000000adadadadadadadadadadadadadadadadadadadadadadadadadadadadadadadad000000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000"] },
+  { name = "stranger", signer = true, lamports = 5000000 },
+]
+
+[[case]]
 name = "finds a repeated account after closing 42 bytes"
 data = ["u8:1"]
 return_data = ["u64:1"]
@@ -97,6 +145,36 @@ data = ["u8:4", "bump:user", "bump:boss"]
 accounts = [
   { name = "user", pda = ["str:user"], hidden = true },
   { name = "boss", pda = ["str:boss"] },
+]
+
+[[case]]
+name = "return data does not touch a call being built"
+data = ["u8:13"]
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "system" },
+  { name = "to", writable = true, lamports = 1000000000 },
+]
+after.to = { lamports = 1000000005 }
+
+[[case]]
+name = "refuses to add to a call its clone has written"
+expect = "ProgramFailedToComplete"
+log = "blood trap: assert"
+data = ["u8:14"]
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "system" },
+  { name = "to", writable = true, lamports = 1000000000 },
+]
+
+[[case]]
+name = "refuses to add to seeds their clone has written"
+expect = "ProgramFailedToComplete"
+log = "blood trap: assert"
+data = ["u8:15", "bump:user", "u8:0"]
+accounts = [
+  { name = "user", pda = ["str:user"] },
 ]
 
 [[case]]
@@ -566,4 +644,4 @@ accounts = [
 [[case]]
 name = "refuses an unknown op"
 expect = "InvalidInstructionData"
-data = ["u8:13"]
+data = ["u8:99"]

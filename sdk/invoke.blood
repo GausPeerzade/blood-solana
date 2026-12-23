@@ -30,13 +30,26 @@ pub fn Invoke.new(program: Account) -> Invoke needs { Vm } {
 
 @inline
 @overflow(wrap)
+priv fn invoke_take(mut c: Invoke) needs { Vm } { turn_take(c.base + (AT_INVOKE_TURN - AT_INSTRUCTION), mut c.turn) }
+
+@inline
+@overflow(wrap)
 priv fn invoke_current(c: Invoke) needs { Vm } { assert Vm.load_u64(c.base + (AT_INVOKE_TURN - AT_INSTRUCTION)) == c.turn }
 
 /// Passes `a`, with the access the callee gets.
 @inline
 @overflow(wrap)
 pub fn Invoke.account(mut c: Invoke, a: Account, access: Access) needs { Vm } {
-    invoke_current(c)
+    invoke_take(mut c)
+    invoke_account(mut c, a, access)
+}
+
+// The `invoke_*` functions add without checking the turn. The SDK's own calls use them: they build a
+// whole instruction in one function, where nothing else can start another.
+
+@inline
+@overflow(wrap)
+priv fn invoke_account(mut c: Invoke, a: Account, access: Access) needs { Vm } {
     assert c.count < MAX_CPI_ACCOUNTS
     let meta = c.base + (AT_METAS - AT_INSTRUCTION) + c.count * 16
     let info = c.base + (AT_INFOS - AT_INSTRUCTION) + c.count * 56
@@ -58,7 +71,6 @@ pub fn Invoke.account(mut c: Invoke, a: Account, access: Access) needs { Vm } {
 @inline
 @overflow(wrap)
 priv fn invoke_data_slot(mut c: Invoke, size: u64) -> u64 needs { Vm } {
-    invoke_current(c)
     assert c.len <= MAX_DATA - size
     let at = c.base + (AT_DATA - AT_INSTRUCTION) + c.len
     c.len = c.len + size
@@ -66,21 +78,31 @@ priv fn invoke_data_slot(mut c: Invoke, size: u64) -> u64 needs { Vm } {
 }
 
 @inline
-pub fn Invoke.u8(mut c: Invoke, value: u8) needs { Vm } { Vm.store_u8(invoke_data_slot(mut c, 1), value) }
+priv fn invoke_u8(mut c: Invoke, value: u8) needs { Vm } { Vm.store_u8(invoke_data_slot(mut c, 1), value) }
 @inline
-pub fn Invoke.u32(mut c: Invoke, value: u32) needs { Vm } { Vm.store_u32(invoke_data_slot(mut c, 4), value) }
+priv fn invoke_u32(mut c: Invoke, value: u32) needs { Vm } { Vm.store_u32(invoke_data_slot(mut c, 4), value) }
 @inline
-pub fn Invoke.u64(mut c: Invoke, value: u64) needs { Vm } { Vm.store_u64(invoke_data_slot(mut c, 8), value) }
+priv fn invoke_u64(mut c: Invoke, value: u64) needs { Vm } { Vm.store_u64(invoke_data_slot(mut c, 8), value) }
 
 @inline
 @overflow(wrap)
-pub fn Invoke.address(mut c: Invoke, value: Address) needs { Vm } {
+priv fn invoke_address(mut c: Invoke, value: Address) needs { Vm } {
     let at = invoke_data_slot(mut c, 32)
     Vm.store_u64(at, value.a)
     Vm.store_u64(at + 8, value.b)
     Vm.store_u64(at + 16, value.c)
     Vm.store_u64(at + 24, value.d)
 }
+
+/// Adds instruction data, little-endian.
+@inline
+pub fn Invoke.u8(mut c: Invoke, value: u8) needs { Vm } { invoke_take(mut c); invoke_u8(mut c, value) }
+@inline
+pub fn Invoke.u32(mut c: Invoke, value: u32) needs { Vm } { invoke_take(mut c); invoke_u32(mut c, value) }
+@inline
+pub fn Invoke.u64(mut c: Invoke, value: u64) needs { Vm } { invoke_take(mut c); invoke_u64(mut c, value) }
+@inline
+pub fn Invoke.address(mut c: Invoke, value: Address) needs { Vm } { invoke_take(mut c); invoke_address(mut c, value) }
 
 @inline
 @overflow(wrap)

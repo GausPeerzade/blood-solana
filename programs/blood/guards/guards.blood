@@ -123,6 +123,37 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Cpi, solana.Pda, solana.
             b[data.u8(2).to_u64()] = 8
             solana.return_u64(if a[0..n].eq(b[0..n]) { 1 } else { 0 })
         }
+        // Sets return data while a call is being built, then runs the call.
+        13 => {
+            let payer = accounts.next()?
+            let system = accounts.next()?
+            let to = accounts.next()?
+            let call = start_transfer(system, payer, to)
+            call.u64(5)
+            solana.return_u64(0x6666_6666_6666_6666)
+            call.call()
+        }
+        // Adds to a call after cloning it, then runs the clone.
+        14 => {
+            let payer = accounts.next()?
+            let system = accounts.next()?
+            let to = accounts.next()?
+            let call = start_transfer(system, payer, to)
+            let copy = call.clone()
+            copy.u64(5)
+            call.u64(6)
+            copy.call()
+        }
+        // Adds to seeds after cloning them, then checks the clone.
+        15 => {
+            let user = accounts.next()?
+            let seeds = solana.Seeds.new()
+            seeds.bytes("user")
+            let copy = seeds.clone()
+            copy.byte(data.u8(1))
+            seeds.byte(data.u8(2))
+            copy.require(c.program(), user)?
+        }
         _ => fail .InvalidInstructionData
     }
 }

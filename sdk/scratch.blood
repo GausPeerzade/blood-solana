@@ -21,15 +21,18 @@ priv const AT_BUMP: u64 = 0x3_0000_0e20
 /// A sysvar's address, then its bytes.
 priv const AT_SYSVAR_ID: u64 = 0x3_0000_0e40
 priv const AT_SYSVAR: u64 = 0x3_0000_0e80
-/// Instruction data for a call, and return or event data: 4 KiB.
+/// Return data: 8 bytes. Apart from `AT_DATA`, so a call that is being built keeps its bytes.
+priv const AT_RETURN: u64 = 0x3_0000_0060
+/// Instruction data for a call: 4 KiB.
 priv const AT_DATA: u64 = 0x3_0000_1000
 
 priv const MAX_CPI_ACCOUNTS: u64 = 32
 priv const MAX_SEEDS: u64 = 16
 priv const MAX_DATA: u64 = 4096
 
-/// How many `Seeds`, then `Invoke`s, were started. Each remembers its turn, so one that a newer one
-/// has overwritten traps instead of using the newer one's bytes.
+/// Counters that move whenever a `Seeds`, or an `Invoke`, is started or added to. Each value remembers
+/// where its counter stood, so one that is out of date, because a newer one or a clone of it wrote to
+/// the same places, traps instead of using those bytes.
 priv const AT_SEEDS_TURN: u64 = 0x3_0000_0050
 priv const AT_INVOKE_TURN: u64 = 0x3_0000_0058
 
@@ -39,4 +42,13 @@ priv fn turn_next(at: u64) -> u64 needs { Vm } {
     let turn = Vm.load_u64(at) + 1
     Vm.store_u64(at, turn)
     turn
+}
+
+/// Fails unless `turn` is the newest, and moves on.
+@inline
+@overflow(wrap)
+priv fn turn_take(at: u64, mut turn: u64) needs { Vm } {
+    assert Vm.load_u64(at) == turn
+    turn = turn + 1
+    Vm.store_u64(at, turn)
 }

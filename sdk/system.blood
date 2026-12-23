@@ -7,10 +7,10 @@ pub const SYSTEM_PROGRAM: Address = Address { a: 0, b: 0, c: 0, d: 0 }
 priv fn system_transfer(program: Account, from: Account, to: Account, lamports: u64) -> Invoke needs { Vm } fails { ProgramError } {
     if !program.address().is(SYSTEM_PROGRAM) { fail .IncorrectProgramId }
     let c = Invoke.new(program)
-    c.account(from, .WriteSign)
-    c.account(to, .Write)
-    c.u32(2)
-    c.u64(lamports)
+    invoke_account(mut c, from, .WriteSign)
+    invoke_account(mut c, to, .Write)
+    invoke_u32(mut c, 2)
+    invoke_u64(mut c, lamports)
     c
 }
 
@@ -35,25 +35,27 @@ pub fn create_account_signed(program: Account, payer: Account, account: Account,
     // would let a stranger block a program for good, so take the same steps one at a time.
     let held = account.lamports()
     if held != 0 {
+        // `CreateAccount` insists on this. Here nothing would, when there is nothing left to pay.
+        payer.require_signer()?
         if held < lamports { transfer(program, payer, account, lamports - held)? }
         let allocate = Invoke.new(program)
-        allocate.account(account, .WriteSign)
-        allocate.u32(8)
-        allocate.u64(space)
+        invoke_account(mut allocate, account, .WriteSign)
+        invoke_u32(mut allocate, 8)
+        invoke_u64(mut allocate, space)
         allocate.call_signed(seeds)
         let assign = Invoke.new(program)
-        assign.account(account, .WriteSign)
-        assign.u32(1)
-        assign.address(owner)
+        invoke_account(mut assign, account, .WriteSign)
+        invoke_u32(mut assign, 1)
+        invoke_address(mut assign, owner)
         assign.call_signed(seeds)
         return ()
     }
     let c = Invoke.new(program)
-    c.account(payer, .WriteSign)
-    c.account(account, .WriteSign)
-    c.u32(0)
-    c.u64(lamports)
-    c.u64(space)
-    c.address(owner)
+    invoke_account(mut c, payer, .WriteSign)
+    invoke_account(mut c, account, .WriteSign)
+    invoke_u32(mut c, 0)
+    invoke_u64(mut c, lamports)
+    invoke_u64(mut c, space)
+    invoke_address(mut c, owner)
     c.call_signed(seeds)
 }
