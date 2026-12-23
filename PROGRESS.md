@@ -24,8 +24,15 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 - [x] No allocation anywhere
 - [x] Declared accounts and layouts (`@derive(solana.Check)`, `@derive(solana.Layout)`), dispatch on an enum, and
       a description of both for tools. The counter costs the same 29 CU as by hand, and the escrow 5,214
-      against 5,290. 88 on-chain cases: removing any one of the declared checks fails a case or stops the build. 65 wrong
+      against 5,290. 88 on-chain cases: removing any one of the declared checks fails a case or stops the build. 66 wrong
       declarations are refused (`scripts/refusals.py`)
+
+## Applications
+
+- [x] `escrow_app` (make, take, cancel), `amm_app` (create, add and remove liquidity with a mint of shares, swap)
+      and `lending_app` (init reserve, assess, update by its authority), with declared accounts. 253 on-chain
+      cases. `lending_app` holds no tokens; docs/architecture.md says what else is left out
+- [x] The three used from start to finish on a local validator (Solana 4.3.2 with mainnet's active features)
 
 ## Phase 4: benchmarks
 
@@ -37,9 +44,9 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 - [x] `init`, `build`, `test`, `benchmark`, `verify`
 - [x] `deploy` with the Solana CLI, read back and compared; refuses anything but a test network
 - [x] Local validator test (`scripts/localnet.sh`, Solana 4.3.2 with mainnet's active features): all eleven
-      programs deployed and one upgraded. Seven were called, and every case that is also in the results
-      table cost the same units as in LiteSVM. `accounts`, `escrow`, `amm` and `lending` were deployed there
-      but not called
+      benchmark programs deployed and one upgraded. Seven were called, and every case that is also in the
+      results table cost the same units as in LiteSVM. `accounts`, `escrow`, `amm` and `lending` were deployed
+      there but not called
 - [ ] An IDL command, clients, formal verification: looked at only (`docs/proposals.md`)
 
 ## Review

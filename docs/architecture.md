@@ -157,6 +157,35 @@ several instructions.
 - It needs the features above, which mainnet has. On a cluster without the pointer table a program
   faults on its first account.
 
+## From benchmark to application
+
+`escrow`, `amm` and `lending` measure one instruction each, on state that the test runner writes. Three more
+programs add the instructions that create and end that state, dispatch on one byte, and declare every account:
+
+| Program | Instructions | Taken from the benchmark program | Left out |
+|---|---|---|---|
+| `escrow_app` | make, take, cancel | `declared_escrow.settle`, which moves the money and closes the accounts | Several escrows for one maker |
+| `amm_app` | create, add liquidity, swap, remove liquidity | `amm.swap_output`, the price | Fees for others than the holders of shares, closing a pool |
+| `lending_app` | init reserve, assess, update | `lending.assess`, the interest and the loan's check | Tokens: it keeps books on amounts and a price that the authority reports |
+
+None of them supports Token-2022. The package of a benchmark program is used as a library, and its own
+entrypoint is not emitted, because nothing the application's `main` reaches calls it.
+
+What they do about hostile input, each with a case that fails without it:
+
+- **An address that was sent lamports first** is topped up, allocated and assigned, not refused.
+- **Initializing twice** fails with `AccountAlreadyInitialized`, for every account that is created.
+- **Look-alikes.** The state stores the addresses of its vaults and mint of shares. An account of the same mint
+  and owner at another address is refused; in an escrow it would strand what the real vault holds.
+- **Terms that change under way.** The taker of an escrow gives the least to get and the most to pay, because a
+  maker can cancel and make it again at another price. Deposits, withdrawals and swaps have limits too.
+- **Rounding** goes against the caller: deposits pay up, and withdrawals, shares and swaps get down. An
+  amount that rounds to 0 is refused.
+- **Tokens sent to a pool's vaults** to make later deposits round to nothing: 1,000 shares belong to nobody,
+  so nearly all of it would go to them.
+- **Interest skipped by an update.** The authority of a reserve can only report new amounts in the second in
+  which interest was brought up to date.
+
 ## Checks on every build
 
 1. clang and the linker must say nothing. clang reports an oversized stack frame and still exits 0.
@@ -177,7 +206,8 @@ and hostile accounts, and `probe` the operations the pipeline must translate.
 
 `scripts/localnet.sh` deploys through the real loader to a validator on this machine, with mainnet's
 active features, calls the programs whose accounts a client can create, and requires the same results and
-compute units as LiteSVM.
+compute units as LiteSVM. There `escrow_app`, `amm_app` and `lending_app` run from their first instruction to
+their last, on accounts that only their own instructions made.
 
 ## Known limits
 
