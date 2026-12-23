@@ -1,0 +1,42 @@
+/// Finds the pinned compilers. `scripts/setup.sh` installs both and checks their SHA-256.
+namespace sbpf
+
+pub const BLOOD_VERSION: str = "0.0.19"
+/// The LLVM commit platform-tools v1.59 reports.
+const CLANG_COMMIT: str = "f8f60e993e4e92537132aca3af5af9cc761c78d9"
+
+pub struct Toolchain {
+    pub blood: str
+    pub clang: str
+    pub lld: str
+    /// The folder of platform-tools' Rust, for the comparison programs only.
+    pub rust: str
+    /// How many compilers may run at once.
+    pub width: u64
+}
+
+/// `$BLOOD_SOLANA_HOME`, or `~/.cache/blood-solana`.
+pub fn home() -> str needs { std.sys.Env } {
+    std.sys.Env.var("BLOOD_SOLANA_HOME") ?? "${std.sys.Env.var("HOME") ?? ""}/.cache/blood-solana"
+}
+
+/// The compilers in `home`, once each has said that it is the pinned version.
+pub fn Toolchain.at(home: str, width: u64) -> Toolchain needs { std.sys.Env, std.sys.Process } fails { Error } {
+    let tools = "$home/platform-tools"
+    let t = Toolchain { blood: "$home/blood/bin/blood", clang: "$tools/llvm/bin/clang", lld: "$tools/llvm/bin/ld.lld", rust: "$tools/rust/bin", width }
+    let asked: Vec<Job> = [Job { argv: [t.blood.clone(), "--version"] }, Job { argv: [t.clang.clone(), "--version"] }]
+    let answers = run_all(asked, 2) catch { e => fail Error { message: "${e.message}; $HINT" } }
+    expect(t.blood, answers[0], "blood $BLOOD_VERSION ")?
+    expect(t.clang, answers[1], CLANG_COMMIT)?
+    t
+}
+
+const HINT: str = "run scripts/setup.sh"
+
+priv fn expect(tool: str, answer: Ran, wanted: str) fails { Error } {
+    let said = text(answer.stdout)
+    if said.contains(wanted) { return }
+    let lines = said.lines()
+    let got = if lines.len() > 0 { lines[0].clone() } else { "nothing" }
+    fail Error { message: "$tool is not the pinned version (wanted ${wanted.trim()}, got $got); $HINT" }
+}

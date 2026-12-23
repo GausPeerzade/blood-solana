@@ -1,0 +1,246 @@
+/// Reads back what was built. The VM's own verifier accepts a call to an unknown syscall hash and
+/// a call into the middle of nowhere until it executes one, so the build checks them here.
+namespace sbpf.elf
+
+const TEXT_BASE: u64 = 0x1_0000_0000
+const CALL_IMM: u8 = 0x85
+const LDDW: u8 = 0x18
+const HEADER: u64 = 64
+const SEGMENT: u64 = 56
+
+pub struct Image {
+    pub file_bytes: u64
+    pub rodata_bytes: u64
+    /// Instructions in the image; a 16-byte `lddw` counts once, as the VM meters it.
+    pub instructions: u64
+    /// The syscalls it may call, sorted.
+    pub syscalls: Vec<str>
+}
+
+/// The file is no sBPF v3 program this project would build.
+priv fn bad(why: str) -> sbpf.Error { sbpf.Error { message: "not a valid sBPF v3 program: $why" } }
+
+priv fn check(b: [u8], at: u64, size: u64) fails { sbpf.Error } {
+    if at > b.len() || b.len() - at < size { fail bad("truncated file") }
+}
+priv fn u16_at(b: [u8], at: u64) -> u64 fails { sbpf.Error } {
+    check(b, at, 2)?
+    std.bytes.load_u16_le(b, at).to_u64()
+}
+priv fn u32_at(b: [u8], at: u64) -> u64 fails { sbpf.Error } {
+    check(b, at, 4)?
+    std.bytes.load_u32_le(b, at).to_u64()
+}
+priv fn u64_at(b: [u8], at: u64) -> u64 fails { sbpf.Error } {
+    check(b, at, 8)?
+    std.bytes.load_u64_le(b, at)
+}
+
+/// `b[off..off + len]`.
+priv fn part(b: [u8], off: u64, len: u64, what: str) -> [u8] from { b } fails { sbpf.Error } {
+    if off > b.len() || b.len() - off < len { fail bad("truncated $what") }
+    b[off..off + len]
+}
+
+/// Where the program header `i` is.
+priv fn header(b: [u8], i: u64) -> u64 fails { sbpf.Error } {
+    let first = u64_at(b, 32)?
+    // No file is that long. Without the test the sum could overflow.
+    if first > b.len() { fail bad("truncated file") }
+    first + i * SEGMENT
+}
+
+pub fn inspect(b: [u8]) -> Image fails { sbpf.Error } {
+    if !std.bytes.starts_with(b, b"\x7fELF\x02\x01") { fail bad("not a 64-bit little-endian ELF file") }
+    if u16_at(b, 16)? != 3 { fail bad("not a shared object") }
+    let machine = u16_at(b, 18)?
+    if machine != 247 { fail bad("machine is $machine, and the v3 loader takes only 247 (BPF)") }
+    let version = u32_at(b, 48)?
+    if version != 3 { fail bad("sBPF version is $version, not 3") }
+    let entry = u64_at(b, 24)?
+    let rodata_bytes: u64 = 0
+    let text: Option<(u64, u64)> = .None
+    for i in 0..u16_at(b, 56)? {
+        let p = header(b, i)?
+        if u32_at(b, p)? != 1 { continue }
+        let flags = u32_at(b, p + 4)?
+        let off = u64_at(b, p + 8)?
+        let vaddr = u64_at(b, p + 16)?
+        let filesz = u64_at(b, p + 32)?
+        if filesz != u64_at(b, p + 40)? {
+            fail bad("a segment needs zeroed memory, so the program has writable globals")
+        }
+        if flags == 4 && vaddr == 0 {
+            rodata_bytes = filesz
+        } else if flags == 1 && vaddr == TEXT_BASE && text.is_none() {
+            text = .Some((off, filesz))
+        } else {
+            fail bad("unexpected segment at 0x${hex(vaddr, 1)} with flags $flags")
+        }
+    }
+    let .Some(found) = text else { fail bad("no code segment") }
+    let code = part(b, found.0, found.1, "code")?
+    if code.len() == 0 || code.len() % 8 != 0 { fail bad("code is not whole instructions") }
+    let slots = code.len() / 8
+    if entry < TEXT_BASE || (entry - TEXT_BASE) % 8 != 0 || (entry - TEXT_BASE) / 8 >= slots {
+        fail bad("entry point is outside the code")
+    }
+
+    let hashes: Vec<u32> = []
+    for name in sbpf.syscalls.NAMES { hashes.push(sbpf.syscalls.hash(name)) }
+    let used: Vec<bool> = Vec.filled(hashes.len(), false)
+    let second_half: Vec<bool> = Vec.filled(slots, false)
+    let calls: Vec<(u64, i64)> = []
+    let instructions: u64 = 0
+    let pc: u64 = 0
+    while pc < slots {
+        let op = code[pc * 8]
+        instructions += 1
+        if op == LDDW {
+            if pc + 1 >= slots { fail bad("code ends inside a 64-bit load") }
+            pc += 1
+            second_half[pc] = true
+        } else if op == CALL_IMM {
+            let imm = std.bytes.load_u32_le(code, pc * 8 + 4)
+            if code[pc * 8 + 1] >> 4 == 0 {
+                let known = false
+                for i in 0..hashes.len() {
+                    if hashes[i] == imm {
+                        used[i] = true
+                        known = true
+                    }
+                }
+                if !known { fail bad("instruction $pc calls unknown syscall 0x${hex(imm.to_u64(), 8)}") }
+            } else {
+                calls.push((pc, pc.to_i64() + 1 + imm.to_i32().to_i64()))
+            }
+        }
+        pc += 1
+    }
+    for call in calls {
+        let (from, to) = call
+        // `call -1` is what an unresolved symbol turns into: an instruction that calls itself.
+        if to == from.to_i64() || to < 0 || to >= slots.to_i64() || second_half[to.to_u64()] {
+            fail bad("instruction $from calls $to, which is not a function")
+        }
+    }
+    let syscalls: Vec<str> = []
+    for i in 0..used.len() {
+        if used[i] { syscalls.push(sbpf.syscalls.NAMES[i].clone()) }
+    }
+    Image { file_bytes: b.len(), rodata_bytes, instructions, syscalls }
+}
+
+priv fn hex(x: u64, width: u64) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_hex(x, width, .Lower)
+    b.to_str() ?? ""
+}
+
+/// The program with only what the v3 loader reads: the file header, two program headers, the read-only
+/// data and the code. The linker adds section headers and their names, and the loader ignores them
+/// (SIMD-0189), but rent is paid for every byte.
+pub fn pack(b: [u8]) -> Vec<u8> fails { sbpf.Error } {
+    check(b, 0, HEADER)?
+    // Offsets of the headers of the segments that are loaded.
+    let segments: Vec<u64> = []
+    let size: u64 = HEADER
+    for i in 0..u16_at(b, 56)? {
+        let p = header(b, i)?
+        if u32_at(b, p)? == 1 {
+            let bytes = part(b, u64_at(b, p + 8)?, u64_at(b, p + 32)?, "segment")?
+            check(b, p, SEGMENT)?
+            segments.push(p)
+            size += SEGMENT + bytes.len()
+        }
+    }
+    let out = std.bytes.Bytes.with_capacity(size)
+    out.push_bytes(b[0..32])
+    out.push_u64_le(HEADER)
+    out.push_u64_le(0) // where section headers are
+    out.push_bytes(b[48..56])
+    out.push_u16_le(segments.len().to_u16())
+    out.resize(HEADER, 0) // the size of section headers, their number, and which one has the names
+    let off = HEADER + segments.len() * SEGMENT
+    for p in segments {
+        out.push_bytes(b[p..p + 8])
+        out.push_u64_le(off)
+        out.push_bytes(b[p + 16..p + SEGMENT])
+        off += u64_at(b, p + 32)?
+    }
+    for p in segments { out.push_bytes(part(b, u64_at(b, p + 8)?, u64_at(b, p + 32)?, "segment")?) }
+    out.into_vec()
+}
+
+/// A packed program with the smallest section table there is. With register tracing on, the loader
+/// looks for one and panics if there is none.
+pub fn with_sections(b: [u8]) -> Vec<u8> fails { sbpf.Error } {
+    if u16_at(b, 60)? != 0 { return b.to_vec() }
+    let names = (b.len() + 7) / 8 * 8
+    let table = names + 8 // after one empty name
+    let out = std.bytes.Bytes.with_capacity(table + 2 * 64)
+    out.push_bytes(b)
+    out.resize(table + 2 * 64, 0) // the first section of every table is a null one
+    let section = table + 64
+    out.set(section + 4, 3) // SHT_STRTAB
+    out.put_u64_le(section + 24, names)
+    out.set(section + 32, 8)
+    out.set(section + 48, 1)
+    out.put_u64_le(40, table)
+    out.set(58, 64)
+    out.set(60, 2)
+    out.set(62, 1)
+    out.into_vec()
+}
+
+/// The sBPF version of any program, not only v3.
+pub fn version(b: [u8]) -> u64 fails { sbpf.Error } { u32_at(b, 48)? }
+
+/// Instructions in the code of any version, for comparing programs this package did not build.
+pub fn count_instructions(b: [u8]) -> u64 fails { sbpf.Error } {
+    for i in 0..u16_at(b, 56)? {
+        let p = header(b, i)?
+        if u32_at(b, p)? != 1 || u32_at(b, p + 4)? & 1 == 0 { continue }
+        let code = part(b, u64_at(b, p + 8)?, u64_at(b, p + 32)?, "code")?
+        let count: u64 = 0
+        for pc in 0..code.len() / 8 {
+            // The second half of a 64-bit load has opcode 0, which no real instruction has.
+            if code[pc * 8] != 0 { count += 1 }
+        }
+        return count
+    }
+    fail bad("no code segment")
+}
+
+/// The largest frame in an object compiled with `-fstack-size-section`, in bytes.
+pub fn largest_frame(object: [u8]) -> u64 fails { sbpf.Error } {
+    let first = u64_at(object, 40)?
+    if first > object.len() { fail bad("truncated file") }
+    let entry = u16_at(object, 58)?
+    let strings = u64_at(object, first + u16_at(object, 62)? * entry + 24)?
+    let largest: u64 = 0
+    for i in 0..u16_at(object, 60)? {
+        let s = first + i * entry
+        let name = u32_at(object, s)?
+        if strings > object.len() || name > object.len() - strings { continue }
+        if !std.bytes.starts_with(object[strings + name..], b".stack_sizes\0") { continue }
+        let rows = part(object, u64_at(object, s + 24)?, u64_at(object, s + 32)?, "section")?
+        // Each row is the function's address, and its frame's size in 7-bit groups, lowest first.
+        let at: u64 = 0
+        while rows.len() - at > 8 {
+            at += 8
+            let size: u64 = 0
+            let shift: u64 = 0
+            loop {
+                if at >= rows.len() { fail bad("truncated stack size") }
+                let byte = rows[at]
+                at += 1
+                if shift < 64 { size = size | ((byte & 0x7f).to_u64() << shift) }
+                shift += 7
+                if byte & 0x80 == 0 { break }
+            }
+            if size > largest { largest = size }
+        }
+    }
+    largest
+}

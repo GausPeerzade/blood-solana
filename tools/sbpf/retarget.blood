@@ -1,0 +1,364 @@
+/// Rewrites one IR shard Blood emitted for `aarch64-unknown-linux-gnu` so clang can compile it for
+/// sBPF. aarch64 is the source target because its layout matches sBPF's for every type Blood has:
+/// 64-bit little-endian, the same alignments up to 8 bytes, and no 128-bit scalar in the language.
+///
+/// Every rewrite is on a whole line or token Blood's emitter writes. Anything unexpected is left
+/// alone and then fails in clang or at link, never silently: thread-local globals, for example,
+/// stay thread-local, and the sBPF backend refuses them if the program still reaches one.
+///
+/// Most lines stay as they are. The text is read once, and copied in runs that end where something
+/// changes.
+namespace sbpf.retarget
+
+pub const DATALAYOUT: str = "e-m:e-p:64:64-i64:64-n32:64-S128"
+pub const TRIPLE: str = "sbpf-solana-solana"
+const SOURCE_DATALAYOUT: str = "target datalayout = \"e-m:e-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128\""
+const SOURCE_TRIPLE: str = "target triple = \"aarch64-unknown-linux-gnu\""
+
+/// Function attributes that name an aarch64 feature or a host-only behaviour.
+const DROPPED_ATTRIBUTES: [str; 9] = [
+    "target-cpu",
+    "target-features",
+    "probe-stack",
+    "stack-probe-size",
+    "frame-pointer",
+    "less-precise-fpmad",
+    "no-infs-fp-math",
+    "no-nans-fp-math",
+    "unsafe-fp-math",
+]
+
+const TLS_CALL: str = "call ptr "
+const TLS_ADDRESS: str = "@llvm.threadlocal.address.p0(ptr @"
+const UMULO: str = "@llvm.umul.with.overflow.i64("
+/// What the operands of `mul_hi` and `mul_wide` begin with, the two ways Blood multiplies two `u64`s
+/// widened to 128 bits: `%a = mul i128 %mh_l_1, %mh_r_1` and `%a = mul nuw i128 %mw_l_1, %mw_r_1`.
+const WIDE: str = "i128 %m"
+
+const TRAILER: str = "@__bls_zero_tls = external hidden constant [512 x i8], align 16\ndeclare i32 @__bls_memcmp(ptr, ptr, i64)\ndeclare i128 @__bls_mul_wide(i128, i128)\n"
+
+/// The shard was not emitted for the target this rewrite understands.
+priv fn wrong_source(what: str) -> sbpf.Error {
+    sbpf.Error { message: "unexpected $what: this build understands only the IR Blood ${sbpf.BLOOD_VERSION} emits for linux-arm64" }
+}
+
+/// The program calls something that looks like a syscall but is not one agave registers.
+priv fn unknown_syscall(name: [u8]) -> sbpf.Error {
+    sbpf.Error { message: "`${sbpf.text(name)}` is not a syscall that programs on mainnet can call" }
+}
+
+/// The program defines or takes the address of a syscall instead of calling it.
+priv fn not_called(name: [u8]) -> sbpf.Error {
+    sbpf.Error { message: "syscall `${sbpf.text(name)}` is used as a value; it can only be called" }
+}
+
+@derive(Copy)
+pub struct Options {
+    /// Keep `std.ffi.Ptr`'s null check on every access. Nothing the SDK reads is ever at 0, so the
+    /// check costs units and catches only a program's own `std.Unsafe` mistakes. In sBPF v3 address 0
+    /// is mapped, read-only constants: without the check a load there reads them instead of
+    /// trapping. LLVM is told so too (`null_pointer_is_valid`), or it would treat such a load as
+    /// proof that the code around it never runs.
+    pub null_checks: bool = false
+}
+
+/// A runtime trap that a shard declares: its name and the types of its parameters.
+pub struct Trap { pub name: str, pub params: str }
+
+/// Where the current line is.
+@derive(Copy)
+priv enum Scope {
+    Module
+    Body
+    /// The C wrapper of an `@export`: the only code that saves and restores host thread state.
+    ExportWrapper
+    /// The rest of a body this rewrite replaced.
+    Skip
+}
+
+/// The text written so far. `ir[..copied]` is done with.
+priv struct Edit { out: std.bytes.Bytes, copied: u64 }
+
+/// Writes `text` in the place of `ir[from..to]`.
+priv fn Edit.put(mut e: Edit, ir: [u8], from: u64, to: u64, text: [u8]) {
+    e.out.push_bytes(ir[e.copied..from])
+    e.out.push_bytes(text)
+    e.copied = to
+}
+
+/// The rewritten shard. The runtime traps it declares are added to `traps`.
+pub fn retarget(ir: [u8], options: Options, mut traps: Vec<Trap>) -> std.bytes.Bytes fails { sbpf.Error } {
+    let e = Edit { out: std.bytes.Bytes.with_capacity(ir.len() + 4096), copied: 0 }
+    let len = ir.len()
+    let scope = Scope.Module
+    let saw_layout = false
+    let saw_triple = false
+    // The next name and the next 128-bit operand, at or after the current line.
+    let name = std.bytes.find_byte(ir, 0, len, '@')
+    let wide = std.bytes.find(ir, 0, len, WIDE)
+    let next: u64 = 0
+    while next < len {
+        let start = next
+        let end = std.bytes.find_byte(ir, start, len, '\n')
+        next = if end < len { end + 1 } else { end }
+        if name < start { name = std.bytes.find_byte(ir, start, len, '@') }
+        if wide < start { wide = std.bytes.find(ir, start, len, WIDE) }
+        let line: [u8] = ir[start..end]
+        let first: u8 = if start < end { line[0] } else { ' ' }
+        if scope is .Skip {
+            if first == '}' && line.len() == 1 {
+                e.copied = start
+                scope = .Module
+            }
+            continue
+        }
+        if first == 't' && line.starts_with("target datalayout") {
+            if !std.bytes.eq(line, SOURCE_DATALAYOUT) { fail wrong_source("datalayout") }
+            saw_layout = true
+            e.put(ir, start, end, "target datalayout = \"$DATALAYOUT\"")
+            continue
+        }
+        if first == 't' && line.starts_with("target triple") {
+            if !std.bytes.eq(line, SOURCE_TRIPLE) { fail wrong_source("target triple") }
+            saw_triple = true
+            e.put(ir, start, end, "target triple = \"$TRIPLE\"")
+            continue
+        }
+        if first == 'a' && line.starts_with("attributes #") {
+            let kept = attributes(line)
+            e.put(ir, start, end, kept)
+            continue
+        }
+        if first == '}' && line.len() == 1 {
+            scope = .Module
+            continue
+        }
+        if first == '@' {
+            references(line)?
+            continue
+        }
+        if name < end && line.starts_with("define ") {
+            let symbol: [u8] = ir[name..end]
+            if replacement(symbol, options) is .Some(body) {
+                e.put(ir, next, next, body)
+                scope = .Skip
+            } else if line.starts_with("define ccc ") {
+                scope = .ExportWrapper
+            } else {
+                scope = .Body
+            }
+            continue
+        }
+        if name < end && line.starts_with("declare ") {
+            let after = name_end(ir, name + 1, end)
+            let symbol: [u8] = ir[name + 1..after]
+            if is_syscall_name(symbol) {
+                // v3 calls a syscall by hash, so nothing refers to the declaration.
+                e.put(ir, start, next, "")
+                continue
+            }
+            if symbol.starts_with("__blood_trap_") {
+                let close = std.bytes.find_byte(ir, after, end, ')')
+                if after < end && close < end { note(mut traps, symbol, ir[after + 1..close]) }
+            }
+        }
+        if wide < end { wide_product(mut e, ir, start, wide, end) }
+        if scope is .ExportWrapper { drop_volatile(mut e, ir, start, if name < end { name } else { end }) }
+        if name < end { name = names(mut e, ir, start, name, end, scope is .ExportWrapper)? }
+    }
+    if !saw_layout || !saw_triple { fail wrong_source("module header") }
+    e.out.push_bytes(ir[e.copied..])
+    if ir[len - 1] != '\n' { e.out.push_byte('\n') }
+    e.out.push_str(TRAILER)
+    let Edit { out, .. } = move e
+    out
+}
+
+priv fn note(mut traps: Vec<Trap>, name: [u8], params: [u8]) {
+    for t in traps {
+        if std.bytes.eq(t.name, name) { return }
+    }
+    traps.push(Trap { name: std.bytes.to_str(name) ?? "", params: std.bytes.to_str(params) ?? "" })
+}
+
+/// A product of two widened `u64`s as a call of the runtime's, which inlines. The backend has only a
+/// function for 128 bits by 128, at more than twice the units.
+priv fn wide_product(mut e: Edit, ir: [u8], start: u64, at: u64, end: u64) {
+    let before: [u8] = ir[start..at]
+    let left = at + "i128 ".len()
+    let right = std.bytes.find(ir, left, end, ", ") + 2
+    if right > end { return }
+    let kind: u8 = ir[left + 2]
+    let op: str = if kind == 'h' { " = mul " } else { " = mul nuw " }
+    if !(kind == 'h' && before.ends_with(" = mul ") || kind == 'w' && before.ends_with(" = mul nuw ")) { return }
+    if !std.bytes.starts_with(ir[left + 3..end], "_l_") { return }
+    if !std.bytes.starts_with(ir[right..end], b"%m") { return }
+    if right + 3 > end || ir[right + 2] != kind || !std.bytes.starts_with(ir[right + 3..end], "_r_") { return }
+    e.put(ir, at - op.len(), left, " = call i128 @__bls_mul_wide(i128 ")
+    e.put(ir, right, right, "i128 ")
+    e.put(ir, end, end, ")")
+}
+
+/// The wrapper's saved state is all zero, and no other thread or signal can see it.
+priv fn drop_volatile(mut e: Edit, ir: [u8], start: u64, end: u64) {
+    let at = std.bytes.find(ir, start, end, " volatile")
+    if at == end { return }
+    let before: [u8] = ir[start..at]
+    if before.ends_with("store") || before.ends_with("load") { e.put(ir, at, at + " volatile".len(), "") }
+}
+
+/// Rewrites what a line of code names, from the `@` at `first` on:
+/// - `@sol_x(` becomes a call of the constant function pointer that holds its hash.
+/// - A checked multiplication becomes the runtime's.
+/// - An export wrapper's reads of host thread state (arena base, unwind frame) point at zeroes, so
+///   its save and restore code is dead. A body that really opens an arena still names the
+///   thread-local itself, and the backend refuses it.
+/// Returns where the search for names goes on.
+priv fn names(mut e: Edit, ir: [u8], start: u64, first: u64, end: u64, wrapper: bool) -> u64 fails { sbpf.Error } {
+    let at = first
+    let after = start
+    while at < end {
+        let from = after
+        after = name_end(ir, at + 1, end)
+        let rest: [u8] = ir[at..end]
+        let name: [u8] = ir[at + 1..after]
+        if is_syscall_name(name) {
+            let .Some(i) = sbpf.syscalls.index(name) else { fail unknown_syscall(name) }
+            let called = after < end && ir[after] == '(' && std.bytes.find(ir, from, at, "call ") < at
+            if !called { fail not_called(name) }
+            e.put(ir, at, after, by_hash(sbpf.syscalls.NAMES[i]))
+        } else if rest.starts_with(UMULO) {
+            e.put(ir, at, after, "@__bls_umulo")
+        } else if wrapper && rest.starts_with(TLS_ADDRESS) && ir[start..at].ends_with(TLS_CALL) {
+            let close = std.bytes.find_byte(ir, at, end, ')')
+            if close < end {
+                after = close + 1
+                e.put(ir, at - TLS_CALL.len(), after, "getelementptr i8, ptr @__bls_zero_tls, i64 0")
+            }
+        }
+        at = std.bytes.find_byte(ir, after, ir.len(), '@')
+    }
+    at
+}
+
+/// A syscall as the constant function pointer sBPF v3 calls it by.
+pub fn by_hash(name: str) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_str("inttoptr (i64 u0x")
+    b.push_hex(sbpf.syscalls.hash(name).to_u64(), 8, .Upper)
+    b.push_str(" to ptr)")
+    b.to_str() ?? ""
+}
+
+/// The end of the name that starts at `at`.
+priv fn name_end(ir: [u8], at: u64, end: u64) -> u64 {
+    let i = at
+    while i < end {
+        let c = ir[i]
+        if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '.' || c == '$') { break }
+        i += 1
+    }
+    i
+}
+
+priv fn is_syscall_name(name: [u8]) -> bool { name.starts_with("sol_") || std.bytes.eq(name, "abort") }
+
+/// Refuses a global whose initializer takes the address of a syscall. A global's text can spell
+/// anything, so only what is outside quotes counts.
+priv fn references(line: [u8]) fails { sbpf.Error } {
+    let quoted = false
+    let at: u64 = 0
+    while at < line.len() {
+        at = std.bytes.find_byte2(line, at, line.len(), '"', '@')
+        if at == line.len() { return }
+        if line[at] == '"' {
+            quoted = !quoted
+        } else if !quoted {
+            let name: [u8] = line[at + 1..name_end(line, at + 1, line.len())]
+            if is_syscall_name(name) { fail not_called(name) }
+        }
+        at += 1
+    }
+}
+
+/// An attribute group without what only the host understands.
+priv fn attributes(line: [u8]) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.with_capacity(line.len())
+    let open = std.bytes.find(line, 0, line.len(), "= { ")
+    let at: u64 = 0
+    if open < line.len() {
+        at = open + "= { ".len()
+        out.push_bytes(line[0..at])
+        out.push_str("null_pointer_is_valid ")
+    }
+    while at < line.len() {
+        // ` "key"="value"`, or anything else up to the next quote.
+        let quote = std.bytes.find_byte(line, at, line.len(), '"')
+        let close = if quote < line.len() { std.bytes.find_byte(line, quote + 1, line.len(), '"') } else { quote }
+        if close + 2 >= line.len() || line[close + 1] != '=' || line[close + 2] != '"' {
+            let to = std.num.min(close + 1, line.len())
+            out.push_bytes(line[at..to])
+            at = to
+            continue
+        }
+        let key: [u8] = line[quote + 1..close]
+        let last = std.num.min(std.bytes.find_byte(line, close + 3, line.len(), '"') + 1, line.len())
+        if dropped(key) {
+            out.push_bytes(line[at..std.num.max(at, quote - 1)])
+        } else if std.bytes.eq(line[quote..last], "\"warn-stack-size\"=\"16777216\"") {
+            out.push_bytes(line[at..quote])
+            out.push_str("\"warn-stack-size\"=\"4096\"")
+        } else {
+            out.push_bytes(line[at..last])
+        }
+        at = last
+    }
+    out
+}
+
+priv fn dropped(key: [u8]) -> bool {
+    for d in DROPPED_ATTRIBUTES {
+        if std.bytes.eq(d, key) { return true }
+    }
+    false
+}
+
+/// A body to use instead of the one Blood emitted, by the function's symbol.
+priv fn replacement(symbol: [u8], options: Options) -> Option<str> {
+    if !options.null_checks && symbol.starts_with("@blood$$std.ffi.ffi_ptr_nonnull$$") { return .Some("  ret i8 0\n") }
+    // Blood compares long slices with NEON-shaped vector code that the sBPF backend cannot lower.
+    if symbol.starts_with("@blood$$std.eq_long$$") { return .Some(EQ_LONG.clone()) }
+    if symbol.starts_with("@blood$$std.common_prefix_len_long$$") { return .Some(COMMON_PREFIX_LEN_LONG.clone()) }
+    .None
+}
+
+const EQ_LONG: str = r"  %fits = icmp ule i64 %arg_0_len, %arg_1_len
+  br i1 %fits, label %compare, label %differ
+compare:
+  %r = call i32 @__bls_memcmp(ptr %arg_0_ptr, ptr %arg_1_ptr, i64 %arg_0_len)
+  %same = icmp eq i32 %r, 0
+  ret i1 %same
+differ:
+  ret i1 false
+"
+
+const COMMON_PREFIX_LEN_LONG: str = r"  %short = icmp ult i64 %arg_0_len, %arg_1_len
+  %n = select i1 %short, i64 %arg_0_len, i64 %arg_1_len
+  br label %next
+next:
+  %i = phi i64 [ 0, %0 ], [ %j, %same ]
+  %end = icmp eq i64 %i, %n
+  br i1 %end, label %done, label %byte
+byte:
+  %pa = getelementptr i8, ptr %arg_0_ptr, i64 %i
+  %pb = getelementptr i8, ptr %arg_1_ptr, i64 %i
+  %a = load i8, ptr %pa, align 1
+  %b = load i8, ptr %pb, align 1
+  %eq = icmp eq i8 %a, %b
+  br i1 %eq, label %same, label %done
+same:
+  %j = add nuw i64 %i, 1
+  br label %next
+done:
+  ret i64 %i
+"

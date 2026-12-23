@@ -1,0 +1,22 @@
+namespace sbpf.runtime
+
+test "a trap logs its kind and aborts" {
+    let traps: Vec<sbpf.retarget.Trap> = [sbpf.retarget.Trap { name: "__blood_trap_wrong_size", params: "" }, sbpf.retarget.Trap { name: "__blood_trap_bounds_check", params: "ptr, i64" }]
+    let ir = inlined(mut traps).to_str()?
+    let first = "@.msg.__blood_trap_bounds_check = private unnamed_addr constant [24 x i8] c\"blood trap: bounds check\", align 1\n"
+    let second = "define hidden void @__blood_trap_wrong_size() cold"
+    assert ir.contains(first)
+    assert ir.contains("define hidden void @__blood_trap_bounds_check(ptr %a0, i64 %a1) cold noreturn")
+    assert ir.contains("  call void inttoptr (i64 u0x207559BD to ptr)(ptr @.msg.__blood_trap_bounds_check, i64 24)\n")
+    assert ir.find(first)? < ir.find(second)?
+}
+
+test "every syscall is called by its hash" {
+    let traps: Vec<sbpf.retarget.Trap> = []
+    assert !inlined(mut traps).to_str()?.contains("@sol_")
+    let ir = libcalls().to_str()?
+    assert !ir.contains("@sol_")
+    assert !ir.contains("call void @abort")
+    assert ir.contains("define hidden void @abort()")
+    assert ir.starts_with("target datalayout")
+}

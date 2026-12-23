@@ -1,0 +1,98 @@
+namespace sbpf.retarget
+
+const TLS: str = "call ptr @llvm.threadlocal.address.p0(ptr @"
+
+priv fn shard(body: str) -> str { "source_filename = \"blood\"\n$SOURCE_DATALAYOUT\n$SOURCE_TRIPLE\n$body\n" }
+
+priv fn with(ir: str, options: Options) -> str fails { sbpf.Error } {
+    let traps: Vec<Trap> = []
+    retarget(ir, options, mut traps)?.to_str() ?? ""
+}
+
+/// The rewritten `body`, or why it was refused.
+priv fn rewritten(body: str) -> str { answer(shard(body)) }
+priv fn answer(ir: str) -> str {
+    try { with(ir, Options {})? } catch { e => e.message }
+}
+
+priv fn count(text: str, what: str) -> u64 {
+    let n: u64 = 0
+    let at = std.bytes.find(text, 0, text.len(), what)
+    while at < text.len() {
+        n += 1
+        at = std.bytes.find(text, at + 1, text.len(), what)
+    }
+    n
+}
+
+test "refuses other targets" {
+    assert answer(shard("").replace("aarch64", "x86_64")).starts_with("unexpected target triple:")
+    assert answer("").starts_with("unexpected module header:")
+}
+
+test "rewrites syscalls and drops their declarations" {
+    let out = rewritten("declare void @sol_log_(ptr, i64)\n  call void @sol_log_(ptr %a, i64 3) #1")
+    assert !out.contains("@sol_log_")
+    assert out.contains("\n  call void inttoptr (i64 u0x207559BD to ptr)(ptr %a, i64 3) #1\n")
+}
+
+test "refuses unknown syscalls and syscalls as values" {
+    assert rewritten("  call void @sol_lgo_(i64 1)") == "`sol_lgo_` is not a syscall that programs on mainnet can call"
+    assert rewritten("  store ptr @sol_log_, ptr %a") == "syscall `sol_log_` is used as a value; it can only be called"
+}
+
+test "leaves lookalike symbols alone" {
+    let line = "  call void @blood$$app.sol_log_$$1(i64 1)"
+    assert rewritten(line).contains(line)
+}
+
+test "only export wrappers lose thread state" {
+    let state = "  %t = ${TLS}__blood_arena_wm)\n  store volatile i64 0, ptr %s, align 8\n  %v = load volatile i64, ptr @x, align 8\n}"
+    let out = rewritten("define ccc i64 @entrypoint(i64 %p0) #0 {\n$state\ndefine hidden fastcc i64 @f() #0 {\n$state")
+    assert count(out, TLS) == 1
+    assert count(out, "  %t = getelementptr i8, ptr @__bls_zero_tls, i64 0\n  store i64 0, ptr %s, align 8\n  %v = load i64, ptr @x, align 8\n}\n") == 1
+    assert count(out, "store volatile") == 1
+}
+
+test "null checks are optional" {
+    let ir = shard("define internal fastcc i8 @blood$$std.ffi.ffi_ptr_nonnull$$ab(i64 %arg_0) #0 {\nbb:\n  br label %x\n}\ndefine void @g() {\n  ret void\n}")
+    let dropped = with(ir, Options {})?
+    assert dropped.contains("#0 {\n  ret i8 0\n}\ndefine void @g() {\n  ret void\n}\n")
+    assert with(ir, Options { null_checks: true })?.contains("br label %x")
+}
+
+test "text that spells IR is left alone" {
+    let line = "@.str.1 = private constant [44 x i8] c\"call @sol_log_( @llvm.umul.with.overflow.i64(\""
+    assert rewritten(line).contains(line)
+    assert rewritten("@t = constant ptr @sol_log_").contains("used as a value")
+}
+
+test "long slice equality is a syscall" {
+    let out = rewritten("define hidden fastcc noundef i1 @blood$$std.eq_long$$a6(ptr %arg_0_ptr, i64 %arg_0_len, ptr %arg_1_ptr, i64 %arg_1_len) #0 {\nbb:\n  %v = load <16 x i8>, ptr %arg_0_ptr\n}")
+    assert out.contains("@__bls_memcmp(ptr %arg_0_ptr")
+    assert !out.contains("<16 x i8>")
+}
+
+test "strips host attributes" {
+    let out = attributes("attributes #0 = { nounwind \"frame-pointer\"=\"non-leaf\" \"no-builtins\" \"warn-stack-size\"=\"16777216\" \"target-features\"=\"+v8.2a,+lse\" }")
+    assert (out.to_str()?) == "attributes #0 = { null_pointer_is_valid nounwind \"no-builtins\" \"warn-stack-size\"=\"4096\" }"
+}
+
+test "checked and wide products use the inlined functions" {
+    let out = rewritten("  %mh_p_1 = mul i128 %mh_l_1, %mh_r_1\n  %mw_p_0 = mul nuw i128 %mw_l_0, %mw_r_0\n  %x = mul i128 %a, %b\n  %y = mul i128 %mh_l_1, %b\n  %o = call { i64, i1 } @llvm.umul.with.overflow.i64(i64 %a, i64 %b)")
+    assert out.contains("\n  %mh_p_1 = call i128 @__bls_mul_wide(i128 %mh_l_1, i128 %mh_r_1)\n")
+    assert out.contains("\n  %mw_p_0 = call i128 @__bls_mul_wide(i128 %mw_l_0, i128 %mw_r_0)\n")
+    assert out.contains("\n  %x = mul i128 %a, %b\n  %y = mul i128 %mh_l_1, %b\n")
+    assert out.contains("\n  %o = call { i64, i1 } @__bls_umulo(i64 %a, i64 %b)\n")
+}
+
+test "lists each declared trap once" {
+    let traps: Vec<Trap> = []
+    let ir = shard("declare void @__blood_trap_bounds_check(ptr, i64) #3\ndeclare void @__blood_trap_empty_read()")
+    let _ = retarget(ir, Options {}, mut traps)?
+    let _ = retarget(ir, Options {}, mut traps)?
+    assert traps.len() == 2
+    assert traps[0].name == "__blood_trap_bounds_check"
+    assert traps[0].params == "ptr, i64"
+    assert traps[1].params == ""
+}

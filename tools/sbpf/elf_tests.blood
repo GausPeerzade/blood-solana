@@ -1,0 +1,96 @@
+namespace sbpf.elf
+
+const EXIT: [u8; 8] = [0x95, 0, 0, 0, 0, 0, 0, 0]
+
+priv fn image(code: Vec<[u8; 8]>) -> Vec<u8> {
+    let b = std.bytes.Bytes.zeroed(120)
+    let len = code.len() * 8
+    b.copy_from_slice(0, b"\x7fELF\x02\x01", 0, 6)
+    b.set(16, 3)
+    b.set(18, 247)
+    b.put_u64_le(24, TEXT_BASE)
+    b.set(32, 64)
+    b.set(48, 3)
+    b.set(56, 1)
+    b.set(64, 1)
+    b.set(68, 1)
+    b.put_u64_le(72, 120)
+    b.put_u64_le(80, TEXT_BASE)
+    b.put_u64_le(96, len)
+    b.put_u64_le(104, len)
+    for ins in code { b.push_bytes(ins) }
+    b.into_vec()
+}
+
+priv fn call(src: u8, imm: u32) -> [u8; 8] {
+    let x: [u8; 8] = [CALL_IMM, src << 4, 0, 0, 0, 0, 0, 0]
+    for i in 0..4 { x[i + 4] = (imm >> (8 * i.to_u32())).to_u8() }
+    x
+}
+
+priv fn refusal(b: [u8]) -> str {
+    try {
+        inspect(b)?
+        "accepted"
+    } catch {
+        sbpf.Error { message } => message.replace("not a valid sBPF v3 program: ", "")
+    }
+}
+
+test "reads a small program" {
+    let got = inspect(image([call(0, 0x207559bd), [LDDW, 0, 0, 0, 1, 0, 0, 0], [0; 8], EXIT]))?
+    assert got.instructions == 3
+    assert got.syscalls.len() == 1
+    assert got.syscalls[0] == "sol_log_"
+}
+
+test "packing keeps the code and drops the rest" {
+    let packed = image([call(0, 0x207559bd), EXIT])
+    let linked = std.bytes.Bytes.from_vec(packed.clone())
+    // What a linker appends, and where it says it is.
+    linked.resize(linked.len() + 200, 7)
+    linked.set(40, 136)
+    linked.set(58, 64)
+    linked.set(60, 3)
+    linked.set(62, 2)
+    assert pack(linked.view_of())? == packed
+    assert pack(packed)? == packed
+    assert (try pack(linked.view_of()[0..130])).is_err()
+    let traced = with_sections(packed)?
+    assert traced.len() > packed.len()
+    assert pack(traced)? == packed
+}
+
+test "refuses unresolved and unknown calls" {
+    assert refusal(image([call(1, 0xffffffff), EXIT])).contains("not a function")
+    assert refusal(image([call(0, 7), EXIT])) == "instruction 0 calls unknown syscall 0x00000007"
+}
+
+test "refuses other versions, machines and garbage" {
+    let b = image([EXIT])
+    b[48] = 0
+    assert refusal(b) == "sBPF version is 0, not 3"
+    b[48] = 3
+    b[18] = 7
+    b[19] = 1
+    assert refusal(b) == "machine is 263, and the v3 loader takes only 247 (BPF)"
+    let whole = image([EXIT])
+    for n in 0..whole.len() { assert refusal(whole.view_of()[0..n]) != "accepted" }
+    assert refusal(whole) == "accepted"
+}
+
+/// Any bytes in the header may lie. Every reader must answer, and none may trap.
+test "survives damaged files" (seed: u64) {
+    let r = std.rand.seeded(seed)
+    let whole = with_sections(image([call(0, 0x207559bd), EXIT]))?
+    for _ in 0..300 {
+        let b = whole.clone()
+        for _ in 0..3 { b[r.below(b.len())] = r.next().to_u8() }
+        let _ = try inspect(b)
+        let _ = try pack(b)
+        let _ = try count_instructions(b)
+        let _ = try largest_frame(b)
+        let _ = try with_sections(b)
+    }
+    assert whole.len() > 0
+}

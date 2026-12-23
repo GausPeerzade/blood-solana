@@ -1,0 +1,26 @@
+namespace sbpf
+
+/// Why something could not be done, in words for the person who asked for it.
+@derive(Eq)
+pub struct Error { pub message: str }
+
+/// `path: why`, in the operating system's words.
+pub fn Error.io(path: str, e: std.sys.IoError) -> Error {
+    Error { message: "$path: ${reason(e.kind)}" }
+}
+
+/// The operating system's text for a failure and its number, as in `File exists (os error 17)`.
+pub fn reason(kind: std.sys.IoKind) -> str {
+    let code: i32 = match kind {
+        .NotFound => std.os.ENOENT
+        .Denied => std.os.EACCES
+        .Exists => std.os.EEXIST
+        .NotDir => std.os.ENOTDIR
+        .IsDir => std.os.EISDIR
+        .Invalid => std.os.EINVAL
+        .NotEmpty => std.os.ENOTEMPTY
+        .Other { code } => code
+        _ => return kind.message()
+    }
+    "${kind.message()} (os error $code)"
+}

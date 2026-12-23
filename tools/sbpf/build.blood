@@ -1,0 +1,190 @@
+/// Blood source to a Solana program: `blood build --emit ir`, retarget each shard, link-time
+/// optimize them together from `entrypoint`, then check the image.
+///
+/// `docs/architecture.md` explains why the pipeline has this shape.
+namespace sbpf
+
+const CPU: str = "v3"
+/// The VM gives every call a frame of this size and does not guard its end.
+const MAX_FRAME: u64 = 4096
+
+pub struct Build {
+    pub path: str
+    /// What was written to `path`. Another build may have replaced the file since.
+    pub bytes: Vec<u8>
+    pub image: sbpf.elf.Image
+    pub largest_frame: u64
+}
+
+/// Builds the program `name`, whose entry is `name.main`, of the workspace at `root`, to `out/name.so`.
+pub fn build(tools: Toolchain, root: str, name: str, out: str, options: sbpf.retarget.Options) -> Build needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Error } {
+    std.sys.Fs.make_dir_all(out) catch { e => fail Error.io(out, e) }
+    let work = work_folder(out, name)?
+    let built = try build_in(tools, root, name, out, options, work)
+    if std.sys.Env.var("BLOOD_SOLANA_KEEP_IR").is_none() {
+        let _ = try std.sys.Fs.remove_tree(work)
+    }
+    built?
+}
+
+/// A folder of its own, so builds that run at the same time cannot mix their files.
+priv fn work_folder(out: str, name: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Error } {
+    let n: u64 = 0
+    loop {
+        let work = "$out/$name.work.${std.sys.Process.pid()}.$n"
+        n += 1
+        try { std.sys.Fs.create_dir(work)? } catch {
+            // A build beside this one has it, or one that was killed left it: process numbers come back.
+            std.sys.IoError { kind, path } => {
+                if kind is .Exists { continue }
+                fail Error.io(work, std.sys.IoError { kind, path })
+            }
+        }
+        return std.sys.Fs.resolve(work) catch { e => fail Error.io(work, e) }
+    }
+}
+
+priv fn build_in(tools: Toolchain, root: str, name: str, out: str, options: sbpf.retarget.Options, work: str) -> Build needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Error } {
+    let ir = "$work/blood-ir"
+    let compiled = run(Job {
+        argv: [tools.blood.clone(), "build", "--release", "--emit", "ir", "--target", "linux-arm64", "-o", ir.clone(), "$name.main"]
+        folder: root.clone()
+        env: [("BLOOD_TOOLCHAIN", "local")]
+    }) catch { e => fail Error { message: e.message.replace(tools.blood, "blood") } }
+    if !compiled.ok || !(std.sys.Fs.exists(ir) ?? false) {
+        fail Error { message: "blood refused `$name.main`:\n${text(compiled.stdout)}${text(compiled.stderr)}" }
+    }
+
+    let object = "$work/program.o"
+    let linked = "$work/program.so"
+    link(tools, ir, work, object, linked, options)?
+    let bytes = sbpf.elf.pack(read(linked)?)?
+    let image = sbpf.elf.inspect(bytes)?
+    let largest_frame = sbpf.elf.largest_frame(read(object)?)?
+    if largest_frame > MAX_FRAME {
+        fail Error { message: "a function needs a $largest_frame-byte stack frame; the VM gives $MAX_FRAME" }
+    }
+    write(linked, bytes)?
+    let path = "$out/$name.so"
+    std.sys.Fs.rename(linked, path) catch { e => fail Error.io(path, e) }
+    Build { path, bytes, image, largest_frame }
+}
+
+pub fn read(path: str) -> Vec<u8> needs { std.sys.Fs } fails { Error } {
+    std.sys.Fs.read(path) catch { e => fail Error.io(path, e) }
+}
+
+pub fn write(path: str, bytes: Vec<u8>) needs { std.sys.Fs } fails { Error } {
+    std.sys.Fs.write(path, bytes) catch { e => fail Error.io(path, e) }
+}
+
+/// Compiles and links the shards in `ir` to `program`, with the optimized object in `object`.
+priv fn link(tools: Toolchain, ir: str, work: str, object: str, program: str, options: sbpf.retarget.Options) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Error } {
+    let shards: Vec<str> = []
+    for entry in std.sys.Fs.list(ir) catch { e => fail Error.io(ir, e) } {
+        // The host `main` and the hosted runtime have no place in a program.
+        let name = entry.name
+        if name.ends_with(".ll") && !name.ends_with("-entry.ll") && !name.ends_with("-rt.ll") { shards.push(name.clone()) }
+    }
+    shards.sort()
+
+    let traps: Vec<sbpf.retarget.Trap> = []
+    let units: Vec<str> = []
+    for shard in shards {
+        let text = sbpf.retarget.retarget(read("$ir/$shard")?, options, mut traps)?
+        write("$work/$shard", std.bytes.Bytes.into_vec(move text))?
+        units.push("$work/${shard[0..shard.len() - ".ll".len()]}")
+    }
+    write("$work/runtime.ll", std.bytes.Bytes.into_vec(sbpf.runtime.inlined(mut traps)))?
+    units.push("$work/runtime")
+    write("$work/libcalls.ll", std.bytes.Bytes.into_vec(sbpf.runtime.libcalls()))?
+    write("$work/v3.ld", std.bytes.of_str(sbpf.runtime.LINKER_SCRIPT))?
+    write("$work/exports.map", std.bytes.of_str(sbpf.runtime.EXPORTS))?
+
+    let jobs: Vec<Job> = []
+    for u in units { jobs.push(clang(tools, ["-flto", "-Xclang", "-disable-llvm-passes"], "$u.ll", "$u.bc")) }
+    for ran in run_all(jobs, tools.width)? { silent("clang", ran)? }
+
+    // LLD's own LTO output for v3 has a machine number the loader refuses, so stop at bitcode and
+    // let clang write the object.
+    let merged = "$work/program.bc"
+    let merge = lld(tools, work, merged)
+    merge.argv.push("--lto-emit-llvm")
+    merge.argv.push("--lto-O3")
+    merge.argv.push("--plugin-opt=mcpu=$CPU")
+    for u in units { merge.argv.push("$u.bc") }
+    silent("ld.lld", run(merge)?)?
+    explained("clang", run(clang(tools, ["-ffunction-sections", "-fdata-sections", "-fstack-size-section"], merged, object))?)?
+    let support = "$work/libcalls.o"
+    silent("clang", run(clang(tools, ["-ffunction-sections"], "$work/libcalls.ll", support))?)?
+    let last = lld(tools, work, program)
+    for word in ["-Bsymbolic", "--no-undefined", "--gc-sections", "-s", object.clone(), support.clone()] { last.argv.push(word.clone()) }
+    explained("ld.lld", run(last)?)?
+}
+
+priv fn clang(tools: Toolchain, extra: [str], input: str, output: str) -> Job {
+    let argv: Vec<str> = [tools.clang.clone(), "-target", sbpf.retarget.TRIPLE.clone(), "-mcpu=$CPU", "-O3"]
+    for word in extra { argv.push(word.clone()) }
+    for word in ["-x", "ir", "-c", input.clone(), "-o", output.clone()] { argv.push(word.clone()) }
+    Job { argv }
+}
+
+priv fn lld(tools: Toolchain, work: str, output: str) -> Job {
+    Job {
+        argv: [
+            tools.lld.clone(), "-shared", "-z", "notext", "--Bdynamic", "-e", "entrypoint", "-T", "$work/v3.ld", "--version-script=$work/exports.map", "-o",
+            output.clone(),
+        ]
+    }
+}
+
+/// A tool that must succeed silently. clang reports a stack frame that is too large on stderr
+/// and still exits 0, so any output is a failure.
+priv fn silent(tool: str, ran: Ran) fails { Error } {
+    if complaint(tool, ran) is .Some(message) { fail Error { message } }
+}
+
+priv fn explained(tool: str, ran: Ran) fails { Error } {
+    if complaint(tool, ran) is .Some(message) { fail Error { message: explain(message) } }
+}
+
+priv fn complaint(tool: str, ran: Ran) -> Option<str> {
+    let log = text(ran.stderr)
+    if ran.ok && log.trim().is_empty() { return .None }
+    let shown: Vec<str> = []
+    for line in log.lines() {
+        // The backend's own stack trace helps nobody who writes Blood.
+        if line.starts_with("PLEASE submit") || shown.len() == 40 { break }
+        shown.push(line.clone())
+    }
+    .Some("$tool failed (${ran.status}):\n${std.text.join(shown, "\n")}")
+}
+
+/// Puts what the author can change in front of the backend's or the linker's words.
+pub fn explain(log: str) -> str {
+    let why = if log.contains("maximum allowed frame space") || log.contains("stack frame size") {
+        "a function keeps more than 4096 bytes on the stack, the size of a frame on chain. Split it, or keep large arrays in accounts."
+    } else if calls_floating_point(log) {
+        "the program uses floating point, which sBPF has no instructions for. Use integers with a fixed scale."
+    } else if log.contains("GlobalTLSAddress") || log.contains("undefined symbol") {
+        "the program reaches Blood's hosted runtime, which does not exist on chain. The usual cause is an owned `str`, `Vec`, `Map` or string formatting: on-chain code must not allocate."
+    } else if log.contains("error in backend") {
+        "the sBPF backend cannot compile an operation this program uses. `std.simd` and the `std` functions built on it are the known ones."
+    } else {
+        return log.clone()
+    }
+    "$why\n$log"
+}
+
+/// Whether the linker misses one of compiler-rt's functions for floating point. Their names end in the
+/// operand type: `__adddf3`, `__gtsf2`.
+priv fn calls_floating_point(log: str) -> bool {
+    for line in log.lines() {
+        let words = line.split("undefined symbol: ")
+        if words.len() < 2 || !words[1].starts_with("__") { continue }
+        for kind in ["df", "sf", "tf"] {
+            if words[1].contains(kind) { return true }
+        }
+    }
+    false
+}

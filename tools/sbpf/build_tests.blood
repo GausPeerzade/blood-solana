@@ -1,0 +1,20 @@
+namespace sbpf
+
+test "a failure is explained by its cause" {
+    assert explain("undefined symbol: __adddf3").starts_with("the program uses floating point")
+    assert explain("undefined symbol: __blood_heap_alloc").starts_with("the program reaches Blood's hosted runtime")
+    assert explain("fatal error: error in backend: x").starts_with("the sBPF backend cannot compile")
+    assert explain("warning: stack frame size (5000)").starts_with("a function keeps more than 4096 bytes")
+    assert explain("something else") == "something else"
+}
+
+test "any output of a compiler is a failure" {
+    let quiet = Ran { ok: true, status: "exit status: 0", stdout: [], stderr: [] }
+    assert complaint("clang", quiet).is_none()
+    let warned = Ran { ok: true, status: "exit status: 0", stdout: [], stderr: std.bytes.of_str("a\nPLEASE submit a bug report\nb") }
+    assert (complaint("clang", warned) ?? "") == "clang failed (exit status: 0):\na"
+}
+
+test "file errors read as the system's" {
+    assert Error.io("x", std.sys.io(.NotFound, "y")).message == "x: No such file or directory (os error 2)"
+}

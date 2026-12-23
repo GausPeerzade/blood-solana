@@ -1,0 +1,57 @@
+/// Runs other programs and keeps what they print.
+namespace sbpf
+
+pub struct Ran {
+    pub ok: bool
+    /// How it ended, as in `exit status: 1`.
+    pub status: str
+    pub stdout: Vec<u8>
+    pub stderr: Vec<u8>
+}
+
+/// The words of one command, program first.
+pub struct Job { pub argv: Vec<str>, pub folder: str = "", pub env: Vec<(str, str)> = [] }
+
+/// Runs a program with nothing on its standard input. Failing to start it is an error, `cannot run X: why`;
+/// what it answers is not. It gets this process's environment and `env`.
+pub fn run(job: Job) -> Ran needs { std.sys.Env, std.sys.Process } fails { Error } {
+    let one: Vec<Job> = [job.clone()]
+    let answers = run_all(one, 1)?
+    answers.pop() ?? fail Error { message: "cannot run ${job.argv[0]}" }
+}
+
+/// Runs `jobs`, at most `width` at a time, and answers in their order.
+pub fn run_all(jobs: Vec<Job>, width: u64) -> Vec<Ran> needs { std.sys.Env, std.sys.Process } fails { Error } {
+    let commands: Vec<std.sys.RawCommand> = []
+    for j in jobs {
+        let argv: Vec<std.bytes.Bytes> = []
+        for word in j.argv { argv.push(std.bytes.Bytes.from_vec(std.bytes.of_str(word))) }
+        let command = std.sys.RawCommand.new(move argv)
+        command.cwd = j.folder.clone()
+        if j.env.len() > 0 {
+            let env = std.sys.Env.snapshot()
+            for e in j.env { env = try { std.sys.EnvMap.set(move env, e.0, e.1)? } catch { std.Malformed { .. } => std.sys.Env.snapshot() } }
+            command.env = .Some(env)
+        }
+        commands.push(command)
+    }
+    let outputs = std.sys.run_bytes_batch(commands, width) catch { e => fail Error { message: "cannot run ${jobs[0].argv[0]}: ${reason(e.kind)}" } }
+    let all: Vec<Ran> = []
+    for i in 0..outputs.len() {
+        let o = outputs[i]
+        if o.spawn is .Some(e) { fail Error { message: "cannot run ${jobs[i].argv[0]}: ${reason(e.kind)}" } }
+        all.push(Ran { ok: o.status is .Code(0), status: status(o.status), stdout: o.stdout.clone(), stderr: o.stderr.clone() })
+    }
+    all
+}
+
+priv fn status(exit: std.sys.Exit) -> str {
+    match exit {
+        .Code(code) => "exit status: $code"
+        .Signal(number) => "signal: $number"
+        .Unknown => "unknown"
+    }
+}
+
+/// Text that a program printed. Bytes that are no UTF-8 become replacement characters.
+pub fn text(bytes: [u8]) -> str { std.text.from_utf8_lossy(bytes) }

@@ -1,0 +1,80 @@
+/// The syscalls a mainnet program can call, and the murmur3 hash sBPF v3 calls them by.
+namespace sbpf.syscalls
+
+/// Every syscall a program may name: those agave 4.3 registers with mainnet's active features, less
+/// the Rust-only and deprecated ones. A test in `crates/vm` compares this list with agave's.
+/// Anything else is refused at build time, because the VM's verifier does not reject an unknown hash
+/// until the call executes.
+pub const NAMES: [str; 37] = [
+    "abort",
+    "sol_alt_bn128_compression",
+    "sol_alt_bn128_group_op",
+    "sol_create_program_address",
+    "sol_curve_decompress",
+    "sol_curve_group_op",
+    "sol_curve_multiscalar_mul",
+    "sol_curve_pairing_map",
+    "sol_curve_validate_point",
+    "sol_get_clock_sysvar",
+    "sol_get_epoch_rewards_sysvar",
+    "sol_get_epoch_schedule_sysvar",
+    "sol_get_epoch_stake",
+    "sol_get_last_restart_slot",
+    "sol_get_processed_sibling_instruction",
+    "sol_get_rent_sysvar",
+    "sol_get_return_data",
+    "sol_get_stack_height",
+    "sol_get_sysvar",
+    "sol_invoke_signed_c",
+    "sol_keccak256",
+    "sol_log_",
+    "sol_log_64_",
+    "sol_log_compute_units_",
+    "sol_log_data",
+    "sol_log_pubkey",
+    "sol_memcmp_",
+    "sol_memcpy_",
+    "sol_memmove_",
+    "sol_memset_",
+    "sol_panic_",
+    "sol_poseidon",
+    "sol_secp256k1_recover",
+    "sol_set_return_data",
+    "sol_sha256",
+    "sol_sha512",
+    "sol_try_find_program_address",
+]
+
+/// murmur3_32 with seed 0.
+@overflow(wrap)
+pub fn hash(name: [u8]) -> u32 {
+    let h: u32 = 0
+    let at: u64 = 0
+    while at + 4 <= name.len() {
+        h = h ^ mix(std.bytes.load_u32_le(name, at))
+        h = h.rotate_left(13) * 5 + 0xe6546b64
+        at += 4
+    }
+    let tail: u32 = 0
+    let i: u64 = name.len()
+    while i > at {
+        i -= 1
+        tail = (tail << 8) | name[i].to_u32()
+    }
+    if at < name.len() { h = h ^ mix(tail) }
+    h = h ^ name.len().to_u32()
+    h = (h ^ (h >> 16)) * 0x85ebca6b
+    h = (h ^ (h >> 13)) * 0xc2b2ae35
+    h ^ (h >> 16)
+}
+
+@inline @overflow(wrap)
+priv fn mix(k: u32) -> u32 { (k * 0xcc9e2d51).rotate_left(15) * 0x1b873593 }
+
+/// The index in `NAMES` of the syscall called `name`.
+pub fn index(name: [u8]) -> Option<u64> {
+    for i in 0..NAMES.len() {
+        if std.bytes.eq(NAMES[i], name) { return .Some(i) }
+    }
+    .None
+}

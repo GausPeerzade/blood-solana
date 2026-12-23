@@ -1,0 +1,20 @@
+namespace sbpf.syscalls
+
+/// Published hashes, so a wrong mix cannot pass by agreeing with itself.
+test "known hashes" {
+    assert hash("abort") == 0xb6fc1a11
+    assert hash("sol_panic_") == 0x686093bb
+    assert hash("sol_log_") == 0x207559bd
+    assert hash("sol_log_64_") == 0x5c2a3178
+    assert hash("sol_memcpy_") == 0x717cc4a3
+    assert hash("sol_invoke_signed_c") == 0xa22b9c85
+    assert hash("sol_try_find_program_address") == 0x48504a38
+    assert hash("sol_get_sysvar") == 0x13c1b505
+}
+
+test "names are sorted and their hashes differ" {
+    for i in 1..NAMES.len() {
+        assert std.bytes.cmp(NAMES[i - 1], NAMES[i]) is .Less
+        for j in 0..i { assert hash(NAMES[i]) != hash(NAMES[j]) }
+    }
+}
