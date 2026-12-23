@@ -1,0 +1,33 @@
+name: Something is wrong
+description: A build that fails, a test that should pass, a wrong number, documentation that is not so
+body:
+  - type: markdown
+    attributes:
+      value: "For a security problem, please use [Report a vulnerability](https://github.com/GausPeerzade/blood-solana/security/advisories/new) instead."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repeat
+    attributes:
+      label: How can someone else see it?
+      description: The commands, and the smallest program or case that shows it.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: What `blood-solana --version` and `git rev-parse HEAD` say.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: "Ubuntu 24.04 on x86-64, macOS 15 on M2"
+    validations:
+      required: true

@@ -1,0 +1,15 @@
+name: Something is missing
+description: A feature, a syscall, a kind of account, a benchmark
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like to do that you cannot?
+      description: Please look at ROADMAP.md first. It says what is known to be missing.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How could it look?
+      description: Optional. A declaration, a function or a command as you would like to write it.
