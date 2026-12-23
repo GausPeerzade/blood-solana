@@ -22,6 +22,7 @@ priv fn World.address(w: World, name: str) -> [u8; 32] fails { sbpf.Error } {
     if name == "program" { return PROGRAM }
     if name == "system" { return SYSTEM_PROGRAM }
     if name == "token" { return TOKEN_PROGRAM }
+    if name.starts_with("at:") { return address_from(name[3..])? }
     if w.addresses.get_view(name) is .Some(a) { a } else { fail sbpf.Error { message: "no account named `$name`" } }
 }
 

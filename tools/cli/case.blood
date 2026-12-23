@@ -31,7 +31,7 @@ pub struct AccountSpec {
     pub signer: bool = false
     pub writable: bool = false
     pub lamports: Option<u64> = .None
-    /// `system`, `program`, `token`, or the name of an account.
+    /// `system`, `program`, `token`, the name of an account, or `at:` and an address in base58.
     pub owner: Option<str> = .None
     /// Fields, as in `Case.data`. `zero:N` is N zero bytes.
     pub data: Vec<str> = []

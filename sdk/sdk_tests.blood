@@ -178,3 +178,32 @@ test "mul_sqrt is the exact floor of the root" (seed: u64, mut random: std.Tape)
         assert x == std.u64.MAX || !squares_to_at_most(x + 1, a, b)
     }
 }
+
+/// A price for tests. No test reads its feed.
+fn pick_price(mut random: std.Tape) -> PythPrice {
+    PythPrice { feed: AddressRef { at: 0 }, price: random.pick(1 << 20) + 1, spread: 0, exponent: random.pick(25).to_i64() - 12, time: 0 }
+}
+
+/// `n * 10^power`, for numbers that fit.
+fn tens(n: u64, power: u64) -> u64 { if power == 0 { n } else { tens(n * 10, power - 1) } }
+
+test "a quote is the exact floor of the amount's worth" (seed: u64, mut random: std.Tape) {
+    for _ in 0..100 {
+        let (p, q) = (pick_price(mut random), pick_price(mut random))
+        let (decimals, quote_decimals) = (random.pick(13), random.pick(13))
+        let amount = random.pick(1 << 16)
+        // The worth is `amount * p / q`, times ten to the power of all this.
+        let shift = p.exponent - q.exponent + quote_decimals.to_i64() - decimals.to_i64()
+        let got = p.quote(decimals.to_u8(), q, quote_decimals.to_u8(), amount) catch { _ => { assert shift > 6; continue } }
+        if shift >= 0 {
+            if shift > 6 { continue }
+            let top = tens(amount * p.price, shift.to_u64())
+            assert got == top / q.price
+        } else if shift < -9 {
+            // Any more tens and even the largest amount here is worth less than one unit.
+            assert got <= amount * p.price / q.price / 1_000_000_000
+        } else {
+            assert got == amount * p.price / tens(q.price, (-shift).to_u64())
+        }
+    }
+}

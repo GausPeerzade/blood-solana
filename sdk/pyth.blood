@@ -1,0 +1,74 @@
+/// Prices that Pyth posts to Solana: https://docs.pyth.network/price-feeds/use-real-time-data/solana
+///
+/// Anyone can post a price that Pyth signed, so the caller chooses which one a program sees. A program must check
+/// that the account belongs to Pyth's receiver, that the price is for the right feed, and how old and how certain it
+/// is. `PythPrice.load` does the first, and refuses what the receiver did not verify in full. The rest is for the program.
+///
+/// The layout is that of `PriceUpdateV2` in `pyth-solana-receiver-sdk` 2.0.0.
+namespace solana
+
+/// The program that owns the prices of Pyth Core.
+pub const PYTH_RECEIVER: Address = Address.base58("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ")
+/// The program that owns the prices of Pyth Core Compatible, which Pyth deployed in 2026 beside the other. Both are in use.
+pub const PYTH_COMPATIBLE_RECEIVER: Address = Address.base58("rec2HHDDnjLfj4kE7VyEtFA1HPGQLK33259532cRyHp")
+
+/// The first eight bytes of SHA-256 of `account:PriceUpdateV2`.
+const PYTH_PRICE_UPDATE: u64 = 14840625886530892066
+/// The bytes that a price verified in full takes. The account has one more, which a partly verified one needs.
+const PYTH_PRICE_LEN: u64 = 133
+
+/// A price that Pyth signed: `(price ± spread) * 10^exponent`.
+@derive(Copy)
+pub struct PythPrice {
+    /// The feed's id, 32 bytes.
+    pub feed: AddressRef
+    /// More than 0.
+    pub price: u64
+    /// How far off the true price may be. Pyth calls it the confidence interval.
+    pub spread: u64
+    pub exponent: i64
+    /// When Pyth published it, in unix seconds.
+    pub time: i64
+}
+
+/// Reads a price from an account of `receiver`, one of the two programs above. Fails unless the receiver verified it in
+/// full, and when there is no positive price.
+@inline
+pub fn PythPrice.load(a: Account, receiver: AddressRef) -> PythPrice needs { Vm } fails { ProgramError } {
+    a.require_owner(receiver)?
+    // Pyth's own reader takes a longer account too.
+    if a.data_len() < PYTH_PRICE_LEN { fail .InvalidAccountData }
+    let data = Data { at: a.at + 88, len: PYTH_PRICE_LEN }
+    // After 8 bytes of tag and the 32 of the account's writer comes how it was verified: 1 is in full, by two thirds of the
+    // guardians. For 0 one more byte follows, and everything after it is at another place.
+    if data.u64(0) != PYTH_PRICE_UPDATE || data.u8(40) != 1 { fail .InvalidAccountData }
+    let price = data.i64(73)
+    if price <= 0 { fail .InvalidAccountData }
+    let exponent = data.u32(89).to_i64()
+    PythPrice {
+        feed: data.address(41), price: price.to_u64(), spread: data.u64(81)
+        exponent: if exponent >= 1 << 31 { exponent - (1 << 32) } else { exponent }, time: data.i64(93)
+    }
+}
+
+/// Whether the spread is at most `part` of the price, with 1e9 as 100%.
+@inline
+pub fn PythPrice.is_within(p: PythPrice, part: u64) -> bool fails { ProgramError } { p.spread <= mul_div_by(p.price, part, 1_000_000_000)? }
+
+/// What `amount` of the smallest units of one token are worth in the smallest units of another, rounded down, when both
+/// prices are in the same currency. `decimals` and `quote_decimals` are those of the tokens' mints.
+pub fn PythPrice.quote(p: PythPrice, decimals: u8, quote: PythPrice, quote_decimals: u8, amount: u64) -> u64 fails { ProgramError } {
+    let shift = p.exponent - quote.exponent + quote_decimals.to_i64() - decimals.to_i64()
+    if shift >= 0 { return mul_div(checked_mul(amount, power_of_ten(shift.to_u64()) ?? fail .ArithmeticOverflow)?, p.price, quote.price)? }
+    // Rounding down twice is the same as once, when the second divisor is a whole number.
+    let worth = mul_div(amount, p.price, quote.price)?
+    worth / (power_of_ten((-shift).to_u64()) ?? return 0)
+}
+
+/// `None` when it does not fit.
+priv fn power_of_ten(n: u64) -> Option<u64> {
+    if n > 19 { return .None }
+    let power: u64 = 1
+    for _ in 0..n { power = power * 10 }
+    .Some(power)
+}
