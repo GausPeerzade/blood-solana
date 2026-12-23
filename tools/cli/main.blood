@@ -1,5 +1,8 @@
 namespace blood_solana
 
+/// Also in Cargo.toml.
+const VERSION: str = "0.1.0"
+
 const USAGE: str = "blood-solana: Solana programs written in Blood
 
   blood-solana init NAME                 start a project in ./NAME
@@ -15,6 +18,8 @@ const USAGE: str = "blood-solana: Solana programs written in Blood
                                          deploy with the Solana CLI (never to mainnet) and read it back
   blood-solana idl PROGRAM [--address ADDRESS] [--out FILE]
                                          write the interface of a program with declared accounts
+
+  blood-solana --version
 
 Options for build and test: --null-checks keeps the null check on raw pointers.
 "
@@ -50,6 +55,7 @@ priv fn command(verb: str, args: Vec<str>) needs { Machine, std.os.Libc, std.tas
         "deploy" => deploy(args)?
         "idl" => idl.command(args) catch { idl.Error { message } => fail sbpf.Error { message } }
         "--help" | "-h" | "help" => say(USAGE)?
+        "--version" | "-V" | "version" => say("blood-solana $VERSION, for Blood ${sbpf.BLOOD_VERSION}\n")?
         _ => fail sbpf.Error { message: "unknown command `$verb`\n\n$USAGE" }
     }
 }

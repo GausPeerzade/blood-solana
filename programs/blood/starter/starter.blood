@@ -1,0 +1,73 @@
+/// A counter for each person: `create` makes it, at an address of its own, and `add` counts.
+///
+/// `blood-solana init` starts new programs from this one.
+namespace starter
+
+/// There is nothing to add.
+pub const ERROR_NOTHING_TO_ADD: u32 = 6000
+
+/// What a counter's account holds.
+@derive(Copy, solana.Layout)
+pub struct Counter {
+    /// Tells this kind of account from others of this program.
+    @solana.Layout(kind: 1) kind: u8
+    bump: u8
+    count: u64
+}
+
+/// Makes the counter of whoever signs, at `["counter", user]`.
+@derive(solana.Check)
+pub struct Create {
+    /// Pays for the new account.
+    @solana.Check(signer, writable) user: solana.Account
+    @solana.Check(writable, seeds: "'counter', user") counter: solana.New<Counter>
+    system: solana.SystemProgram
+    @solana.Check(of: "counter") bump: solana.Bump
+    @solana.Check(of: "counter") seeds: solana.Seeds
+}
+
+/// Adds `amount` to one's own counter.
+@derive(Copy, solana.Check)
+pub struct Add {
+    @solana.Check(signer) user: solana.Account
+    @solana.Check(writable, seeds: "'counter', user", bump: "counter.bump") counter: solana.State<Counter>
+    amount: u64
+}
+
+/// The first byte of the data says which instruction it is: 0 or 1.
+@derive(solana.Check)
+pub enum Instruction { Create(Create), Add(Add) }
+
+fn create(c: solana.Context, a: Create) needs { solana.Vm, solana.Cpi, solana.Sysvar } fails { solana.ProgramError } {
+    let counter = a.counter.create(a.system, a.user, c.program(), a.seeds)?
+    Counter.write(counter.data(), Counter { kind: 1, bump: a.bump.value, count: 0 })
+}
+
+fn add(a: Add) needs { solana.Vm } fails { solana.ProgramError } {
+    if a.amount == 0 { fail .Custom(ERROR_NOTHING_TO_ADD) }
+    let counter = Counter.read(a.counter.data())
+    let count = counter.count.checked_add(a.amount) ?? fail .ArithmeticOverflow
+    Counter.write(a.counter.data(), Counter { count, ..counter })
+}
+
+fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi, solana.Sysvar } fails { solana.ProgramError } {
+    match Instruction.load(c)? {
+        .Create(a) => create(c, a)?
+        .Add(a) => add(a)?
+    }
+}
+
+@export("entrypoint")
+pub fn entrypoint(input: u64, ix: u64) -> u64 {
+    provide { solana.Sys, std.Unsafe } {
+        provide { solana.Live } {
+            solana.status(try process(solana.Context.new(input, ix)))
+        }
+    }
+}
+
+/// Keeps `entrypoint` reachable: Blood 0.0.19 emits only what `main` reaches.
+pub fn main() -> u8 { entrypoint(0, 0).to_u8() }
+
+/// The program's interface, for tools.
+pub fn describe() -> str { Instruction.describe() }

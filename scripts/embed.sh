@@ -1,7 +1,7 @@
 #!/bin/sh
 # usage: scripts/embed.sh
 #
-# Writes tools/cli/embedded.blood: the SDK and the counter as text, which `blood-solana init` puts in a new
+# Writes tools/cli/embedded.blood: the SDK and the starter program as text, which `blood-solana init` puts in a new
 # workspace. Blood cannot read a file into a constant while it compiles, so this must run before the tool
 # is built. scripts/install.sh does it. The file is not in git, because it would only repeat the SDK.
 set -eu
@@ -21,9 +21,9 @@ text() {
 
 {
   printf '/// Written by `scripts/embed.sh`. Do not edit.\nnamespace blood_solana.embedded\n\n'
-  text COUNTER programs/blood/counter/counter.blood
-  text PACKAGE programs/blood/counter/package.blood
-  text CASES programs/blood/counter/cases.toml
+  text STARTER programs/blood/starter/starter.blood
+  text PACKAGE programs/blood/starter/package.blood
+  text CASES programs/blood/starter/cases.toml
   n=0
   for f in sdk/*.blood; do
     text "FILE_$n" "$f"

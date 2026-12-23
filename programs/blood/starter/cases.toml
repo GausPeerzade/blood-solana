@@ -1,0 +1,111 @@
+# Each case is one instruction, the accounts it gets and what must be true afterwards.
+
+[[case]]
+name = "create: makes a counter at 0"
+data = ["u8:0"]
+accounts = [
+  { name = "user", signer = true, writable = true, lamports = 10000000 },
+  { name = "counter", writable = true, missing = true, pda = ["str:counter", "key:user"] },
+  { name = "system" },
+]
+after.counter = { owner = "program", data = ["u8:1", "bump:counter", "u64:0"] }
+
+[[case]]
+name = "create: refuses a second one"
+expect = "AccountAlreadyInitialized"
+data = ["u8:0"]
+accounts = [
+  { name = "user", signer = true, writable = true, lamports = 10000000 },
+  { name = "counter", writable = true, owner = "program", data = ["u8:1", "bump:counter", "u64:5"], pda = ["str:counter", "key:user"] },
+  { name = "system" },
+]
+
+[[case]]
+name = "create: refuses another address"
+expect = "InvalidSeeds"
+data = ["u8:0"]
+accounts = [
+  { name = "user", signer = true, writable = true, lamports = 10000000 },
+  { name = "counter", writable = true, missing = true, pda = ["str:counter", "key:system"] },
+  { name = "system" },
+]
+
+[[case]]
+name = "create: refuses a user who did not sign"
+expect = "MissingRequiredSignature"
+data = ["u8:0"]
+accounts = [
+  { name = "user", writable = true, lamports = 10000000 },
+  { name = "counter", writable = true, missing = true, pda = ["str:counter", "key:user"] },
+  { name = "system" },
+]
+
+[[case]]
+name = "add: counts"
+data = ["u8:1", "u64:5"]
+accounts = [
+  { name = "user", signer = true },
+  { name = "counter", writable = true, owner = "program", data = ["u8:1", "bump:counter", "u64:37"], pda = ["str:counter", "key:user"] },
+]
+after.counter = { data = ["u8:1", "bump:counter", "u64:42"] }
+
+[[case]]
+name = "add: refuses nothing"
+expect = "Custom(6000)"
+data = ["u8:1", "u64:0"]
+accounts = [
+  { name = "user", signer = true },
+  { name = "counter", writable = true, owner = "program", data = ["u8:1", "bump:counter", "u64:37"], pda = ["str:counter", "key:user"] },
+]
+
+[[case]]
+name = "add: refuses to wrap"
+expect = "ArithmeticOverflow"
+data = ["u8:1", "u64:5"]
+accounts = [
+  { name = "user", signer = true },
+  { name = "counter", writable = true, owner = "program", data = ["u8:1", "bump:counter", "u64:18446744073709551611"], pda = ["str:counter", "key:user"] },
+]
+after.counter = { data = ["u8:1", "bump:counter", "u64:18446744073709551611"] }
+
+[[case]]
+name = "add: refuses someone else's counter"
+expect = "InvalidSeeds"
+data = ["u8:1", "u64:5"]
+accounts = [
+  { name = "user", hidden = true },
+  { name = "mallory", signer = true },
+  { name = "counter", writable = true, owner = "program", data = ["u8:1", "bump:counter", "u64:37"], pda = ["str:counter", "key:user"] },
+]
+
+[[case]]
+name = "add: refuses a user who did not sign"
+expect = "MissingRequiredSignature"
+data = ["u8:1", "u64:5"]
+accounts = [
+  { name = "user" },
+  { name = "counter", writable = true, owner = "program", data = ["u8:1", "bump:counter", "u64:37"], pda = ["str:counter", "key:user"] },
+]
+
+[[case]]
+name = "add: refuses an account of another program"
+expect = "InvalidAccountOwner"
+data = ["u8:1", "u64:5"]
+accounts = [
+  { name = "user", signer = true },
+  { name = "counter", writable = true, owner = "system", data = ["u8:1", "bump:counter", "u64:37"], pda = ["str:counter", "key:user"] },
+]
+
+[[case]]
+name = "add: refuses another kind of account"
+expect = "InvalidAccountData"
+data = ["u8:1", "u64:5"]
+accounts = [
+  { name = "user", signer = true },
+  { name = "counter", writable = true, owner = "program", data = ["u8:2", "bump:counter", "u64:37"], pda = ["str:counter", "key:user"] },
+]
+
+[[case]]
+name = "refuses an unknown instruction"
+expect = "InvalidInstructionData"
+data = ["u8:2"]

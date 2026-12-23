@@ -1,0 +1,8 @@
+Package {
+    name: "starter"
+    src: "."
+    entry: "starter.main"
+    caps: []
+    deps: [Dep { name: "solana", allow_ffi: true }]
+    ffi: Ffi { symbols: ["entrypoint"] }
+}

@@ -8,7 +8,7 @@ test "carries the whole SDK as it is" {
         }
         assert names.len() == embedded.SDK.len()
         for (file, text) in embedded.SDK { assert std.sys.Fs.read_text("../sdk/$file")? == text }
-        assert std.sys.Fs.read_text("../programs/blood/counter/counter.blood")? == embedded.COUNTER
+        assert std.sys.Fs.read_text("../programs/blood/starter/starter.blood")? == embedded.STARTER
     }
 }
 
@@ -16,7 +16,9 @@ test "creates a named workspace once" {
     provide { std.sys.MemFs } {
         std.sys.Fs.make_dir_all("w")?
         create("w", "tally")?
-        assert std.sys.Fs.read_text("w/tally/programs/tally/tally.blood")?.contains("namespace tally")
+        assert std.sys.Fs.read_text("w/tally/programs/tally/tally.blood")?.contains("\nnamespace tally\n")
+        assert !std.sys.Fs.read_text("w/tally/programs/tally/tally.blood")?.contains("starter")
+        assert !std.sys.Fs.read_text("w/tally/programs/tally/tally.blood")?.contains("blood-solana init")
         assert std.sys.Fs.read_text("w/tally/programs/tally/package.blood")?.contains("entry: \"tally.main\"")
         assert std.sys.Fs.read_text("w/tally/programs/tally/cases.toml")?.starts_with("# Each case is one instruction")
         assert std.sys.Fs.exists("w/tally/sdk/vm.blood")?

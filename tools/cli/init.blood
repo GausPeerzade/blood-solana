@@ -38,14 +38,12 @@ priv fn create(parent: str, name: str) needs { std.sys.Fs } fails { sbpf.Error }
     sbpf.write("$top/workspace.blood", workspace_file("programs/*"))?
     sbpf.write("$top/.gitignore", ".blood/\nbuild/\n")?
     for (file, text) in embedded.SDK { sbpf.write("$top/sdk/$file", text)? }
-    sbpf.write("$program/package.blood", embedded.PACKAGE.replace("counter", name))?
-    let source = embedded.COUNTER
-        .replace("/// The milestone program: an on-chain counter written entirely in Blood.", "/// An on-chain counter to start from.")
-        .replace("namespace counter", "namespace $name")
+    sbpf.write("$program/package.blood", embedded.PACKAGE.replace("starter", name))?
+    let source = embedded.STARTER
+        .replace("///\n/// `blood-solana init` starts new programs from this one.\n", "")
+        .replace("namespace starter", "namespace $name")
     sbpf.write("$program/$name.blood", source)?
-    // The file starts with what the benchmark says about it.
-    let cases: view str = embedded.CASES[(embedded.CASES.find("\n\n") ?? 0) + 2..]
-    sbpf.write("$program/cases.toml", "# Each case is one instruction, the accounts it gets and what must be true afterwards.\n\n$cases")?
+    sbpf.write("$program/cases.toml", embedded.CASES)?
 }
 
 priv fn is_free_name(name: str) -> bool {
