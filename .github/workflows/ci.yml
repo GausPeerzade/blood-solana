@@ -26,11 +26,11 @@ jobs:
       # The archives' SHA-256 are pinned in the script.
       - run: scripts/setup.sh
       - run: cargo test --locked
-      - run: cargo run --locked -- test
+      - run: cargo run --locked --bin blood-solana -- test
       # Wrong account declarations must stop the build, each with its own message.
       - run: BLOOD="$HOME/.cache/blood-solana/blood/bin/blood" python3 scripts/refusals.py
       # The IDLs in clients/idl/ are what the programs say today, and the clients made from them compile and work.
       # The full run, on a validator, needs the Solana tools: scripts/clients.sh
       - run: scripts/clients.sh check
       # A program's published compute units and size may not change without the results changing too.
-      - run: cargo run --locked -- benchmark --check
+      - run: cargo run --locked --bin blood-solana -- benchmark --check
