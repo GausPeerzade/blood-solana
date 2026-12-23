@@ -196,6 +196,8 @@ cargo = "programs/anchor/token"
 differs = [
   { case = "refuses an unsigned authority", why = "Anchor reports AccountNotSigner (3010)" },
   { case = "refuses a fake token program", why = "Anchor reports InvalidProgramId (3008)" },
+  { case = "refuses short data", why = "Anchor reports InstructionDidNotDeserialize (102)" },
+  { case = "refuses long data", why = "Anchor accepts it: bytes after the arguments are ignored" },
 ]
 
 [[group]]
@@ -255,7 +257,9 @@ differs = [
   { case = "refuses the wrong maker", why = "Anchor reports ConstraintHasOne (2001)" },
   { case = "refuses a wrong bump", why = "Anchor reports ConstraintSeeds (2006)" },
   { case = "refuses a fake token program", why = "Anchor reports InvalidProgramId (3008)" },
-  { case = "refuses instruction data", why = "Anchor accepts it: bytes after the arguments are ignored" },
+  { case = "refuses no data", why = "Anchor reports InstructionDidNotDeserialize (102)" },
+  { case = "refuses long data", why = "Anchor accepts it: bytes after the arguments are ignored" },
+  { case = "refuses to pay the maker from the maker's account", why = "Anchor reports ConstraintDuplicateMutableAccount (2040)" },
 ]
 
 [[group]]
@@ -283,6 +287,8 @@ differs = [
   { case = "refuses a pool at another address", why = "Anchor reports ConstraintSeeds (2006)" },
   { case = "refuses a fake token program", why = "Anchor reports InvalidProgramId (3008)" },
   { case = "refuses a vault the token program does not own", why = "Anchor reports AccountOwnedByWrongProgram (3007)" },
+  { case = "refuses short data", why = "Anchor reports InstructionDidNotDeserialize (102)" },
+  { case = "refuses long data", why = "Anchor accepts it: bytes after the arguments are ignored" },
 ]
 
 [[group]]

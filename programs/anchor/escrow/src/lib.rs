@@ -13,9 +13,13 @@ pub mod escrow {
     pub fn settle(ctx: Context<Settle>, least_offered: u64) -> Result<()> {
         let accounts = &ctx.accounts;
         // The payment must leave the taker, and something must come back.
-        require_keys_neq!(accounts.taker_wanted.key(), accounts.maker_wanted.key(), ProgramError::InvalidArgument);
+        if accounts.taker_wanted.key() == accounts.maker_wanted.key() {
+            return Err(ProgramError::InvalidArgument.into());
+        }
         let amount = accounts.vault.amount;
-        require!(amount > 0 && amount >= least_offered, ProgramError::InsufficientFunds);
+        if amount == 0 || amount < least_offered {
+            return Err(ProgramError::InsufficientFunds.into());
+        }
         let token_program = accounts.token_program.key();
         token::transfer(
             CpiContext::new(
