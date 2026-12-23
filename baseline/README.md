@@ -7,8 +7,8 @@ This is a **reconstruction**. The original proof of concept was not available, s
 from its description: Blood 0.0.19 IR, platform-tools v1.59 clang, `sbpf-solana-solana` (sBPF v0),
 Pinocchio 0.12.0, LiteSVM. The original reported 49 CU inline, 50 CU external Rust and 50 CU external
 Blood. Its account handler is not known, so those figures cannot be compared with the ones here. What
-can be checked is the shape: an external call costs one more unit than inline code, and the Rust and
-Blood versions are the same machine code.
+can be checked is the shape: here inline Rust costs 43 CU and an external call 50, whichever language
+it is written in, because the Rust and Blood versions are the same machine code.
 
 - `blood/scalar.blood`: `counter_next(value, delta)`
 - `rust/scalar.rs`: the same function in Rust

@@ -1,0 +1,9 @@
+# Research notes
+
+Working notes from 2026-12-23, kept as they were written. They cite the exact sources and say which
+claims were measured. Paths under `/root/w` are folders of the machine the work was done on. Where a
+note and `../architecture.md` differ, `architecture.md` is newer.
+
+- `compiler-internals.md`: Blood 0.0.19 from source to LLVM IR, and what an sBPF target touches.
+- `sbpf-target.md`: sBPF versions, the loader, the VM, syscall costs and LLVM's sBPF backend.
+- `sbpf-target-patch.md`: the compiler patch in `../../patches/`, what it does and how it was tested.

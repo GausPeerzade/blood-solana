@@ -1,0 +1,1580 @@
+From ceb7dd02bfb5d3bdbacc6b04c9d6c0ab3fe6c635 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 07:55:30 +0000
+Subject: [PATCH 1/3] feat(codegen): add the sbpf-solana-solana target
+
+A 64-bit ELF target with no operating system: every C record goes through
+memory and a frame holds 4096 bytes. target_is_freestanding now answers for
+threads, signals and a host process, which target_is_wasm used to.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ compiler/asm/native/gap.blood               |  1 +
+ compiler/codegen/abi.blood                  |  2 +
+ compiler/codegen/target_profile.blood       | 61 +++++++++++++++------
+ compiler/comptime/emit_lib.blood            |  1 +
+ compiler/drive/profile/static.blood         |  2 +-
+ compiler/drive_core/target.blood            | 12 +++-
+ compiler/drive_core/target_tests.blood      |  7 ++-
+ compiler/drive_core/toolchain/win_lld.blood |  2 +-
+ compiler/emit/cc.blood                      |  2 +-
+ compiler/emit/cc/flags.blood                |  4 +-
+ compiler/emit/cc/probe.blood                |  2 +-
+ compiler/emit/cc_tests.blood                |  1 +
+ compiler/eval/interp_test.blood             |  2 +-
+ compiler/llvm/crash_trace_tests.blood       |  8 +--
+ compiler/llvm/crypto/sha256.blood           |  1 +
+ compiler/llvm/ffi/caggregate.blood          |  2 +
+ compiler/llvm/ffi/cargs.blood               |  2 +-
+ compiler/llvm/ffi/cdylib_embed.blood        |  6 +-
+ compiler/llvm/ffi/trampoline.blood          |  2 +-
+ compiler/llvm/ir.blood                      |  1 +
+ compiler/llvm/ir/unit_consts.blood          |  4 +-
+ compiler/llvm/llvm_crash_unwind.blood       |  7 ++-
+ compiler/llvm/llvm_rt_glue.blood            |  2 +-
+ compiler/llvm/llvm_rt_sigs_tests.blood      |  4 +-
+ compiler/llvm/loop_idioms.blood             |  2 +-
+ compiler/llvm/runtime/export_frame.blood    |  2 +-
+ compiler/llvm/runtime/libc.blood            |  2 +-
+ compiler/llvm/runtime/sigs.blood            |  4 ++
+ compiler/llvm/simd/movemask.blood           |  2 +-
+ compiler/llvm/target_profile_tests.blood    | 30 ++++++++--
+ 30 files changed, 126 insertions(+), 54 deletions(-)
+
+diff --git a/compiler/asm/native/gap.blood b/compiler/asm/native/gap.blood
+index 7323ab8a..0b777424 100644
+--- a/compiler/asm/native/gap.blood
++++ b/compiler/asm/native/gap.blood
+@@ -255,6 +255,7 @@ pub fn NativeGap.text(g: NativeGap, on: LlvmTarget) -> str {
+         .X86_64 => "x64"
+         .Aarch64 => "arm64"
+         .Wasm32 => "wasm32"
++        .Sbpf => "sbpf"
+     }
+     match g {
+         .Layout(ty) => "$prefix: type $ty has no native layout"
+diff --git a/compiler/codegen/abi.blood b/compiler/codegen/abi.blood
+index 2db39f00..310bf465 100644
+--- a/compiler/codegen/abi.blood
++++ b/compiler/codegen/abi.blood
+@@ -9,6 +9,7 @@ pub enum CAbi {
+     SysV64,
+     Win64,
+     Wasm32,
++    Sbpf,
+ }
+ 
+ /// The C ABI a target crosses calls under, projected directly from `TARGET_PROFILES`.
+@@ -27,6 +28,7 @@ pub fn c_abi_name(a: CAbi) -> str {
+         CAbi.SysV64 => "SysV64"
+         CAbi.Win64 => "Win64"
+         CAbi.Wasm32 => "Wasm32"
++        CAbi.Sbpf => "Sbpf"
+     }
+ }
+ 
+diff --git a/compiler/codegen/target_profile.blood b/compiler/codegen/target_profile.blood
+index cb0ee107..febcec3f 100644
+--- a/compiler/codegen/target_profile.blood
++++ b/compiler/codegen/target_profile.blood
+@@ -1,4 +1,4 @@
+-/// Single source of truth for Blood's eighteen machine profiles.
++/// Single source of truth for Blood's nineteen machine profiles.
+ ///
+ /// Every target fact lives once in `TARGET_PROFILES` using pure `copy enum` fields (zero `str`
+ /// fields, zero heap allocation, `@budget(max_heap_allocs: 0)` lookup). Both `compiler` (LLVM
+@@ -10,6 +10,10 @@
+ /// profile, 64-bit pointers and Mach-O layout; only their `TargetOsKind`, canonical triple and SDK
+ /// differ. `AppleSdk` states each xcrun SDK once, and `apple_os_runs_on_mac` separates the device
+ /// slices from the ones that run on an Apple Silicon Mac.
++///
++/// Solana's sBPF is the one row with neither a C library nor an operating system on a 64-bit word:
++/// it follows WebAssembly wherever the question is threads, signals or a host process
++/// (`target_is_freestanding`) and the 64-bit rows wherever it is layout.
+ namespace compiler;
+ 
+ /// The xcrun SDK an Apple destination compiles against. Mac Catalyst names the macOS SDK because
+@@ -49,7 +53,7 @@ pub fn AppleSdk.name(s: AppleSdk) -> str { apple_sdk_info(s).0 }
+ /// The environment variable that overrides `s`'s SDK path (`BLOOD_IOS_SDK`, ...).
+ pub fn AppleSdk.env_override(s: AppleSdk) -> str { apple_sdk_info(s).1 }
+ 
+-/// The SDK `os` builds against, or `None` for Linux, Android, Windows and WebAssembly.
++/// The SDK `os` builds against, or `None` for Linux, Android, Windows, WebAssembly and Solana.
+ @budget(max_heap_allocs: 0)
+ pub fn compiler.apple_sdk(os: TargetOsKind) -> Option<AppleSdk> {
+     match os {
+@@ -63,7 +67,7 @@ pub fn compiler.apple_sdk(os: TargetOsKind) -> Option<AppleSdk> {
+         TargetOsKind.VisionOsSimulator => .Some(AppleSdk.XrSimulator),
+         TargetOsKind.WatchOs => .Some(AppleSdk.WatchOs),
+         TargetOsKind.WatchOsSimulator => .Some(AppleSdk.WatchSimulator),
+-        TargetOsKind.Linux | TargetOsKind.Android | TargetOsKind.Windows | TargetOsKind.Wasi | TargetOsKind.Unknown => .None,
++        TargetOsKind.Linux | TargetOsKind.Android | TargetOsKind.Windows | TargetOsKind.Wasi | TargetOsKind.Unknown | TargetOsKind.Solana => .None,
+     }
+ }
+ 
+@@ -82,7 +86,7 @@ pub fn compiler.apple_os_runs_on_mac(os: TargetOsKind) -> bool {
+         TargetOsKind.MacOs | TargetOsKind.MacCatalyst | TargetOsKind.IosSimulator
+         | TargetOsKind.TvosSimulator | TargetOsKind.VisionOsSimulator | TargetOsKind.WatchOsSimulator => true,
+         TargetOsKind.Ios | TargetOsKind.Tvos | TargetOsKind.VisionOs | TargetOsKind.WatchOs
+-        | TargetOsKind.Linux | TargetOsKind.Android | TargetOsKind.Windows | TargetOsKind.Wasi | TargetOsKind.Unknown => false,
++        | TargetOsKind.Linux | TargetOsKind.Android | TargetOsKind.Windows | TargetOsKind.Wasi | TargetOsKind.Unknown | TargetOsKind.Solana => false,
+     }
+ }
+ 
+@@ -162,7 +166,7 @@ priv fn apple_triple_floor(t: LlvmTarget) -> Option<AppleVersion> {
+     triple_os_version(parts[2])
+ }
+ 
+-/// A native or WebAssembly build target: the canonical index into `TARGET_PROFILES`.
++/// A native, WebAssembly or on-chain build target: the canonical index into `TARGET_PROFILES`.
+ @derive(std.Eq, std.Ord, std.Hash, std.Show, bind.Pack, Copy)
+ pub enum LlvmTarget {
+     Aarch64MacOs,
+@@ -183,6 +187,7 @@ pub enum LlvmTarget {
+     Aarch64Watchos,
+     Aarch64WatchosSimulator,
+     Aarch64Android,
++    SbpfSolana,
+ }
+ 
+ /// The instruction set a target's emitted code runs on.
+@@ -191,18 +196,20 @@ pub enum TargetArch {
+     Aarch64,
+     X86_64,
+     Wasm32,
++    Sbpf,
+ }
+ 
+-/// The canonical LLVM architecture token (`aarch64`, `x86_64`, `wasm32`).
++/// The canonical LLVM architecture token (`aarch64`, `x86_64`, `wasm32`, `sbpf`).
+ pub fn TargetArch.llvm_name(a: TargetArch) -> str {
+     match a {
+         TargetArch.Aarch64 => "aarch64",
+         TargetArch.X86_64 => "x86_64",
+         TargetArch.Wasm32 => "wasm32",
++        TargetArch.Sbpf => "sbpf",
+     }
+ }
+ 
+-/// The operating system (or WebAssembly runtime) a target compiles and links for.
++/// The operating system (or WebAssembly or Solana runtime) a target compiles and links for.
+ @derive(std.Eq, std.Ord, std.Hash, std.Show, bind.Pack, Copy)
+ pub enum TargetOsKind {
+     MacOs,
+@@ -220,6 +227,7 @@ pub enum TargetOsKind {
+     WatchOs,
+     WatchOsSimulator,
+     Android,
++    Solana,
+ }
+ 
+ /// The object and executable container format a target emits.
+@@ -243,7 +251,7 @@ pub enum WeakStrategy {
+ /// The object section that holds blame and failure-site metadata strings.
+ /// Windows omits a custom section (default `.rdata`) so PE short section names and ARM64 COFF
+ /// 32-bit PC-relative relocations stay valid; freestanding wasm32 omits it so `--gc-sections`
+-/// drops unreferenced blame records.
++/// drops unreferenced blame records, and sBPF carries no blame at all (`LocateMode.Strip`).
+ @derive(std.Eq, std.Ord, std.Hash, std.Show, bind.Pack, Copy)
+ pub enum BlameSection {
+     MachOText,
+@@ -271,7 +279,7 @@ pub enum Endian {
+ /// fieldless enum tags of those widths) in LLVM IR.
+ ///
+ /// Apple Darwin (every macOS and arm64 app row in `TARGET_PROFILES`), x86-64 System V
+-/// (`X86_64Linux`), and WebAssembly (`Wasm32Unknown`, `Wasm32Wasi`) require `signext`/`zeroext`
++/// (`X86_64Linux`), WebAssembly (`Wasm32Unknown`, `Wasm32Wasi`) and sBPF require `signext`/`zeroext`
+ /// to 32 bits; standard AAPCS64 (`Aarch64Linux`, `Aarch64Windows`) and Win64 (`X86_64Windows`)
+ /// leave upper register bits unspecified (`None`).
+ @derive(std.Eq, std.Ord, std.Hash, std.Show, bind.Pack, Copy)
+@@ -283,8 +291,8 @@ pub enum CNarrowIntExt {
+ /// How a target's C ABI passes and returns `_Bool` (`i1`) in LLVM IR.
+ ///
+ /// Standard AAPCS64 (`Aarch64Linux`, `Aarch64Windows`) passes/returns bare `i1` with bits `8..31`
+-/// unspecified (`None`); Darwin, x86-64 System V, Win64 (`X86_64Windows`), and WebAssembly emit
+-/// `zeroext`.
++/// unspecified (`None`); Darwin, x86-64 System V, Win64 (`X86_64Windows`), WebAssembly and sBPF
++/// emit `zeroext`.
+ @derive(std.Eq, std.Ord, std.Hash, std.Show, bind.Pack, Copy)
+ pub enum CBoolExt {
+     ZeroExt,
+@@ -339,7 +347,7 @@ priv fn wasm_profile(target: LlvmTarget, os: TargetOsKind, blame_section: BlameS
+     TargetProfile { target, arch: TargetArch.Wasm32, os, ptr_width: PtrWidth.B32, c_abi: CAbi.Wasm32, c_narrow_int_ext: CNarrowIntExt.SignZeroExt, c_bool_ext: CBoolExt.ZeroExt, obj_format: ObjFormat.Wasm, weak_strategy: WeakStrategy.WasmWeak, blame_section, errno: ErrnoKind.GlibcLocation, endian: Endian.Little }
+ }
+ 
+-pub const TARGET_PROFILES: [TargetProfile; 18] = [
++pub const TARGET_PROFILES: [TargetProfile; 19] = [
+     apple_arm64_profile(LlvmTarget.Aarch64MacOs, TargetOsKind.MacOs),
+     TargetProfile { target: LlvmTarget.X86_64MacOs, arch: TargetArch.X86_64, c_abi: CAbi.SysV64, ..apple_arm64_profile(LlvmTarget.Aarch64MacOs, TargetOsKind.MacOs) },
+     linux_profile(LlvmTarget.X86_64Linux, TargetArch.X86_64, CAbi.SysV64, CNarrowIntExt.SignZeroExt, CBoolExt.ZeroExt),
+@@ -358,6 +366,7 @@ pub const TARGET_PROFILES: [TargetProfile; 18] = [
+     apple_arm64_profile(LlvmTarget.Aarch64Watchos, TargetOsKind.WatchOs),
+     apple_arm64_profile(LlvmTarget.Aarch64WatchosSimulator, TargetOsKind.WatchOsSimulator),
+     TargetProfile { target: LlvmTarget.Aarch64Android, arch: TargetArch.Aarch64, os: TargetOsKind.Android, ptr_width: PtrWidth.B64, c_abi: CAbi.Aapcs64, c_narrow_int_ext: CNarrowIntExt.None, c_bool_ext: CBoolExt.None, obj_format: ObjFormat.Elf, weak_strategy: WeakStrategy.ElfComdat, blame_section: BlameSection.DotBloodBlame, errno: ErrnoKind.BionicErrno, endian: Endian.Little },
++    TargetProfile { target: LlvmTarget.SbpfSolana, arch: TargetArch.Sbpf, os: TargetOsKind.Solana, ptr_width: PtrWidth.B64, c_abi: CAbi.Sbpf, c_narrow_int_ext: CNarrowIntExt.SignZeroExt, c_bool_ext: CBoolExt.ZeroExt, obj_format: ObjFormat.Elf, weak_strategy: WeakStrategy.ElfComdat, blame_section: BlameSection.Omitted, errno: ErrnoKind.GlibcLocation, endian: Endian.Little },
+ ]
+ 
+ /// The zero-based index of `t` in `TARGET_PROFILES`.
+@@ -382,6 +391,7 @@ priv fn target_profile_index(t: LlvmTarget) -> u64 {
+         LlvmTarget.Aarch64Watchos => 15u64,
+         LlvmTarget.Aarch64WatchosSimulator => 16u64,
+         LlvmTarget.Aarch64Android => 17u64,
++        LlvmTarget.SbpfSolana => 18u64,
+     }
+ }
+ 
+@@ -411,6 +421,7 @@ priv fn target_names(t: LlvmTarget) -> (str, str) {
+         LlvmTarget.Aarch64Watchos => ("watchos-arm64", "arm64-apple-watchos26.0"),
+         LlvmTarget.Aarch64WatchosSimulator => ("watchos-sim-arm64", "arm64-apple-watchos10.0-simulator"),
+         LlvmTarget.Aarch64Android => ("android-arm64", "aarch64-unknown-linux-android28"),
++        LlvmTarget.SbpfSolana => ("solana", "sbpf-solana-solana"),
+     }
+ }
+ 
+@@ -451,12 +462,13 @@ pub fn TargetProfile.test_bin_ext(p: TargetProfile) -> str {
+ /// The `std.os.Os` / `@target(os = ...)` tag bit index: `0` Linux (including Android), `1` Darwin
+ /// (macOS and every Apple app destination), `2` Windows, `3` WASM. Android shares the Linux tag
+ /// (matching Apple's app platforms sharing the Darwin tag), so no new `Os` variant or mask bit is
+-/// introduced.
++/// introduced. Solana shares WASM's: what `std` reads tag 3 for is "one thread and no OS", never a
++/// pointer width, which it takes from the layout.
+ @budget(max_heap_allocs: 0)
+ pub fn TargetProfile.os_tag(p: TargetProfile) -> u8 {
+     if p.os is TargetOsKind.Linux || p.os is TargetOsKind.Android { 0u8 }
+     else if p.os is TargetOsKind.Windows { 2u8 }
+-    else if p.os is TargetOsKind.Wasi || p.os is TargetOsKind.Unknown { 3u8 }
++    else if p.os is TargetOsKind.Wasi || p.os is TargetOsKind.Unknown || p.os is TargetOsKind.Solana { 3u8 }
+     else { 1u8 }
+ }
+ 
+@@ -472,6 +484,10 @@ pub fn TargetProfile.is_windows(p: TargetProfile) -> bool { p.os is TargetOsKind
+ @budget(max_heap_allocs: 0)
+ pub fn TargetProfile.is_wasm(p: TargetProfile) -> bool { p.obj_format is ObjFormat.Wasm }
+ 
++/// Whether this target is Solana's sBPF virtual machine.
++@budget(max_heap_allocs: 0)
++pub fn TargetProfile.is_sbpf(p: TargetProfile) -> bool { p.arch is TargetArch.Sbpf }
++
+ /// Whether this target is an Apple app destination (everything Apple except macOS).
+ @budget(max_heap_allocs: 0)
+ pub fn TargetProfile.is_apple_app(p: TargetProfile) -> bool { apple_os_is_app(p.os) }
+@@ -498,7 +514,17 @@ pub fn compiler.target_is_windows(t: LlvmTarget) -> bool { target_profile(t).is_
+ @budget(max_heap_allocs: 0)
+ pub fn compiler.target_is_wasm(t: LlvmTarget) -> bool { target_profile(t).is_wasm() }
+ 
+-/// The blame metadata section spelling (empty when omitted on Windows and freestanding wasm32).
++/// Whether `t` is Solana's sBPF virtual machine.
++@budget(max_heap_allocs: 0)
++pub fn compiler.target_is_sbpf(t: LlvmTarget) -> bool { target_profile(t).is_sbpf() }
++
++/// Whether `t` runs on one thread inside a host that ends the whole instance on a trap, with no
++/// signals, no `setjmp` and no foreign threads: every WebAssembly target and sBPF. It says nothing
++/// about the pointer width; ask `target_ptr_width` or `target_is_wasm` for that.
++@budget(max_heap_allocs: 0)
++pub fn compiler.target_is_freestanding(t: LlvmTarget) -> bool { target_is_wasm(t) || target_is_sbpf(t) }
++
++/// The blame metadata section spelling (empty when omitted on Windows, freestanding wasm32 and sBPF).
+ pub fn TargetProfile.blame_section_name(p: TargetProfile) -> str {
+     match p.blame_section {
+         BlameSection.MachOText => "__TEXT,__blood_blame",
+@@ -530,7 +556,7 @@ pub fn TargetProfile.uses_comdat(p: TargetProfile) -> bool {
+ priv enum SuffixEmpty { Allow, Require }
+ /// The C environment / ABI family is independent of the LLVM machine layout: Linux has two (`Gnu` and `Musl`), and Android uses `Android` (Bionic).
+ @derive(std.Eq, std.Ord, std.Hash, std.Show, bind.Pack, Copy)
+-pub enum ParsedEnv { Darwin, Gnu, Msvc, Wasm, Musl, Android }
++pub enum ParsedEnv { Darwin, Gnu, Msvc, Wasm, Musl, Android, Solana }
+ 
+ /// Canonical validated build target: one `TARGET_PROFILES` machine profile plus its C environment,
+ /// keeping Linux GNU and musl distinct while sharing LLVM lowering.
+@@ -693,6 +719,7 @@ pub fn compiler.triple_default_env(os: TargetOsKind) -> ParsedEnv {
+         TargetOsKind.Android => ParsedEnv.Android,
+         TargetOsKind.Windows => ParsedEnv.Msvc,
+         TargetOsKind.Wasi | TargetOsKind.Unknown => ParsedEnv.Wasm,
++        TargetOsKind.Solana => ParsedEnv.Solana,
+         _ => ParsedEnv.Darwin,
+     }
+ }
+@@ -848,7 +875,7 @@ pub fn compiler.target_ptr_width(t: LlvmTarget) -> PtrWidth {
+     target_profile(t).ptr_width
+ }
+ 
+-/// `std.os.Os`'s tag for `t`: `0` Linux, `1` macOS, `2` Windows, `3` WASM.
++/// `std.os.Os`'s tag for `t`: `0` Linux, `1` macOS, `2` Windows, `3` WASM and Solana.
+ @budget(max_heap_allocs: 0)
+ pub fn target_os_tag(t: LlvmTarget) -> u8 {
+     target_profile(t).os_tag()
+diff --git a/compiler/comptime/emit_lib.blood b/compiler/comptime/emit_lib.blood
+index 0bb8890f..54070e75 100644
+--- a/compiler/comptime/emit_lib.blood
++++ b/compiler/comptime/emit_lib.blood
+@@ -146,6 +146,7 @@ pub fn host_triple_of(host: compiler.LlvmTarget) -> str {
+         .Aarch64Watchos => "aarch64-apple-watchos",
+         .Aarch64WatchosSimulator => "aarch64-apple-watchos-simulator",
+         .Aarch64Android => "aarch64-unknown-linux-android28",
++        .SbpfSolana => "sbpf-solana-solana",
+     }
+ }
+ 
+diff --git a/compiler/drive/profile/static.blood b/compiler/drive/profile/static.blood
+index ff0515a4..cebf33bf 100644
+--- a/compiler/drive/profile/static.blood
++++ b/compiler/drive/profile/static.blood
+@@ -172,7 +172,7 @@ pub fn prof_static_target_info(target_triple: str) -> ProfStaticTargetInfo {
+             let arch = match ta {
+                 compiler.TargetArch.Aarch64 => ProfArch.Aarch64
+                 compiler.TargetArch.X86_64 => ProfArch.X86_64
+-                compiler.TargetArch.Wasm32 => ProfArch.Other
++                compiler.TargetArch.Wasm32 | compiler.TargetArch.Sbpf => ProfArch.Other
+             }
+             let matches_host = match (ta, host_cpu) {
+                 (compiler.TargetArch.Aarch64, std.os.CpuArch.Aarch64) => true
+diff --git a/compiler/drive_core/target.blood b/compiler/drive_core/target.blood
+index 293f9b76..706ec014 100644
+--- a/compiler/drive_core/target.blood
++++ b/compiler/drive_core/target.blood
+@@ -53,11 +53,13 @@ pub const WASM32_UNKNOWN: Target = Target { parsed: compiler.ParsedTarget { targ
+ pub const WASM32_WASI: Target = Target { parsed: compiler.ParsedTarget { target: compiler.LlvmTarget.Wasm32Wasi, env: compiler.ParsedEnv.Wasm } }
+ /// ARM64 Android, API 28+ (Bionic libc).
+ pub const ANDROID_ARM64: Target = Target { parsed: compiler.ParsedTarget { target: compiler.LlvmTarget.Aarch64Android, env: compiler.ParsedEnv.Android } }
++/// Solana's sBPF virtual machine: `--emit ir` for one on-chain program.
++pub const SOLANA: Target = Target { parsed: compiler.ParsedTarget { target: compiler.LlvmTarget.SbpfSolana, env: compiler.ParsedEnv.Solana } }
+ 
+ /// Why `Target.parse` rejected its text: it names no target Blood builds for.
+ @derive(std.Eq, std.Show)
+ pub enum TargetInvalid {
+-    /// `text` is neither one of the eighteen short names nor a triple of a supported target.
++    /// `text` is neither one of the nineteen short names nor a triple of a supported target.
+     Unrecognized { text: str },
+ }
+ 
+@@ -133,6 +135,12 @@ pub fn Target.is_wasm(t: Target) -> bool {
+     t.obj_format() is compiler.ObjFormat.Wasm
+ }
+ 
++/// Whether `t` is Solana's sBPF virtual machine.
++@budget(max_heap_allocs: 0)
++pub fn Target.is_sbpf(t: Target) -> bool {
++    t.arch() is compiler.TargetArch.Sbpf
++}
++
+ /// Whether `t` links against musl libc.
+ @budget(max_heap_allocs: 0)
+ pub fn Target.is_musl(t: Target) -> bool {
+@@ -151,7 +159,7 @@ pub fn Target.is_android(t: Target) -> bool {
+     t.os() is compiler.TargetOsKind.Android
+ }
+ 
+-/// The target `text` names: one of the eighteen short names (`macos-arm64`, `wasm32-wasi`,
++/// The target `text` names: one of the nineteen short names (`macos-arm64`, `wasm32-wasi`,
+ /// `ios-arm64`, `ios-sim-arm64`, `maccatalyst-arm64`, `tvos-sim-arm64`, `watchos-arm64`, ...),
+ /// one of the three bare WebAssembly spellings (`wasm32`, `wasi`, `wasip1`), or an LLVM triple
+ /// (`aarch64-apple-darwin`, `arm64-apple-tvos17.0`, `arm64-apple-ios17.0-macabi`,
+diff --git a/compiler/drive_core/target_tests.blood b/compiler/drive_core/target_tests.blood
+index 379fff54..68f26029 100644
+--- a/compiler/drive_core/target_tests.blood
++++ b/compiler/drive_core/target_tests.blood
+@@ -34,6 +34,7 @@ priv fn target_test_cases() -> Vec<TargetSpecCase> {
+         TargetSpecCase { target: WATCHOS_ARM64, llvm_target: compiler.LlvmTarget.Aarch64Watchos, arch: compiler.TargetArch.Aarch64, os: compiler.TargetOsKind.WatchOs, obj_format: compiler.ObjFormat.MachO, env: compiler.ParsedEnv.Darwin, short: "watchos-arm64", triple: "arm64-apple-watchos26.0" },
+         TargetSpecCase { target: WATCHOS_SIM_ARM64, llvm_target: compiler.LlvmTarget.Aarch64WatchosSimulator, arch: compiler.TargetArch.Aarch64, os: compiler.TargetOsKind.WatchOsSimulator, obj_format: compiler.ObjFormat.MachO, env: compiler.ParsedEnv.Darwin, short: "watchos-sim-arm64", triple: "arm64-apple-watchos10.0-simulator" },
+         TargetSpecCase { target: ANDROID_ARM64, llvm_target: compiler.LlvmTarget.Aarch64Android, arch: compiler.TargetArch.Aarch64, os: compiler.TargetOsKind.Android, obj_format: compiler.ObjFormat.Elf, env: compiler.ParsedEnv.Android, short: "android-arm64", triple: "aarch64-unknown-linux-android28" },
++        TargetSpecCase { target: SOLANA, llvm_target: compiler.LlvmTarget.SbpfSolana, arch: compiler.TargetArch.Sbpf, os: compiler.TargetOsKind.Solana, obj_format: compiler.ObjFormat.Elf, env: compiler.ParsedEnv.Solana, short: "solana", triple: "sbpf-solana-solana" },
+     ]
+ }
+ 
+@@ -387,7 +388,7 @@ test "invalid names, bare architectures and unsupported combinations fail Target
+     }
+ }
+ 
+-test "all twenty canonical targets differ in equality, ordering, hash, Show, triple and Pack bytes" {
++test "all twenty-one canonical targets differ in equality, ordering, hash, Show, triple and Pack bytes" {
+     let a: Target = Target.parse("macos-arm64")?
+     let b: Target = Target.parse("aarch64-apple-darwin")?
+     assert a == b
+@@ -399,7 +400,7 @@ test "all twenty canonical targets differ in equality, ordering, hash, Show, tri
+     assert !(MACOS_ARM64 == MACOS_X64)
+ 
+     let all = target_test_all_canonical()
+-    assert all.len() == 20
++    assert all.len() == 21
+     for i in 0..all.len() {
+         let ti = all[i]
+         assert Target.parse(ti.triple())? == ti
+@@ -498,7 +499,7 @@ test "refuses x86_64 and wasm32 Apple app device, simulator and Catalyst triples
+     }
+ }
+ 
+-test "cartesian arch-vendor-os-env matrix accepts only aliases of the twenty canonical targets" {
++test "cartesian arch-vendor-os-env matrix accepts only aliases of the twenty-one canonical targets" {
+     let arches: [str; 3] = ["aarch64", "x86_64", "wasm32"]
+     let vendors: [str; 3] = ["apple", "pc", "unknown"]
+     let oses: [str; 9] = ["darwin", "linux", "windows", "wasi", "unknown", "ios", "tvos", "xros", "watchos"]
+diff --git a/compiler/drive_core/toolchain/win_lld.blood b/compiler/drive_core/toolchain/win_lld.blood
+index 4b64bb25..3aae44f1 100644
+--- a/compiler/drive_core/toolchain/win_lld.blood
++++ b/compiler/drive_core/toolchain/win_lld.blood
+@@ -294,7 +294,7 @@ priv fn win_target_cpu_arch(target: Target) -> Option<std.os.CpuArch> {
+     match target.arch() {
+         compiler.TargetArch.Aarch64 => .Some(std.os.CpuArch.Aarch64)
+         compiler.TargetArch.X86_64 => .Some(std.os.CpuArch.X86_64)
+-        compiler.TargetArch.Wasm32 => .None
++        compiler.TargetArch.Wasm32 | compiler.TargetArch.Sbpf => .None
+     }
+ }
+ 
+diff --git a/compiler/emit/cc.blood b/compiler/emit/cc.blood
+index ed2aa58e..e4722d23 100644
+--- a/compiler/emit/cc.blood
++++ b/compiler/emit/cc.blood
+@@ -69,7 +69,7 @@ priv fn cc_pre_target_flags_resolved(purpose: blood.drive_core.EmitPurpose, targ
+             out.push("-fms-runtime-lib=dll")
+             out.push("-ffile-compilation-dir=.")
+             out.push("-fdebug-compilation-dir=.")
+-        } else if pt.is_elf() {
++        } else if pt.is_elf() && !pt.is_sbpf() {
+             out.push("-fPIC")
+         }
+     }
+diff --git a/compiler/emit/cc/flags.blood b/compiler/emit/cc/flags.blood
+index 31dab118..aa10ab7e 100644
+--- a/compiler/emit/cc/flags.blood
++++ b/compiler/emit/cc/flags.blood
+@@ -30,7 +30,7 @@ priv fn emit_cc_profile_identity(cc: CcIdentity) -> CcIdentity {
+ /// `-march=armv8.2-a+dotprod+lse` on Linux arm64 (dot-product and LSE atomics are the one
+ /// post-8.0 step the distribution kernels already assume, and `std.simd`'s dot products lower
+ /// to `udot`/`sdot` there), `-march=armv8-a+lse+crypto` on Windows 11 arm64,
+-/// `-mcpu=apple-m1` on macOS arm64, and `-msimd128` on wasm32, where 128-bit vectors are one
++/// `-mcpu=apple-m1` on macOS arm64, `-mcpu=v3` on sBPF, and `-msimd128` on wasm32, where 128-bit vectors are one
+ /// target feature and nothing is baseline before it.
+ priv fn emit_cc_cpu_flag_for(target: str, cpu_override: str) -> Option<str> {
+     let ov = std.text.trim(cpu_override)
+@@ -47,6 +47,8 @@ priv fn emit_cc_cpu_flag_for(target: str, cpu_override: str) -> Option<str> {
+         return Option<str>.None
+     }
+     if is_wasm { return Option<str>.Some { value: "-msimd128" } }
++    // Syscalls are emitted as v3's static calls, which no earlier version decodes.
++    if cc_parsed_target(t) is Option.Some { value: pt } && pt.is_sbpf() { return Option<str>.Some { value: "-mcpu=v3" } }
+     if is_x86_64 && (std.text.contains(t, "linux") || std.text.contains(t, "windows") || std.text.contains(t, "apple")) { return Option<str>.Some { value: "-march=x86-64-v3" } }
+     if is_arm64 {
+         // Select the Linux arm64 baseline by parsed OS so Android triples stay on ARMv8.0-A
+diff --git a/compiler/emit/cc/probe.blood b/compiler/emit/cc/probe.blood
+index e522dded..8e333375 100644
+--- a/compiler/emit/cc/probe.blood
++++ b/compiler/emit/cc/probe.blood
+@@ -268,7 +268,7 @@ priv fn cc_probe_native_cpu(cc_path: str, host: blood.drive_core.Target) -> Opti
+     let flag: str = match host.arch() {
+         compiler.TargetArch.Aarch64 => "-mcpu=native",
+         compiler.TargetArch.X86_64 => "-march=native",
+-        compiler.TargetArch.Wasm32 => return Option<NativeCpuSpec>.None,
++        compiler.TargetArch.Wasm32 | compiler.TargetArch.Sbpf => return Option<NativeCpuSpec>.None,
+     }
+     let out: Option<std.sys.Output> = provide { std.sys.SystemProcess } {
+         try {
+diff --git a/compiler/emit/cc_tests.blood b/compiler/emit/cc_tests.blood
+index 0d8b2ce2..609e128a 100644
+--- a/compiler/emit/cc_tests.blood
++++ b/compiler/emit/cc_tests.blood
+@@ -244,6 +244,7 @@ test "emit_cc_cpu_flag_for honors BLOOD_CPU overrides including generic, bare na
+     assert emit_cc_cpu_flag_for("aarch64-unknown-linux-gnu", "-march=armv8-a+crypto") is Option.Some { value: "-march=armv8-a+crypto" }
+     assert emit_cc_cpu_flag_for("arm64-apple-darwin", "") is Option.Some { value: "-mcpu=apple-m1" }
+     assert emit_cc_cpu_flag_for("arm64-apple-darwin", "none") is Option.None
++    assert emit_cc_cpu_flag_for("sbpf-solana-solana", "") is Option.Some { value: "-mcpu=v3" }
+     // Apple devices take the toolchain's device baseline; simulators, Mac Catalyst and macOS
+     // run on an Apple Silicon Mac and take the host floor.
+     assert emit_cc_cpu_flag_for("arm64-apple-ios17.0", "") is Option.None
+diff --git a/compiler/eval/interp_test.blood b/compiler/eval/interp_test.blood
+index d35d0af2..7b7a2930 100644
+--- a/compiler/eval/interp_test.blood
++++ b/compiler/eval/interp_test.blood
+@@ -63,7 +63,7 @@ priv fn eval_verdict_deadline<C: EvalDeadline>(m: compiler.BirModule, index: Vec
+     try {
+         let run_budget = Budget { max_copies: eval_test_copy_cap(m, entry, budget), ..budget }
+         heap_copies_bound(mut h, run_budget)
+-        // `TargetProfile.os_tag` assigns the Wasm32 tag strictly to 32-bit WebAssembly (`Wasm32Unknown` / `Wasm32Wasi`).
++        // `TargetProfile.os_tag` gives this tag to 32-bit WebAssembly and to 64-bit Solana, which runs no tests.
+         let wasm_os = compiler.target_os_tag(compiler.LlvmTarget.Wasm32Unknown)
+         let ptr_width = if target_os is Option.Some(tag) && tag == wasm_os { compiler.PtrWidth.B32 } else { compiler.PtrWidth.B64 }
+         let clk = EvalClock { rt: RtCells { program: true }, ptr_width, ..eval_clock(m, run_budget, target_os, Reach {}) }
+diff --git a/compiler/llvm/crash_trace_tests.blood b/compiler/llvm/crash_trace_tests.blood
+index f0865cb0..ccf3eb73 100644
+--- a/compiler/llvm/crash_trace_tests.blood
++++ b/compiler/llvm/crash_trace_tests.blood
+@@ -56,8 +56,8 @@ priv fn crash_layouts_eq(a: CrashTargetLayout, b: CrashTargetLayout) -> bool {
+         && a.map_anon == b.map_anon && a.ss_disable == b.ss_disable
+ }
+ 
+-test "posix_crash_target_layout covers all 18 targets exhaustively with valid POSIX bounds" {
+-    assert TARGET_PROFILES.len == 18u64
++test "posix_crash_target_layout covers all 19 targets exhaustively with valid POSIX bounds" {
++    assert TARGET_PROFILES.len == 19u64
+     let apple_ref = crash_target_layout(LlvmTarget.Aarch64MacOs)
+     let posix_count: u64 = 0u64
+     let apple_count: u64 = 0u64
+@@ -67,7 +67,7 @@ test "posix_crash_target_layout covers all 18 targets exhaustively with valid PO
+         let flat = crash_target_layout(t)
+         let want_ret_sub: u64 = if target_is_arm64(t) { 4u64 } else { 1u64 }
+         assert flat.ret_sub == want_ret_sub
+-        if target_is_windows(t) || target_is_wasm(t) {
++        if target_is_windows(t) || target_is_freestanding(t) {
+             assert posix_crash_target_layout(t) is .None
+             assert flat.sa_size == 0u64 && flat.sigbus == 0
+             non_posix_count += 1u64
+@@ -85,7 +85,7 @@ test "posix_crash_target_layout covers all 18 targets exhaustively with valid PO
+             posix_count += 1u64
+         }
+     }
+-    assert posix_count == 14u64 && apple_count == 10u64 && non_posix_count == 4u64
++    assert posix_count == 14u64 && apple_count == 10u64 && non_posix_count == 5u64
+ }
+ 
+ test "unit_rt_ir emits async-signal-safe crash unwinder for Linux and macOS and omits ctors in library mode" {
+diff --git a/compiler/llvm/crypto/sha256.blood b/compiler/llvm/crypto/sha256.blood
+index 3b5e7b83..d9e18026 100644
+--- a/compiler/llvm/crypto/sha256.blood
++++ b/compiler/llvm/crypto/sha256.blood
+@@ -153,6 +153,7 @@ priv fn sha256_plan(target: LlvmTarget, isa: SimdIsa) -> (str, Sha256Decl) {
+         LlvmTarget.Aarch64Windows => {
+             if isa is SimdIsa.NeonCrypto { ("@__blood_sha256_arm", Sha256Decl.Arm) } else { ("@__blood_sha256_dispatch", Sha256Decl.ArmWinDispatch) }
+         }
++        LlvmTarget.SbpfSolana => ("@__blood_sha256_scalar", Sha256Decl.Scalar)
+         LlvmTarget.Wasm32Unknown | LlvmTarget.Wasm32Wasi => {
+             if isa is SimdIsa.WasmSimd128 { ("@__blood_sha256_wasm_v128", Sha256Decl.WasmV128) } else { ("@__blood_sha256_scalar", Sha256Decl.Scalar) }
+         }
+diff --git a/compiler/llvm/ffi/caggregate.blood b/compiler/llvm/ffi/caggregate.blood
+index 41fdd1f8..8ce49063 100644
+--- a/compiler/llvm/ffi/caggregate.blood
++++ b/compiler/llvm/ffi/caggregate.blood
+@@ -59,6 +59,8 @@ pub fn c_aggregate_abi_with(m: BirModule, mut memo: EmitMemo, abi: CAbi, def: u3
+         CAbi.SysV64 => sysv_agg(m, mut memo.abi, def, tname, l)
+         CAbi.Win64 => win64_agg(l)
+         CAbi.Wasm32 => wasm32_agg(m, mut memo.abi, def, tname, l, is_struct)
++        // Clang passes every record through memory on sBPF, even one of a single word.
++        CAbi.Sbpf => if l.size == 0 { zero_sized_agg(l) } else { byval_agg(tname, l, l.align) }
+     }
+ }
+ 
+diff --git a/compiler/llvm/ffi/cargs.blood b/compiler/llvm/ffi/cargs.blood
+index 13b1efef..c474c5b2 100644
+--- a/compiler/llvm/ffi/cargs.blood
++++ b/compiler/llvm/ffi/cargs.blood
+@@ -787,7 +787,7 @@ pub fn c_capture(mut out: str, mut fe: FnEmitter, c: FnCtx, m: BirModule, mut me
+ /// `@__blood_ctx_restore_head`: a native `--cdylib`, `--export-rt` or `--dylib` build, whose trap
+ /// `_longjmp`s past the call's own restore. A program or resident image exits on a trap instead.
+ pub fn cbctx_chain(c: FnCtx) -> bool {
+-    (c.rt_mode is RtMode.Library || c.rt_mode is RtMode.HostExport || c.rt_mode is RtMode.Shared) && !target_is_wasm(c.target)
++    (c.rt_mode is RtMode.Library || c.rt_mode is RtMode.HostExport || c.rt_mode is RtMode.Shared) && !target_is_freestanding(c.target)
+ }
+ 
+ /// The checks [[foreign_tags_ir]] writes for memory C filled: each branches to `bad` on a tag (or a
+diff --git a/compiler/llvm/ffi/cdylib_embed.blood b/compiler/llvm/ffi/cdylib_embed.blood
+index 979a63a0..4d81883b 100644
+--- a/compiler/llvm/ffi/cdylib_embed.blood
++++ b/compiler/llvm/ffi/cdylib_embed.blood
+@@ -44,10 +44,10 @@ namespace compiler;
+ /// firewall at every guarded `@export` and `@c_fn`, nested ones included. The exceptions are
+ /// `signal_safe` callbacks and bare runtime hooks ([[bare_runtime_export_hook]]), which
+ /// emit a bare wrapper, and provably trap-free pure leaves (`export_trap_free_leaf`), which
+-/// still call `@__blood_trap_guard_reset()` but omit the `_setjmp` boundary. A freestanding/wasm
+-/// library traps with `unreachable` and has no host process.
++/// still call `@__blood_trap_guard_reset()` but omit the `_setjmp` boundary. A freestanding
++/// library ([[target_is_freestanding]]) ends its instance on a trap and has no host process.
+ pub fn cdylib_firewall(mode: RtMode, target: LlvmTarget) -> bool {
+-    mode is RtMode.Library && !target_is_wasm(target)
++    mode is RtMode.Library && !target_is_freestanding(target)
+ }
+ 
+ /// The `jmp_buf` every guarded `--cdylib` `@export` / `@c_fn` wrapper reserves (`signal_safe`
+diff --git a/compiler/llvm/ffi/trampoline.blood b/compiler/llvm/ffi/trampoline.blood
+index 4da3bffb..4191b45b 100644
+--- a/compiler/llvm/ffi/trampoline.blood
++++ b/compiler/llvm/ffi/trampoline.blood
+@@ -706,7 +706,7 @@ pub fn cb_cont_clear_ir(target: LlvmTarget, pfx: str) -> str {
+ /// `TLS_CONT_STATE` saved in `%cb_csave`. `eh_pop`/`mask_pop` restore the pre-push head and
+ /// unlink `%cb_csnode` with the sentinel below it.
+ pub fn push_cb_cont_node(mut body: str, mut t: Tramp, mut traps: TrapSiteTable, rt_mode: RtMode, target: LlvmTarget) fails { BodyGap } {
+-    if target_is_wasm(target) { return }
++    if target_is_freestanding(target) { return }
+     push_export_mask_decls(mut traps, rt_mode, target, true)
+     tramp_alloca(mut t, "%cb_csnode", "{ [4 x ptr], i64 }", 4u64 * ptr_bytes(target_ptr_width(target)) + 8u64, 8u64)?
+     body.push(export_cont_node_push_ir("cb_", "%cb_csnode", target, "%cb_csave"))
+diff --git a/compiler/llvm/ir.blood b/compiler/llvm/ir.blood
+index 28c2f1a7..ce67f872 100644
+--- a/compiler/llvm/ir.blood
++++ b/compiler/llvm/ir.blood
+@@ -607,6 +607,7 @@ pub fn shard_layout(target: LlvmTarget) -> str {
+         LlvmTarget.X86_64Windows => "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+         LlvmTarget.Aarch64Windows => "e-m:w-p270:32:32-p271:32:32-p272:64:64-p:64:64-i32:32-i64:64-i128:128-n32:64-S128-Fn32",
+         LlvmTarget.Wasm32Unknown | LlvmTarget.Wasm32Wasi => "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-i128:128-n32:64-S128-ni:1:10:20",
++        LlvmTarget.SbpfSolana => "e-m:e-p:64:64-i64:64-n32:64-S128",
+         _ => "",
+     }
+ }
+diff --git a/compiler/llvm/ir/unit_consts.blood b/compiler/llvm/ir/unit_consts.blood
+index bea4b469..d5284fc2 100644
+--- a/compiler/llvm/ir/unit_consts.blood
++++ b/compiler/llvm/ir/unit_consts.blood
+@@ -127,13 +127,13 @@ priv fn const_rows_in_linkage(input: ConstUnitInput, m: BirModule, mut memo: Emi
+ /// LLVM's constant-range tracking (`ValueTracking`) folds dynamic-index bounds checks on typed
+ /// `ConstantDataArray` globals whose element width matches the load, whereas widening `load i64`
+ /// out of `[B x i8]` misses range tracking and leaves per-lookup traps in loops. Every
+-/// `target_profile(target).arch` (exhaustive over `Aarch64`, `X86_64`, `Wasm32`) is little-endian,
++/// `target_profile(target).arch` (exhaustive over `Aarch64`, `X86_64`, `Wasm32`, `Sbpf`) is little-endian,
+ /// so the emitted `.rodata` bytes are identical to `render_blob`. Relocation-free non-typed
+ /// `u8`/`i8` arrays use `bytes_field` (`[N x i8] c"..."`), and all-zero payloads emit
+ /// `zeroinitializer` to avoid expanding zero tables in mirrored shards.
+ priv fn render_typed_int_array_const(bytes: Vec<u8>, ty: u32, types: Vec<BirTypeNode>, target: LlvmTarget) -> Option<(str, str)> {
+     match target_profile(target).arch {
+-        TargetArch.Aarch64 | TargetArch.X86_64 | TargetArch.Wasm32 => ()
++        TargetArch.Aarch64 | TargetArch.X86_64 | TargetArch.Wasm32 | TargetArch.Sbpf => ()
+     }
+     let nbytes = bytes.len()
+     if nbytes == 0u64 || nbytes > CONST_MIRROR_MAX_BYTES || ty.to_u64() >= types.len() { return .None }
+diff --git a/compiler/llvm/llvm_crash_unwind.blood b/compiler/llvm/llvm_crash_unwind.blood
+index b494aadf..fd0f8084 100644
+--- a/compiler/llvm/llvm_crash_unwind.blood
++++ b/compiler/llvm/llvm_crash_unwind.blood
+@@ -23,7 +23,7 @@ pub const LINUX_SA_FLAGS: i32 = -2013265916
+ pub const DARWIN_SA_FLAGS: i32 = 69
+ 
+ /// Exhaustive POSIX signal frame and `sigaction`/`stack_t` layout for `target`, or `.None` for
+-/// non-POSIX targets (Windows, WebAssembly). Every [[LlvmTarget]] variant is matched explicitly so
++/// non-POSIX targets (Windows, WebAssembly, Solana). Every [[LlvmTarget]] variant is matched explicitly so
+ /// adding a backend target cannot silently fall back to zeroed offsets.
+ priv fn posix_crash_target_layout(target: LlvmTarget) -> Option<CrashTargetLayout> {
+     match target {
+@@ -72,7 +72,8 @@ priv fn posix_crash_target_layout(target: LlvmTarget) -> Option<CrashTargetLayou
+         LlvmTarget.X86_64Windows
+         | LlvmTarget.Aarch64Windows
+         | LlvmTarget.Wasm32Unknown
+-        | LlvmTarget.Wasm32Wasi => .None
++        | LlvmTarget.Wasm32Wasi
++        | LlvmTarget.SbpfSolana => .None
+     }
+ }
+ 
+@@ -94,7 +95,7 @@ pub fn crash_target_layout(target: LlvmTarget) -> CrashTargetLayout {
+         .None => {
+             let ret_sub: u64 = match target_profile(target).arch {
+                 TargetArch.Aarch64 => 4
+-                TargetArch.X86_64 | TargetArch.Wasm32 => 1
++                TargetArch.X86_64 | TargetArch.Wasm32 | TargetArch.Sbpf => 1
+             }
+             CrashTargetLayout {
+                 sigbus: 0, sig_unblock: 0, sa_size: 0, sa_handler_off: 0, sa_flags_off: 0, sa_flags: 0,
+diff --git a/compiler/llvm/llvm_rt_glue.blood b/compiler/llvm/llvm_rt_glue.blood
+index a1a15537..a973514a 100644
+--- a/compiler/llvm/llvm_rt_glue.blood
++++ b/compiler/llvm/llvm_rt_glue.blood
+@@ -422,7 +422,7 @@ pub fn push_runtime_op(mut out: str, mut fe: FnEmitter, c: FnCtx, m: BirModule,
+             init_value(mut out, mut fe, c, m, mut memo, val, ir_id("%csp_", n), CopyMode.Move)?
+         }
+         BirOp.Park { op: park_op, addr, expected } => {
+-            if target_is_wasm(c.target) { return }
++            if target_is_freestanding(c.target) { return }
+             let n = fresh_tmp(mut fe)
+             let a = reg_ssa(fe, addr)
+             if target_is_darwin(c.target) {
+diff --git a/compiler/llvm/llvm_rt_sigs_tests.blood b/compiler/llvm/llvm_rt_sigs_tests.blood
+index fc8585d7..40960e38 100644
+--- a/compiler/llvm/llvm_rt_sigs_tests.blood
++++ b/compiler/llvm/llvm_rt_sigs_tests.blood
+@@ -1176,8 +1176,8 @@ priv fn has_emit_row_text(rows: Vec<EmitRow>, key: str, want: str) -> bool {
+     } else { false }
+ }
+ 
+-test "base_unit_c_decls_for matches canonical C_RT_SIGS and DECL_* across all 18 targets" {
+-    assert TARGET_PROFILES.len == 18u64
++test "base_unit_c_decls_for matches canonical C_RT_SIGS and DECL_* across all 19 targets" {
++    assert TARGET_PROFILES.len == 19u64
+     let common_c: Vec<str> = ["printf", "fflush", "_exit", "malloc", "free", "memcmp", "strcmp", "strtoll", "strtoull", "strtod"]
+     let posix_c: Vec<str> = ["dprintf", "dup2", "posix_memalign"]
+     let rebuilt: Vec<EmitRow> = Vec.with_capacity(23u64)
+diff --git a/compiler/llvm/loop_idioms.blood b/compiler/llvm/loop_idioms.blood
+index 8a122876..023ee8fd 100644
+--- a/compiler/llvm/loop_idioms.blood
++++ b/compiler/llvm/loop_idioms.blood
+@@ -170,7 +170,7 @@ priv struct IdiomBody {
+ /// Exhaustive little-endian check over `TargetArch` so adding a big-endian target forces a choice.
+ priv fn target_is_little_endian(target: LlvmTarget) -> bool {
+     match target_profile(target).arch {
+-        TargetArch.Aarch64 | TargetArch.X86_64 | TargetArch.Wasm32 => true
++        TargetArch.Aarch64 | TargetArch.X86_64 | TargetArch.Wasm32 | TargetArch.Sbpf => true
+     }
+ }
+ 
+diff --git a/compiler/llvm/runtime/export_frame.blood b/compiler/llvm/runtime/export_frame.blood
+index ff9be4ae..5943034b 100644
+--- a/compiler/llvm/runtime/export_frame.blood
++++ b/compiler/llvm/runtime/export_frame.blood
+@@ -264,7 +264,7 @@ priv fn write_mutex_unwind(mut out: str, link: str, target: LlvmTarget) {
+             out.push(DECL_FUTEX_WAKE_BY_ADDRESS_ALL_LINE)
+             out.push("\ndefine internal void @__blood_futex_wake_all(i64 %a) cold noinline #0 {\nentry:\n  %p = inttoptr i64 %a to ptr\n  call void @WakeByAddressAll(ptr %p)\n  ret void\n}\n\n")
+         }
+-        LlvmTarget.Wasm32Unknown | LlvmTarget.Wasm32Wasi => {
++        LlvmTarget.Wasm32Unknown | LlvmTarget.Wasm32Wasi | LlvmTarget.SbpfSolana => {
+             out.push("define internal void @__blood_futex_wake_all(i64 %a) cold noinline #0 {\nentry:\n  ret void\n}\n\n")
+         }
+         LlvmTarget.Aarch64Linux | LlvmTarget.Aarch64Android => push_futex_syscall_wake_all(mut out, "98")
+diff --git a/compiler/llvm/runtime/libc.blood b/compiler/llvm/runtime/libc.blood
+index 5baebad7..d98e7a83 100644
+--- a/compiler/llvm/runtime/libc.blood
++++ b/compiler/llvm/runtime/libc.blood
+@@ -52,7 +52,7 @@ pub fn target_c_symbol_alias(t: LlvmTarget, symbol: str) -> Option<str> {
+ pub fn target_lacks_c_symbol(t: LlvmTarget, symbol: str) -> bool {
+     if target_is_darwin(t) {
+         is_linux_only(symbol)
+-    } else if target_is_windows(t) || target_is_wasm(t) {
++    } else if target_is_windows(t) || target_is_freestanding(t) {
+         is_darwin_only(symbol) || is_linux_only(symbol)
+     } else {
+         is_darwin_only(symbol)
+diff --git a/compiler/llvm/runtime/sigs.blood b/compiler/llvm/runtime/sigs.blood
+index f9805863..245c9c22 100644
+--- a/compiler/llvm/runtime/sigs.blood
++++ b/compiler/llvm/runtime/sigs.blood
+@@ -372,11 +372,14 @@ pub fn target_feature_attr_row(group: str, extra: str, attrs: TargetCpuAttrs) ->
+ pub fn unit_attrs(u: UnitUnwind) -> str { match u { UnitUnwind.None => UNIT_ATTRS, UnitUnwind.Tables => UNIT_ATTRS_UNWIND, UnitUnwind.Foreign => UNIT_ATTRS_FOREIGN } }
+ 
+ priv const STACK_PROBE_WIN_ATTRS: str = " \"stack-probe-size\"=\"4096\" \"warn-stack-size\"=\"${MAX_STACK_FRAME_BYTES}\""
++priv const STACK_WARN_SBPF_ATTRS: str = " \"warn-stack-size\"=\"4096\""
+ priv const STACK_PROBE_NATIVE_ATTRS: str = " \"probe-stack\"=\"inline-asm\"${STACK_PROBE_WIN_ATTRS}"
+ 
+ /// Stack-probe and frame-size-warning attributes appended to `attributes #0` for `target`.
+ /// Both native branches include `"warn-stack-size"` derived from [[MAX_STACK_FRAME_BYTES]].
+ /// - WebAssembly has no hardware guard page, so nothing is emitted.
++/// - sBPF gives each call a fixed frame and nothing past its end faults, so the warning is that size:
++///   clang reports a larger frame but still exits 0, and only `-Werror=frame-larger-than` stops it.
+ /// - Windows targets emit `"stack-probe-size"="4096"` (plus `"warn-stack-size"`), omitting
+ ///   `"probe-stack"="inline-asm"` so LLVM emits its native `__chkstk` call (LLVM 23 lowers
+ ///   `"probe-stack"="inline-asm"` on `x86_64-pc-windows-msvc` as a call to a literal `"inline-asm"`
+@@ -389,6 +392,7 @@ priv const STACK_PROBE_NATIVE_ATTRS: str = " \"probe-stack\"=\"inline-asm\"${STA
+ ///   inline probing requires LLVM 18+.
+ pub fn unit_stack_probe_attrs(target: LlvmTarget) -> str {
+     if target_is_wasm(target) { "" }
++    else if target_is_sbpf(target) { STACK_WARN_SBPF_ATTRS }
+     else if target_is_windows(target) { STACK_PROBE_WIN_ATTRS }
+     else { STACK_PROBE_NATIVE_ATTRS }
+ }
+diff --git a/compiler/llvm/simd/movemask.blood b/compiler/llvm/simd/movemask.blood
+index 19f8ff8a..f26e6f5d 100644
+--- a/compiler/llvm/simd/movemask.blood
++++ b/compiler/llvm/simd/movemask.blood
+@@ -62,7 +62,7 @@ priv fn target_is_le_neon(t: LlvmTarget) -> bool {
+         | LlvmTarget.Aarch64Xros | LlvmTarget.Aarch64XrosSimulator
+         | LlvmTarget.Aarch64Watchos | LlvmTarget.Aarch64WatchosSimulator => true
+         LlvmTarget.X86_64MacOs | LlvmTarget.X86_64Linux | LlvmTarget.X86_64Windows
+-        | LlvmTarget.Wasm32Unknown | LlvmTarget.Wasm32Wasi => false
++        | LlvmTarget.Wasm32Unknown | LlvmTarget.Wasm32Wasi | LlvmTarget.SbpfSolana => false
+     }
+ }
+ 
+diff --git a/compiler/llvm/target_profile_tests.blood b/compiler/llvm/target_profile_tests.blood
+index 757a21bb..de3e0e5a 100644
+--- a/compiler/llvm/target_profile_tests.blood
++++ b/compiler/llvm/target_profile_tests.blood
+@@ -1,4 +1,4 @@
+-/// Tests for `target_profile.blood`: all 18 `TARGET_PROFILES` rows, the ten Apple arm64
++/// Tests for `target_profile.blood`: all 19 `TARGET_PROFILES` rows, the ten Apple arm64
+ /// destinations' SDK/triple/floor facts, unified triple parsing (versioned and unversioned Apple
+ /// spellings), `CAbi`, `ObjFormat`, `BlameSection`, `ErrnoKind`, artifact extensions, and
+ /// `bind.Pack` roundtrip.
+@@ -14,9 +14,9 @@ priv fn tp_pack_roundtrip(p: TargetProfile) -> TargetProfile fails { std.Malform
+     out
+ }
+ 
+-test "all 18 TARGET_PROFILES rows agree on lookup, triple parsing, CAbi, ObjFormat, ErrnoKind, and artifact extensions" {
+-    assert TARGET_PROFILES.len == 18
+-    for i in 0..18 {
++test "all 19 TARGET_PROFILES rows agree on lookup, triple parsing, CAbi, ObjFormat, ErrnoKind, and artifact extensions" {
++    assert TARGET_PROFILES.len == 19
++    for i in 0..19 {
+         let p = TARGET_PROFILES[i]
+         assert target_profile(p.target) == p
+         assert target_from_name_or_triple(p.spelling()) == Option.Some(ParsedTarget { target: p.target, env: triple_default_env(p.os) })
+@@ -34,7 +34,7 @@ test "all 18 TARGET_PROFILES rows agree on lookup, triple parsing, CAbi, ObjForm
+         assert p.spelling().len > 0u64
+         assert p.triple().len > 0u64
+         assert tp_pack_roundtrip(p)? == p
+-        for j in (i + 1)..18 {
++        for j in (i + 1)..19 {
+             let q = TARGET_PROFILES[j]
+             assert p.target != q.target
+             assert p.spelling() != q.spelling()
+@@ -109,6 +109,26 @@ test "all 18 TARGET_PROFILES rows agree on lookup, triple parsing, CAbi, ObjForm
+     assert c_target_int_bits(LlvmTarget.Aarch64Android, CTargetIntKind.Size) == 64u64
+     assert c_target_int_bits(LlvmTarget.Aarch64Android, CTargetIntKind.Nfds) == 32u64
+     assert c_target_int_bits(LlvmTarget.Aarch64Android, CTargetIntKind.Off) == 64u64
++
++    // Solana sBPF (freestanding like wasm32, but a 64-bit ELF machine; shares WASM's os_tag 3)
++    let so = target_profile(LlvmTarget.SbpfSolana)
++    assert so.arch == TargetArch.Sbpf && so.arch.llvm_name() == "sbpf" && so.os == TargetOsKind.Solana && so.ptr_width == PtrWidth.B64
++    assert so.c_abi == CAbi.Sbpf && so.c_narrow_int_ext == CNarrowIntExt.SignZeroExt && so.c_bool_ext == CBoolExt.ZeroExt
++    assert so.obj_format == ObjFormat.Elf && so.endian == Endian.Little && so.dylib_ext() == ".so"
++    assert so.blame_section == BlameSection.Omitted && so.blame_section_name() == "" && so.os_tag() == 3u8
++    assert so.is_sbpf() && !so.is_wasm() && !so.is_darwin() && !so.is_windows() && !target_is_arm64(LlvmTarget.SbpfSolana)
++    assert shard_layout(LlvmTarget.SbpfSolana) == "e-m:e-p:64:64-i64:64-n32:64-S128"
++    assert c_target_int_bits(LlvmTarget.SbpfSolana, CTargetIntKind.Long) == 64u64
++    assert c_target_int_bits(LlvmTarget.SbpfSolana, CTargetIntKind.Size) == 64u64
++    assert target_from_name_or_triple("solana") == Option.Some(ParsedTarget { target: LlvmTarget.SbpfSolana, env: ParsedEnv.Solana })
++    for i in 0..TARGET_PROFILES.len {
++        let t = TARGET_PROFILES[i].target
++        assert target_is_sbpf(t) == (t == LlvmTarget.SbpfSolana)
++        assert target_is_freestanding(t) == (target_is_wasm(t) || t == LlvmTarget.SbpfSolana)
++    }
++    for bad in ["sbpf", "sbpf-solana", "sbpf-solana-solana-elf", "sbpfv3-solana-solana", "bpfel-unknown-none", "x86_64-solana-solana", "sbpf-unknown-solana"] {
++        assert target_from_triple(bad) is Option.None
++    }
+ }
+ 
+ test "the ten Apple arm64 rows share Darwin facts and state SDK, triple and floor once" {
+-- 
+2.43.0
+
+
+From bd2fd24c9d60a3876fce376db9b77a1722a6b390 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 07:55:30 +0000
+Subject: [PATCH 2/3] feat(llvm): emit sBPF syscalls, traps and bare exports
+
+A sol_* foreign call goes through its murmur3 hash, a trap logs its kind and
+aborts, a checked u64 multiply costs one division, and an @export wrapper is
+the call alone.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ compiler/bir/symbol_id.blood         |  12 +++
+ compiler/llvm/AGENTS.md              |   1 +
+ compiler/llvm/body/function.blood    |   5 +-
+ compiler/llvm/body/ops.blood         |   7 +-
+ compiler/llvm/ffi/ccall.blood        |   3 +-
+ compiler/llvm/ffi/sbpf_syscall.blood |  57 ++++++++++++
+ compiler/llvm/ir/preamble.blood      |   1 +
+ compiler/llvm/llvm_sbpf_tests.blood  | 132 +++++++++++++++++++++++++++
+ compiler/llvm/llvm_unit.blood        |   4 +
+ compiler/llvm/llvm_unit_rt.blood     |   1 +
+ compiler/llvm/runtime/sbpf.blood     | 106 +++++++++++++++++++++
+ compiler/llvm/unit/export.blood      |   6 +-
+ compiler/llvm/unit/prune.blood       |  17 ++++
+ 13 files changed, 346 insertions(+), 6 deletions(-)
+ create mode 100644 compiler/llvm/ffi/sbpf_syscall.blood
+ create mode 100644 compiler/llvm/llvm_sbpf_tests.blood
+ create mode 100644 compiler/llvm/runtime/sbpf.blood
+
+diff --git a/compiler/bir/symbol_id.blood b/compiler/bir/symbol_id.blood
+index b9878997..5d1be0bd 100644
+--- a/compiler/bir/symbol_id.blood
++++ b/compiler/bir/symbol_id.blood
+@@ -367,6 +367,7 @@ priv const ARENA_BLOCK_FREE_SYM: SymbolHash = symbol_hash(public_symbol("std.rt.
+ priv const ARENA_ADOPT_SYM: SymbolHash = symbol_hash(public_symbol("std.rt.arena_adopt"))
+ priv const SLAB_FREE_SYM: SymbolHash = symbol_hash(public_symbol("std.rt.slab_free"))
+ priv const SLAB_SCRUB_SYM: SymbolHash = symbol_hash(public_symbol("std.rt.slab_scrub"))
++priv const FFI_PTR_NONNULL_SYM: SymbolHash = symbol_hash(public_symbol("std.ffi.ffi_ptr_nonnull"))
+ priv const SLAB_RESET_SYM: SymbolHash = symbol_hash(public_symbol("std.rt.slab_reset"))
+ priv const WIN_OPT_PTR_UNCOUNTED_SYM: SymbolHash = symbol_hash(public_symbol("std.rt.win_opt_ptr_uncounted"))
+ priv const WIN_OPT_PTR_RAW_UNCOUNTED_SYM: SymbolHash = symbol_hash(public_symbol("std.rt.win_opt_ptr_raw_uncounted"))
+@@ -391,6 +392,17 @@ pub fn unit_name_is_hot_lease_claim(unit_name: str) -> bool {
+     unit_name_matches_sym(unit_name, HOT_LEASE_CLAIM_LINK_SYM)
+ }
+ 
++/// Whether `unit_name` is `std.ffi.ffi_ptr_nonnull`, the null check on every `Ptr` and `MutPtr` access.
++pub fn unit_name_is_ffi_nonnull(unit_name: str) -> bool {
++    unit_name_matches_sym(unit_name, FFI_PTR_NONNULL_SYM)
++}
++
++/// Whether the emitted symbol `sym` (`@blood$<label>$<hex>` or its unlabeled form) is
++/// `std.ffi.ffi_ptr_nonnull`'s.
++pub fn fn_sym_is_ffi_nonnull(sym: str) -> bool {
++    sym.len() > FN_HEX_DIGITS && unit_name_is_ffi_nonnull("fn_${sym[sym.len() - FN_HEX_DIGITS..sym.len()]}")
++}
++
+ /// Trusted `std.rt` runtime boundaries (hot-lease commit/unlink, masked runs, pool lifecycle and
+ /// retirement, terminal wake, `rt_once`, lockdep dispatch, `pool_env_run_*`, deterministic runtime
+ /// lifecycle, teardown, and lock boundaries, and arena slab-mutation/teardown boundaries) that must emit
+diff --git a/compiler/llvm/AGENTS.md b/compiler/llvm/AGENTS.md
+index 537b918e..05c74a7a 100644
+--- a/compiler/llvm/AGENTS.md
++++ b/compiler/llvm/AGENTS.md
+@@ -8,6 +8,7 @@
+ - Writers state what they wrote: a typed definition's loop fact (`IrFnDef.looped`, `IrGlueHead.looped`), a text definition's `align 64` in its own header (`loop_align`), and the runtime unit's linkage word (`link`). Nothing reads emitted text back to learn either; an inline loop sets `fe.looped` (or `Tramp.looped`/`TagWalk.looped`) where it writes the back edge.
+ - `BirModule` uses unified `@derive(bind.Pack)` BIR wire v29 (`BirWireEnvelope`, `BirPackedFunction`, `BirFrames`); `BirModule.refs` is typed `BirRef`. Read a def's role through `EmitMemo.syms` (built once by `build_emit_syms` in `LlvmEmitMode.Unit` or `build_module_emit_syms` in `LlvmEmitMode.Module`), `ref_symbol_or_gap`, `bir_ref_layout`, or `nominal_hex`; never spell a name from another role's words or conflate `LlvmEmitMode` with symbol availability.
+ - Target 32-bit WASM32 flows through the shared spine via `CAbi.Wasm32`, `WasmSimd128`, and freestanding `llvm_wasm_rt.blood`.
++- Solana's sBPF flows through it via `CAbi.Sbpf`, the syscall table in `ffi/sbpf_syscall.blood` and the freestanding `runtime/sbpf.blood`. Ask `target_is_freestanding` about threads, signals and a host process; ask `target_is_wasm` only about 32-bit words and the module format.
+ - Preserve emitted LLVM bytes when consolidating code; attribute order and whitespace count.
+ - `Emit` owns shared output, ABI memo, metadata and glue; `FnEmit` owns one function walk.
+ - Pass scoped state to body and call emitters (`Emit` + `FnEmit`).
+diff --git a/compiler/llvm/body/function.blood b/compiler/llvm/body/function.blood
+index b12de9f0..47a82c55 100644
+--- a/compiler/llvm/body/function.blood
++++ b/compiler/llvm/body/function.blood
+@@ -195,7 +195,7 @@ pub fn prepare_function(mut e: Emit, mut run: FnEmit, m: BirModule) -> IrFnDef f
+     let blame_sym: str = if strip_blame { intern_anon_fn(mut traps, c.target) } else { memo_blame_symbol(m, e.memo, f.def)? }
+     let chk_prefix: str = memo_chk_prefix(m, e.memo, f.def)?
+     let fe = FnEmitter { steps, monotonic_contracts: c.monotonic_contracts, saves_heap, saves_copies, traps: move traps, glue: take_glue(mut e), states: Vec.new(), moved: Vec.new(), frame: ValueFrame { slots: Vec.new(), regs: Vec.new(), next: 0 }, at: Option<InstPosition>.None, key, bounds: e.bounds, debug: if e.md.debug { DebugInfo.Dwarfd { location: dbg0 } } else { DebugInfo.Off }, blame_sym, chk_prefix, strip_blame, ptr_width: e.memo.abi.ptr, target: c.target, simd_isa: c.simd_isa, target_attrs: c.target_attrs.clone(), source: run.source.clone(), signal_safe: f.signal_safe }
+-    if !target_is_wasm(c.target) { fe.divisions = loop_divisions(f, m, ops, blocks) }
++    if !target_is_freestanding(c.target) { fe.divisions = loop_divisions(f, m, ops, blocks) }
+     run.state = fe
+     let homes = home_function(m, mut e.memo, c, ops)
+     let slots = fn_allocas(mut e.out, run.state, m, mut e.memo, f, c.abi, ops, homes)?
+@@ -564,7 +564,8 @@ pub fn emit_function(mut e: Emit, mut run: FnEmit, m: BirModule) -> IrFnDef fail
+     def.allocas = take_entry_allocas(mut run.state)
+     def.body = e.out
+     e.out = ""
+-    def.looped = run.state.looped
++    // The VM refuses a program with a zero word between functions, which is what `align 64` pads with.
++    def.looped = run.state.looped && !target_is_sbpf(run.ctx.target)
+     def
+ }
+ 
+diff --git a/compiler/llvm/body/ops.blood b/compiler/llvm/body/ops.blood
+index 23af494f..df0f171e 100644
+--- a/compiler/llvm/body/ops.blood
++++ b/compiler/llvm/body/ops.blood
+@@ -245,7 +245,12 @@ pub fn emit_binary(mut out: str, mut fe: FnEmitter, op: BirBinOp, x: BinOperands
+     match op {
+         BirBinOp.IntAddChecked | BirBinOp.IntSubChecked | BirBinOp.IntMulChecked => {
+             let name: str = or_empty(overflow_op(op, sign)); let n: u64 = fresh_tmp(mut fe)
+-            out.push("  %ovp_"); out.push_u64(n); out.push(" = call { "); out.push(ty); out.push(", i1 } @llvm."); out.push(name); out.push(".with.overflow."); out.push(ty); out.push("("); out.push(ty); out.push(" "); out.push(l); out.push(", "); out.push(ty); out.push(" "); out.push(r); out.push(")"); push_inst_end(mut out, fe)
++            out.push("  %ovp_"); out.push_u64(n); out.push(" = call { "); out.push(ty); out.push(", i1 } ")
++            if op is BirBinOp.IntMulChecked && x.sc is BirScalar.U64 && target_is_sbpf(fe.target) {
++                fe.traps.sites.push(decl_row(SBPF_UMULO_SYM, DECL_SBPF_UMULO.clone()))
++                out.push(SBPF_UMULO_SYM)
++            } else { out.push("@llvm."); out.push(name); out.push(".with.overflow."); out.push(ty) }
++            out.push("("); out.push(ty); out.push(" "); out.push(l); out.push(", "); out.push(ty); out.push(" "); out.push(r); out.push(")"); push_inst_end(mut out, fe)
+             out.push("  %ovb_"); out.push_u64(n); out.push(" = extractvalue { "); out.push(ty); out.push(", i1 } %ovp_"); out.push_u64(n); out.push(", 1"); push_inst_end(mut out, fe)
+             out.push("  br i1 %ovb_"); out.push_u64(n); out.push(", label %ov_trap_"); out.push_u64(n); out.push(", label %ov_ok_"); out.push_u64(n); out.push(cold_branch_prof(ColdEdge.Then)); push_inst_end(mut out, fe)
+             out.push("ov_trap_"); out.push_u64(n); out.push(":\n"); inst_trap(mut out, mut fe, "integer_overflow"); out.push("ov_ok_"); out.push_u64(n); out.push(":\n")
+diff --git a/compiler/llvm/ffi/ccall.blood b/compiler/llvm/ffi/ccall.blood
+index 14ca79b3..68a6b555 100644
+--- a/compiler/llvm/ffi/ccall.blood
++++ b/compiler/llvm/ffi/ccall.blood
+@@ -771,7 +771,7 @@ priv fn c_build_callee(mut out: str, mut fe: FnEmitter, mut memo: EmitMemo, mut
+     let callee: str = "("
+     push_join(mut callee, s.types)
+     callee.push(") ")
+-    if fn_ptr.len() > 0 { callee.push(fn_ptr) } else { callee.push("@"); callee.push(callee_sym) }
++    if fn_ptr.len() > 0 { callee.push(fn_ptr) } else if sbpf_syscall_callee(c.target, callee_sym)? is .Some(sys) { callee.push(sys) } else { callee.push("@"); callee.push(callee_sym) }
+     callee.push("(")
+     push_join(mut callee, s.operands)
+     callee.push(")")
+@@ -991,6 +991,7 @@ pub fn c_call(mut out: str, mut fe: FnEmitter, c: FnCtx, m: BirModule, mut memo:
+     if missing_sym.len() > 0 && target_lacks_c_symbol(c.target, missing_sym) {
+         c_emit_missing_sym(mut out, mut fe, c, m, mut memo, dst, errno, sig.ret, missing_sym); return
+     }
++    if is_addr && sbpf_syscall_callee(c.target, missing_sym)? is .Some { fail BodyGap { reason: "syscall `$missing_sym` has no address: it can only be called" } }
+     if is_addr { c_symbol_addr_load(mut out, mut fe, c, m, mut memo, dst, missing_sym)?; return }
+     let s = CSite { types: Vec.new(), operands: Vec.new(), guards: Vec.new(), strings: Vec.new(), copies: Vec.new() }
+     s.aggs = c_sig_abi(m, mut memo, c.target, sig)?.params
+diff --git a/compiler/llvm/ffi/sbpf_syscall.blood b/compiler/llvm/ffi/sbpf_syscall.blood
+new file mode 100644
+index 00000000..ece7db04
+--- /dev/null
++++ b/compiler/llvm/ffi/sbpf_syscall.blood
+@@ -0,0 +1,57 @@
++/// Solana syscalls. sBPF v3 calls one by the murmur3 hash of its name, as an immediate in the call
++/// instruction, so a foreign call to one is emitted against a constant address and declares nothing.
++namespace compiler;
++
++/// Every syscall Agave 4.3 registers, sorted. A name outside the table is refused here: the VM's
++/// verifier accepts an unknown hash and faults only when the call runs.
++pub const SBPF_SYSCALLS: [str; 37] = [
++    "abort", "sol_alt_bn128_compression", "sol_alt_bn128_group_op", "sol_big_mod_exp", "sol_blake3",
++    "sol_create_program_address", "sol_curve_group_op", "sol_curve_multiscalar_mul",
++    "sol_curve_validate_point", "sol_get_clock_sysvar", "sol_get_epoch_rewards_sysvar",
++    "sol_get_epoch_schedule_sysvar", "sol_get_epoch_stake", "sol_get_last_restart_slot",
++    "sol_get_processed_sibling_instruction", "sol_get_rent_sysvar", "sol_get_return_data",
++    "sol_get_stack_height", "sol_get_sysvar", "sol_invoke_signed_c", "sol_keccak256", "sol_log_",
++    "sol_log_64_", "sol_log_compute_units_", "sol_log_data", "sol_log_pubkey", "sol_memcmp_",
++    "sol_memcpy_", "sol_memmove_", "sol_memset_", "sol_panic_", "sol_poseidon",
++    "sol_remaining_compute_units", "sol_secp256k1_recover", "sol_set_return_data", "sol_sha256",
++    "sol_try_find_program_address",
++]
++
++@overflow(wrap)
++priv fn murmur3_mix(k: u32) -> u32 { rotl32(k * 0xcc9e_2d51u32, 15) * 0x1b87_3593u32 }
++
++@overflow(wrap)
++priv fn rotl32(x: u32, by: u32) -> u32 { (x << by) | (x >> (32u32 - by)) }
++
++/// murmur3_32 of `name` with seed 0: the number a syscall is registered and called under.
++@overflow(wrap)
++pub fn sbpf_syscall_hash(name: str) -> u32 {
++    let n = name.len()
++    let h: u32 = 0
++    let i: u64 = 0
++    while i + 4 <= n {
++        let k = name.byte(i).to_u32() | (name.byte(i + 1).to_u32() << 8) | (name.byte(i + 2).to_u32() << 16) | (name.byte(i + 3).to_u32() << 24)
++        h = rotl32(h ^ murmur3_mix(k), 13) * 5u32 + 0xe654_6b64u32
++        i += 4
++    }
++    if i < n {
++        let k: u32 = 0
++        for j in i..n { k = k | (name.byte(j).to_u32() << ((j - i) * 8).to_u32()) }
++        h = h ^ murmur3_mix(k)
++    }
++    h = h ^ n.to_u32()
++    h = (h ^ (h >> 16)) * 0x85eb_ca6bu32
++    h = (h ^ (h >> 13)) * 0xc2b2_ae35u32
++    h ^ (h >> 16)
++}
++
++/// The constant function pointer a call to syscall `name` goes through.
++pub fn sbpf_syscall_ptr(name: str) -> str { "inttoptr (i64 ${sbpf_syscall_hash(name)} to ptr)" }
++
++/// The callee of a foreign call to `symbol` on `target` when it is a syscall there, or `None` for an
++/// ordinary C symbol. A `sol_*` name no runtime registers is a gap, never a link error.
++pub fn sbpf_syscall_callee(target: LlvmTarget, symbol: str) -> Option<str> fails { BodyGap } {
++    if !target_is_sbpf(target) || !(symbol == "abort" || symbol.starts_with("sol_")) { return .None }
++    for name in SBPF_SYSCALLS { if name == symbol { return .Some(sbpf_syscall_ptr(name)) } }
++    fail BodyGap { reason: "`$symbol` is not a Solana syscall" }
++}
+diff --git a/compiler/llvm/ir/preamble.blood b/compiler/llvm/ir/preamble.blood
+index cc7db33e..d96faea5 100644
+--- a/compiler/llvm/ir/preamble.blood
++++ b/compiler/llvm/ir/preamble.blood
+@@ -171,6 +171,7 @@ pub fn collect_ccall_decls(m: BirModule, mut memo: EmitMemo, target: LlvmTarget,
+     if needs_b32_trap { set.push(c_decl("llvm.trap", DECL_TRAP)) }
+     if sig_has_objc_block(sig) { set.append_move(objc_block_decls(target)) }
+     if sig.symbol == "blood_arg" || sig.kind is FfiKind.Indirect || sig.kind is FfiKind.Block { return }
++    if sbpf_syscall_callee(target, sig.symbol)? is .Some { return }
+     if sig.kind is FfiKind.Address {
+         let addr_sym: str = target_c_symbol_alias(target, sig.symbol) ?? sig.symbol.clone()
+         if target_lacks_c_symbol(target, addr_sym) {
+diff --git a/compiler/llvm/llvm_sbpf_tests.blood b/compiler/llvm/llvm_sbpf_tests.blood
+new file mode 100644
+index 00000000..139a98b4
+--- /dev/null
++++ b/compiler/llvm/llvm_sbpf_tests.blood
+@@ -0,0 +1,132 @@
++/// Tests for the `sbpf-solana-solana` arms of the emitter: syscall hashes and the calls made through
++/// them, records in memory, the checked multiply, the runtime unit, bare entry wrappers and the
++/// checks and attributes the target drops.
++namespace compiler;
++
++test "sbpf_syscall_hash is murmur3_32, and every syscall is listed once in order" {
++    // The numbers `solana-sbpf` registers these names under.
++    for (name, want) in [
++        ("abort", 0xb6fc_1a11u32), ("sol_log_", 0x2075_59bdu32), ("sol_panic_", 0x6860_93bbu32), ("sol_log_64_", 0x5c2a_3178u32),
++        ("sol_memcpy_", 0x717c_c4a3u32), ("sol_invoke_signed_c", 0xa22b_9c85u32), ("sol_try_find_program_address", 0x4850_4a38u32), ("sol_get_sysvar", 0x13c1_b505u32),
++    ] {
++        assert sbpf_syscall_hash(name) == want
++        assert sbpf_syscall_callee(LlvmTarget.SbpfSolana, name)? == Option.Some("inttoptr (i64 ${want.to_u64()} to ptr)")
++        assert sbpf_syscall_callee(LlvmTarget.X86_64Linux, name)? is .None
++    }
++    for i in 1..SBPF_SYSCALLS.len { assert SBPF_SYSCALLS[i - 1] < SBPF_SYSCALLS[i] }
++    assert sbpf_syscall_callee(LlvmTarget.SbpfSolana, "memcpy")? is .None
++    let why = try { let _ = sbpf_syscall_callee(LlvmTarget.SbpfSolana, "sol_nope")?; "" } catch { BodyGap { reason } => reason }
++    assert why == "`sol_nope` is not a Solana syscall"
++}
++
++priv fn sbpf_sig(symbol: str, kind: FfiKind) -> CSignature {
++    CSignature { symbol: symbol.clone(), kind, params: [CParam.Int { scalar: BirScalar.U64 }], ret: CRet.Int { scalar: BirScalar.U64 }, errno: false, variadic_from: Option.None, callbacks: [] }
++}
++
++test "a syscall is called through its hash, declares nothing and has no address" {
++    let (c, fe, memo, m) = cc_missing_addr_ctx(LlvmTarget.SbpfSolana)
++    let out = ""
++    c_call(mut out, mut fe, c, m, mut memo, 8, Option.None, sbpf_sig("sol_get_stack_height", FfiKind.Plain), [cc_by(1)])?
++    assert out.contains("(i64) ${sbpf_syscall_ptr("sol_get_stack_height")}(i64 %r1)") && !out.contains("@sol_")
++    let plain = ""
++    c_call(mut plain, mut fe, c, m, mut memo, 8, Option.None, sbpf_sig("helper", FfiKind.Plain), [cc_by(1)])?
++    assert plain.contains("@helper(i64 %r1)")
++
++    let set: Vec<EmitRow> = []
++    collect_ccall_decls(m, mut memo, LlvmTarget.SbpfSolana, sbpf_sig("sol_get_stack_height", FfiKind.Plain), mut set)?
++    assert set.len() == 0
++
++    let addr = CSignature { symbol: "sol_log_", kind: FfiKind.Address, params: [], ret: CRet.Handle { nullable: false }, errno: false, variadic_from: Option.None, callbacks: [] }
++    assert try { c_call(mut out, mut fe, c, m, mut memo, 0, Option.None, addr, [])?; false } catch { BodyGap { reason } => reason.contains("has no address") }
++}
++
++test "sBPF passes and returns every C record through memory" {
++    let m = ca_module()
++    let shapes = ca_shapes(mut m)
++    let memo = emit_memo(m)
++    assert c_abi(LlvmTarget.SbpfSolana) is CAbi.Sbpf
++    let cases: Vec<(str, u64)> = [("S1", 1), ("S8", 4), ("S16", 4), ("Big24", 8), ("F2", 4)]
++    for (name, align) in cases {
++        let def = ca_def(shapes, name)
++        assert ca_class(m, CAbi.Sbpf, def, PtrWidth.B64) == "byval ptr | ptr | ptr byval(${struct_type_name_in(m, memo, def)}) align $align"
++    }
++}
++
++test "a checked u64 multiply on sBPF calls the runtime's, and every other one keeps the intrinsic" {
++    let fe = plain_frame()
++    fe.target = LlvmTarget.SbpfSolana
++    let out = ""
++    emit_binary(mut out, mut fe, BirBinOp.IntMulChecked, BinOperands { ty: "i64", sc: BirScalar.U64, d: "%r_2", l: "%r_0", r: "%r_1" })
++    assert out.starts_with("  %ovp_0 = call { i64, i1 } @__blood_sbpf_umulo(i64 %r_0, i64 %r_1)\n")
++    let signed = ""
++    emit_binary(mut signed, mut fe, BirBinOp.IntMulChecked, BinOperands { ty: "i64", sc: BirScalar.I64, d: "%r_3", l: "%r_0", r: "%r_1" })
++    assert signed.contains("@llvm.smul.with.overflow.i64(")
++    let host = plain_frame()
++    let hosted = ""
++    emit_binary(mut hosted, mut host, BirBinOp.IntMulChecked, BinOperands { ty: "i64", sc: BirScalar.U64, d: "%r_2", l: "%r_0", r: "%r_1" })
++    assert hosted.contains("@llvm.umul.with.overflow.i64(")
++}
++
++test "the sBPF runtime unit defines every trap and helper, and nothing an operating system would need" {
++    let rt = RtInput { target: "sbpf-solana-solana", arena_capacity_bytes: 0, unchecked_bounds: false, mode: RtMode.Library }
++    let ir = unit_rt_ir(rt)?
++    for row in RT_SIGS {
++        if !row.sym.starts_with("@__blood_trap_") || !(row.shape is RtShape.Function { .. }) { continue }
++        assert ir.contains(" ${row.sym}(")
++    }
++    for sym in ["@__blood_blame(", "@memcpy(", "@memmove(", "@memset(", "@memcmp(", "@abort(", "@__multi3(", "@__divdi3(", "@__moddi3(", "@__blood_sbpf_umulo("] {
++        assert ir.contains("define hidden ") && ir.contains(" $sym")
++    }
++    assert ir.contains("c\"blood trap: integer overflow\"") && ir.contains(sbpf_syscall_ptr("abort"))
++    for absent in ["thread_local", "volatile", " global ", "@malloc", "@write(", "@main("] { assert !ir.contains(absent) }
++    let program = RtInput { target: "sbpf-solana-solana", arena_capacity_bytes: 0, unchecked_bounds: false, mode: RtMode.Program }
++    assert try { let _ = unit_rt_ir(program)?; false } catch { BodyGap { .. } => true }
++}
++
++test "an sBPF function warns past one 4096-byte frame and asks for no stack probe" {
++    let attrs = unit_attrs_for(UnitUnwind.None, LlvmTarget.SbpfSolana, TargetCpuAttrs {})
++    assert attrs.contains("\"warn-stack-size\"=\"4096\"") && !attrs.contains("probe-stack") && !attrs.contains("stack-probe-size")
++}
++
++test "an sBPF export is one call into the body: no frame, no thread-local, no firewall" {
++    let m = unit_empty_module()
++    m.refs = [tcallee(0x5B1), tcallee(0x5B2)]
++    m.types = [BirTypeNode.Unit, BirTypeNode.Scalar { scalar: BirScalar.U64 }]
++    m.names = [BirName { def: 0, name: "demo.entry" }, BirName { def: 1, name: "demo.callee" }]
++    let f = test_exp_fn(0, 1, 1, 1, BirLiteral.Scalar { scalar: BirScalar.U64, bits: 0 }, "entrypoint")
++    f.blocks[0].insts = [BirInst { origin: Option.None, op: BirOp.Call { dst: 0, callee: 1, args: [BirCallArg.ByValue { reg: 0, convention: ParamConvention.Read }] }, body_start: 0, body_len: 0 }]
++    f.uses_arena = true
++    m.functions = [BirFunctionEntry { def: 0, function: f.clone() }]
++    let memo = emit_memo(m)
++    begin_tracking(mut memo, LlvmTarget.SbpfSolana)
++    let abi = for_function(m, mut memo.abi, f)
++    let e = Emit { memo, md: module_metadata(false), traps: trap_table(), glue: Vec.new(), flags: unit_flags(), bounds: BoundsPolicy.Checked }
++    let w = emit_export_wrapper(m, mut e, LlvmTarget.SbpfSolana, f, abi, "@impl", "u", "entrypoint")?
++    assert w.contains("i64 @entrypoint(i64") && w.contains("@impl(")
++    for absent in ["__blood_export_enter", "__blood_export_leave", "threadlocal", "volatile", "__blood_arena", "setjmp", "alloca"] { assert !w.contains(absent) }
++}
++
++priv fn sbpf_trap_block(kind: BirTrapKind) -> BirBlock {
++    BirBlock { id: 2, label: "", insts: [], term: BirTerminator.Trap { kind, origin: Option.None }, loop_origin: Option.None }
++}
++
++priv fn sbpf_branch_block(then_bb: u32, else_bb: u32) -> BirBlock {
++    BirBlock { id: 0, label: "", insts: [], term: BirTerminator.Branch { cond: 0, then_bb, else_bb, weights: Option.None }, loop_origin: Option.None }
++}
++
++test "prune_requires sends a requires check to its passing side and cuts the violation block" {
++    let f = test_exp_fn(0, 1, 1, 1, BirLiteral.Scalar { scalar: BirScalar.U64, bits: 7 }, "f")
++    let ret = f.blocks[0].clone()
++    ret.id = 1
++    f.counted = Option.None
++    f.blocks = [sbpf_branch_block(1, 2), ret.clone(), sbpf_trap_block(BirTrapKind.RequiresViolation)]
++    prune_requires(mut f)
++    assert f.blocks[0].term is BirTerminator.Jump { target: 1 }
++    f.blocks = [sbpf_branch_block(2, 1), ret.clone(), sbpf_trap_block(BirTrapKind.RequiresViolation)]
++    prune_requires(mut f)
++    assert f.blocks[0].term is BirTerminator.Jump { target: 1 }
++    // Any other trap keeps its branch.
++    f.blocks = [sbpf_branch_block(1, 2), ret, sbpf_trap_block(BirTrapKind.AssertionFailed)]
++    prune_requires(mut f)
++    assert f.blocks[0].term is BirTerminator.Branch { .. }
++}
+diff --git a/compiler/llvm/llvm_unit.blood b/compiler/llvm/llvm_unit.blood
+index 017a165b..fda114ed 100644
+--- a/compiler/llvm/llvm_unit.blood
++++ b/compiler/llvm/llvm_unit.blood
+@@ -131,6 +131,7 @@ pub fn emit_fn_unit_in_shard(move input: UnitInput, metadata_base: u64, mut shar
+     // emitted leaf body reads it as it runs on `target`: cut once, here.
+     for li in 0..input.leaves.len() {
+         if needs_target_prune(input.leaves[li].function) { prune_target_blocks(mut input.leaves[li].function, input.types, target, input.target)? }
++        if target_is_sbpf(target) && fn_sym_is_ffi_nonnull(input.leaves[li].sym) { prune_requires(mut input.leaves[li].function) }
+     }
+     emit_unit_on_target(move input, target, metadata_base, mut shard_glue)?
+ }
+@@ -156,6 +157,9 @@ priv fn emit_unit_on_target(move input: UnitInput, target: LlvmTarget, metadata_
+     let head = unit_fn_head(input.function)
+     let f = std.mem.replace<BirFunction>(mut input.function, move head)
+     prune_target_blocks(mut f, input.types, target, input.target)?
++    // Address 0 is mapped in sBPF v3, where the loader puts read-only data: a null check there costs
++    // compute units on every account access and proves nothing.
++    if target_is_sbpf(target) && unit_name_is_ffi_nonnull(input.self_sym.unit_name) { prune_requires(mut f) }
+     let self_def = f.def
+     let self_called = fn_calls_def(f, self_def)
+     if !self_called {
+diff --git a/compiler/llvm/llvm_unit_rt.blood b/compiler/llvm/llvm_unit_rt.blood
+index df11ca3d..7b76541f 100644
+--- a/compiler/llvm/llvm_unit_rt.blood
++++ b/compiler/llvm/llvm_unit_rt.blood
+@@ -299,6 +299,7 @@ priv fn write_unit_runtime(rt: RtInput, image: CrashImage) -> str fails { BodyGa
+     if mode is RtMode.Shared { fail BodyGap { reason: "shared runtime is supplied by the host" } }
+     let target = rt_input_target(rt)?
+     if target is LlvmTarget.Wasm32Unknown { return rt.emit_wasm_rt_ir()? }
++    if target is LlvmTarget.SbpfSolana { return sbpf_rt_ir(rt)? }
+     let exports = mode is RtMode.Library || mode is RtMode.HostExport
+     let pal = ptr_bytes(target_ptr_width(target))
+     let out: str = str_cap_seed(75000u64, "source_filename = \"blood\"\n; Shared per-unit runtime\n")
+diff --git a/compiler/llvm/runtime/sbpf.blood b/compiler/llvm/runtime/sbpf.blood
+new file mode 100644
+index 00000000..346f9e9c
+--- /dev/null
++++ b/compiler/llvm/runtime/sbpf.blood
+@@ -0,0 +1,106 @@
++/// Freestanding `sbpf-solana-solana` runtime unit (`rt.ll`): the traps, the checked `u64` multiply
++/// and the helpers the sBPF backend calls by name.
++///
++/// There is no thread, no signal, no process and no writable global to manage, so everything else a
++/// hosted runtime defines is absent. So is an allocator: a program that allocates fails to link
++/// rather than running on one nobody chose.
++namespace compiler;
++
++/// `{ i64, i1 }(i64, i64)`: [[BirBinOp.IntMulChecked]] on `u64`, called by [[emit_binary]].
++pub const SBPF_UMULO_SYM: str = "@__blood_sbpf_umulo"
++pub const DECL_SBPF_UMULO: str = "declare hidden { i64, i1 } @__blood_sbpf_umulo(i64, i64) nounwind memory(none)"
++
++/// The runtime unit for [[LlvmTarget.SbpfSolana]].
++pub fn sbpf_rt_ir(rt: RtInput) -> str fails { BodyGap } {
++    let target = rt_input_target(rt)?
++    if !(target is LlvmTarget.SbpfSolana) || !(rt.mode is RtMode.Library) { fail BodyGap { reason: "the sBPF runtime serves library images for sbpf-solana-solana, not ${rt.target}" } }
++    let out = str_cap_seed(12_000u64, "source_filename = \"blood\"\n")
++    out.push("target datalayout = \"${shard_layout(target)}\"\ntarget triple = \"${rt.target}\"\n\n")
++    push_sbpf_traps(mut out)
++    push_sbpf_umulo(mut out)
++    push_sbpf_libcalls(mut out)
++    // The backend may turn a loop back into a call to the function that holds it.
++    out.push("\nattributes #0 = { nounwind \"no-builtins\" }\nattributes #1 = { cold noreturn nounwind }\n")
++    out
++}
++
++/// Every `__blood_trap_*` row of [[RT_SIGS]]: log `blood trap: <kind>`, then abort the transaction.
++/// A site argument is ignored, because units for this target are emitted under `LocateMode.Strip`.
++priv fn push_sbpf_traps(mut out: str) {
++    for row in RT_SIGS {
++        let RtShape.Function { ret, params, .. } = row.shape else { continue }
++        if row.sym == "@__blood_blame" { out.push("define hidden $ret ${row.sym}($params) alwaysinline #0 {\n  ret void\n}\n"); continue }
++        if !row.sym.starts_with("@__blood_trap_") { continue }
++        let name = row.sym["@__blood_trap_".len()..row.sym.len()].clone()
++        let text = "blood trap: ${name.replace("_", " ")}"
++        out.push("@.trap_$name = private unnamed_addr constant [${text.len()} x i8] c\"$text\", align 1\n")
++        out.push("define hidden $ret ${row.sym}($params) noinline #1 {\n")
++        out.push("  call void ${sbpf_syscall_ptr("sol_log_")}(ptr @.trap_$name, i64 ${text.len()})\n")
++        out.push("  call void ${sbpf_syscall_ptr("abort")}()\n  unreachable\n}\n")
++    }
++}
++
++/// `llvm.umul.with.overflow.i64` would widen to 128 bits and call `__multi3`; one division answers
++/// the same question in 4 to 6 compute units. The empty `asm` keeps LLVM from recognizing the idiom
++/// and turning it back. A constant operand divides at compile time.
++priv fn push_sbpf_umulo(mut out: str) {
++    out.push("\ndeclare i1 @llvm.is.constant.i64(i64)\n")
++    push_ir_fn(mut out, "define hidden { i64, i1 } ${SBPF_UMULO_SYM}(i64 %a, i64 %b) alwaysinline nounwind memory(none)", [
++        ("entry", ["%bc = call i1 @llvm.is.constant.i64(i64 %b)", "br i1 %bc, label %swap, label %go"]),
++        ("swap", ["br label %go"]),
++        ("go", ["%x = phi i64 [ %a, %entry ], [ %b, %swap ]", "%y = phi i64 [ %b, %entry ], [ %a, %swap ]", "%p = mul i64 %a, %b", "%z = icmp eq i64 %x, 0", "br i1 %z, label %none, label %divide"]),
++        ("divide", ["%max = udiv i64 -1, %x", "%xc = call i1 @llvm.is.constant.i64(i64 %x)", "br i1 %xc, label %plain, label %opaque"]),
++        ("opaque", ["%hidden = call i64 asm \"\", \"=r,0\"(i64 %max) nounwind memory(none)", "br label %plain"]),
++        ("plain", ["%limit = phi i64 [ %max, %divide ], [ %hidden, %opaque ]", "%over = icmp ugt i64 %y, %limit", "br label %none"]),
++        ("none", ["%o = phi i1 [ false, %go ], [ %over, %plain ]", "%r0 = insertvalue { i64, i1 } poison, i64 %p, 0", "%r1 = insertvalue { i64, i1 } %r0, i1 %o, 1", "ret { i64, i1 } %r1"]),
++    ])
++}
++
++/// The functions instruction selection calls by name: block copies and compares as syscalls,
++/// `llvm.trap`'s `abort`, and the 128-bit multiply and signed division v3 has no instruction for.
++priv fn push_sbpf_libcalls(mut out: str) {
++    out.push("\n")
++    for (name, sys) in [("memcpy", "sol_memcpy_"), ("memmove", "sol_memmove_")] {
++        push_ir_fn(mut out, "define hidden ptr @$name(ptr %d, ptr %s, i64 %n) #0", [
++            ("entry", ["call void ${sbpf_syscall_ptr(sys)}(ptr %d, ptr %s, i64 %n)", "ret ptr %d"]),
++        ])
++    }
++    push_ir_fn(mut out, "define hidden ptr @memset(ptr %d, i32 %c, i64 %n) #0", [
++        ("entry", ["%b = trunc i32 %c to i8", "call void ${sbpf_syscall_ptr("sol_memset_")}(ptr %d, i8 zeroext %b, i64 %n)", "ret ptr %d"]),
++    ])
++    push_ir_fn(mut out, "define hidden signext i32 @memcmp(ptr %a, ptr %b, i64 %n) #0", [
++        ("entry", ["%r = alloca i32, align 4", "store i32 0, ptr %r, align 4", "call void ${sbpf_syscall_ptr("sol_memcmp_")}(ptr %a, ptr %b, i64 %n, ptr %r)", "%v = load i32, ptr %r, align 4", "ret i32 %v"]),
++    ])
++    push_ir_fn(mut out, "define hidden void @abort() cold noreturn #0", [
++        ("entry", ["call void ${sbpf_syscall_ptr("abort")}()", "unreachable"]),
++    ])
++    // (al + ah * 2^64) * (bl + bh * 2^64) mod 2^128, from four 32-bit partial products.
++    // Without the empty `asm`, LLVM recognizes a 128-bit multiply here and lowers it to a call to
++    // this function.
++    push_ir_fn(mut out, "define hidden { i64, i64 } @__multi3(i64 %al, i64 %ah, i64 %bl, i64 %bh) memory(none) #0", [
++        ("entry", [
++            "%a0 = and i64 %al, 4294967295", "%a1 = lshr i64 %al, 32", "%b0 = and i64 %bl, 4294967295", "%b1 = lshr i64 %bl, 32",
++            "%p00 = mul i64 %a0, %b0", "%p01 = mul i64 %a0, %b1", "%p10 = mul i64 %a1, %b0", "%p11 = mul i64 %a1, %b1",
++            "%p01o = call i64 asm \"\", \"=r,0\"(i64 %p01) nounwind memory(none)",
++            "%c0 = lshr i64 %p00, 32", "%m0 = add i64 %p10, %c0", "%m0l = and i64 %m0, 4294967295", "%m0h = lshr i64 %m0, 32",
++            "%m1 = add i64 %m0l, %p01o", "%m1h = lshr i64 %m1, 32", "%lo = mul i64 %al, %bl",
++            "%h0 = add i64 %p11, %m0h", "%h1 = add i64 %h0, %m1h", "%x0 = mul i64 %ah, %bl", "%x1 = mul i64 %al, %bh",
++            "%h2 = add i64 %h1, %x0", "%hi = add i64 %h2, %x1",
++            "%r0 = insertvalue { i64, i64 } poison, i64 %lo, 0", "%r1 = insertvalue { i64, i64 } %r0, i64 %hi, 1", "ret { i64, i64 } %r1",
++        ]),
++    ])
++    push_sbpf_signed_division(mut out, "__divdi3", "udiv", "%s = xor i64 %sa, %sb")
++    push_sbpf_signed_division(mut out, "__moddi3", "urem", "%s = add i64 %sa, 0")
++}
++
++/// Signed division truncates toward zero: divide the magnitudes, then negate when `sign` is -1. The
++/// caller has already refused a zero divisor and `MIN / -1`.
++priv fn push_sbpf_signed_division(mut out: str, name: str, op: str, sign: str) {
++    push_ir_fn(mut out, "define hidden i64 @$name(i64 %a, i64 %b) memory(none) #0", [
++        ("entry", [
++            "%sa = ashr i64 %a, 63", "%sb = ashr i64 %b, 63", "%xa = xor i64 %a, %sa", "%ua = sub i64 %xa, %sa",
++            "%xb = xor i64 %b, %sb", "%ub = sub i64 %xb, %sb", "%q = $op i64 %ua, %ub", sign.clone(),
++            "%xq = xor i64 %q, %s", "%r = sub i64 %xq, %s", "ret i64 %r",
++        ]),
++    ])
++}
+diff --git a/compiler/llvm/unit/export.blood b/compiler/llvm/unit/export.blood
+index 02a39ea3..f1709c48 100644
+--- a/compiler/llvm/unit/export.blood
++++ b/compiler/llvm/unit/export.blood
+@@ -1194,7 +1194,9 @@ priv fn emit_export_wrapper_plan_at(m: BirModule, mut e: Emit, target: LlvmTarge
+     }
+     let bare_hook: Option<BareRuntimeHook> = bare_runtime_export_hook(syms.c_name, ctx.rt_mode, target, f.signal_safe)
+     let lean_uncounted: bool = (ctx.need is ExportFrameNeed.Lean) && (ctx.steps is StepCount.Off)
+-    let is_framed: bool = (bare_hook is Option.None) && !f.signal_safe && !pure_leaf && !lean_uncounted
++    // sBPF runs one entry on one thread and a trap ends the program: no frame has anything to restore.
++    let bare_target: bool = target_is_sbpf(target)
++    let is_framed: bool = (bare_hook is Option.None) && !f.signal_safe && !pure_leaf && !lean_uncounted && !bare_target
+     let firewall: bool = cdylib_firewall(ctx.rt_mode, target)
+     let eh: ExportEh = if !is_framed { ExportEh.None }
+         else if darwin_frame_eh(target, ctx.rt_mode, ctx.apple_objc) { ExportEh.Frame }
+@@ -1275,7 +1277,7 @@ priv fn emit_export_wrapper_plan_at(m: BirModule, mut e: Emit, target: LlvmTarge
+     // still needs the frame (`FrameOnly`) even when its own ops are pure. Wasm and
+     // `RtMode.Shared` force arena tracking; every other `FrameOnly` entry records
+     // `EXPORT_FRAME_ARENA_SKIP` (`inttoptr(2)`) as word 4 and emits no arena enter/exit.
+-    if f.signal_safe || pure_leaf || lean_uncounted {
++    if f.signal_safe || pure_leaf || lean_uncounted || bare_target {
+         let out: str = if firewall && !f.signal_safe {
+             let trap_free: bool = pure_leaf && !is_internal && !abi.caller_site
+                 && e.traps.trap_interns == trap_interns_before
+diff --git a/compiler/llvm/unit/prune.blood b/compiler/llvm/unit/prune.blood
+index 044b4d0f..b58b3c9b 100644
+--- a/compiler/llvm/unit/prune.blood
++++ b/compiler/llvm/unit/prune.blood
+@@ -153,6 +153,23 @@ pub fn prune_target_blocks(mut f: BirFunction, types: Vec<BirTypeNode>, on: Llvm
+     prune_cut_blocks(mut f, live)
+ }
+ 
++/// Drops `f`'s `requires` checks: every branch to a violation takes its other side instead, and the
++/// violation blocks are cut. The caller-site parameters a checked function takes stay in its ABI.
++pub fn prune_requires(mut f: BirFunction) {
++    for bi in 0..f.blocks.len() {
++        let BirTerminator.Branch { then_bb, else_bb, .. } = f.blocks[bi].term else { continue }
++        let bad_then = prune_is_violation(f, then_bb)
++        if bad_then == prune_is_violation(f, else_bb) { continue }
++        f.blocks[bi].term = BirTerminator.Jump { target: if bad_then { else_bb } else { then_bb } }
++    }
++    let live = prune_live_blocks(f)
++    prune_cut_blocks(mut f, live)
++}
++
++priv fn prune_is_violation(f: BirFunction, bb: u32) -> bool {
++    f.blocks[bb.to_u64()].term is BirTerminator.Trap { kind: BirTrapKind.RequiresViolation, .. }
++}
++
+ /// Empties every block `live` leaves out into a trap, with its ownership rows.
+ priv fn prune_cut_blocks(mut f: BirFunction, live: Vec<bool>) {
+     let nb = f.blocks.len()
+-- 
+2.43.0
+
+
+From 3b1b199a9f205e8470ab0604cdb25e0464c04f00 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 07:55:30 +0000
+Subject: [PATCH 3/3] feat(emit): link a Solana program from --emit ir
+
+--target solana roots the package's exports without a main, and bootstrap.sh
+links program.so with platform-tools' clang and ld.lld.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ compiler/drive/build/targets.blood       |  7 +++-
+ compiler/drive/build/targets_tests.blood |  6 ++++
+ compiler/drive/cli_parse.blood           |  4 ++-
+ compiler/drive/cli_parse_tests.blood     |  9 +++++-
+ compiler/emit/emit_ir.blood              | 11 +++++--
+ compiler/emit/emit_ir/sbpf.blood         | 41 ++++++++++++++++++++++++
+ compiler/emit/emit_ir_tests.blood        | 10 ++++++
+ 7 files changed, 82 insertions(+), 6 deletions(-)
+ create mode 100644 compiler/emit/emit_ir/sbpf.blood
+
+diff --git a/compiler/drive/build/targets.blood b/compiler/drive/build/targets.blood
+index 92d8be7f..05d8b911 100644
+--- a/compiler/drive/build/targets.blood
++++ b/compiler/drive/build/targets.blood
+@@ -182,7 +182,9 @@ pub fn qv2_build_shape(mut owner: blood.store_v2.Session, decls: Vec<V2Decl>, pr
+     let .Build { entry, kind, state_type, emit_ir, .. } = cmd else { return V2BuildShape {} }
+     let shape = V2BuildShape { kind }
+     if blood.drive_core.link_is_library(kind) {
+-        let scope = qv2_library_exports(mut owner, decls, program, entry, emit_ir)?
++        // A Solana program is the package's exports, however its entry is spelled.
++        let exact = emit_ir && !(compiler.target_from_triple(qv2_target_triple(cmd)) is .Some(.SbpfSolana))
++        let scope = qv2_library_exports(mut owner, decls, program, entry, exact)?
+         shape.exports = move scope.exports
+         shape.anchor_path = move scope.anchor_path
+         shape.consts = move scope.consts
+@@ -207,6 +209,9 @@ pub fn qv2_link_refusal(kind: blood.drive_core.LinkKind, target: str, emit_heade
+         return .Some(why)
+     }
+     let parsed_opt = (try blood.drive_core.Target.parse_or_host(target)).ok()
++    if parsed_opt is .Some(pt) && pt.is_sbpf() {
++        return .Some("a Solana program is linked by platform-tools: pass --emit ir -o DIR, then run DIR/bootstrap.sh with CC naming its clang")
++    }
+     if parsed_opt is .Some(pt) && blood.drive_core.link_is_apple_app(pt) && !blood.drive_core.link_is_archive(kind) {
+         return .Some("Apple app targets build static archives only: pass --staticlib")
+     }
+diff --git a/compiler/drive/build/targets_tests.blood b/compiler/drive/build/targets_tests.blood
+index d39722b8..70c38f11 100644
+--- a/compiler/drive/build/targets_tests.blood
++++ b/compiler/drive/build/targets_tests.blood
+@@ -862,3 +862,9 @@ test "qv2_header_output_collision_in walks to deepest resolvable ancestor and no
+         }
+     }
+ }
++
++test "a Solana program is refused at the link step, which names the bootstrap that does it" {
++    for spell in ["solana", "sbpf-solana-solana"] {
++        assert qv2_link_refusal(.CDylib, spell, .None) is .Some(why) && why.contains("--emit ir") && why.contains("bootstrap.sh")
++    }
++}
+diff --git a/compiler/drive/cli_parse.blood b/compiler/drive/cli_parse.blood
+index 6f78fe4b..b1ee19dd 100644
+--- a/compiler/drive/cli_parse.blood
++++ b/compiler/drive/cli_parse.blood
+@@ -626,7 +626,9 @@ priv fn parse_verb_operands(kind: CommandVerb, verb: str, split: SplitFlags) ->
+                             }
+                         }
+                     }
+-                    let link_kind = if has_staticlib { blood.drive_core.LinkKind.StaticLib } else if has_cdylib { blood.drive_core.LinkKind.CDylib } else if has_dylib { blood.drive_core.LinkKind.Dylib } else if has_export_rt { blood.drive_core.LinkKind.HostExport } else { blood.drive_core.LinkKind.Executable }
++                    // A Solana program is a shared object whose roots are its exports, never a `main`.
++                    let on_chain = emit_ir && (try blood.drive_core.Target.parse(trimmed_target)).ok() is .Some(pt) && pt.is_sbpf()
++                    let link_kind = if has_staticlib { blood.drive_core.LinkKind.StaticLib } else if has_cdylib || (on_chain && !has_dylib && !has_export_rt) { blood.drive_core.LinkKind.CDylib } else if has_dylib { blood.drive_core.LinkKind.Dylib } else if has_export_rt { blood.drive_core.LinkKind.HostExport } else { blood.drive_core.LinkKind.Executable }
+                     Command.Build { entry, out, target, dev: dev_mode, symbols, strip_blame, no_fallback, kind: link_kind, state_type: split.values.lookup("--state-type"), emit_header, emit_ir, rt_prefix: blood.drive_core.rt_prefix_effective(rt_prefix), sanitizer, lto, pgo, opt }
+                 }
+             }
+diff --git a/compiler/drive/cli_parse_tests.blood b/compiler/drive/cli_parse_tests.blood
+index 481ebe6e..7ec30ecc 100644
+--- a/compiler/drive/cli_parse_tests.blood
++++ b/compiler/drive/cli_parse_tests.blood
+@@ -456,9 +456,16 @@ test "cli_parse: build --cdylib --emit-header, --emit-ir, --std-store and profil
+         _ => ?
+     }
+     match pa(["build", "app.main", "--emit-ir", "-o", "/tmp/ir"])?.cmd {
+-        Command.Build { entry, out, emit_ir, .. } => assert entry == "app.main" && out == "/tmp/ir" && emit_ir
++        Command.Build { entry, out, emit_ir, kind, .. } => assert entry == "app.main" && out == "/tmp/ir" && emit_ir && kind is blood.drive_core.LinkKind.Executable
+         _ => assert false
+     }
++    // A Solana program is a shared object rooted at its exports.
++    for spell in ["solana", "sbpf-solana-solana"] {
++        match pa(["build", "app", "--emit", "ir", "--target", spell.clone(), "-o", "/tmp/ir"])?.cmd {
++            Command.Build { kind, emit_ir, .. } => assert emit_ir && kind is blood.drive_core.LinkKind.CDylib
++            _ => assert false
++        }
++    }
+     // `build ENTRY -o OUT` is a release build; `--release` names that default explicitly.
+     match pa(["build", "app.main", "-o", "/tmp/app"])?.cmd {
+         Command.Build { dev, .. } => assert !dev
+diff --git a/compiler/emit/emit_ir.blood b/compiler/emit/emit_ir.blood
+index cf04eb33..80e03396 100644
+--- a/compiler/emit/emit_ir.blood
++++ b/compiler/emit/emit_ir.blood
+@@ -1,7 +1,8 @@
+ /// `blood build --emit-ir ENTRY -o DIR`: write every emitted LLVM module as plain text
+ /// (`NNNN-<shard>.ll`) plus any package native C sources (`native/pNNNN/<pkg-rel>` and their
+ /// local headers and embedded resources) beside a `MANIFEST.txt`, a `bootstrap.sh` (and `bootstrap.ps1` when targeting
+-/// Windows) that links them with clang alone.
++/// Windows) that links them with clang alone. A Solana program's `bootstrap.sh` links `program.so`
++/// (`emit_ir/sbpf.blood`).
+ namespace blood.emit;
+ 
+ pub struct EmitIrReport { out_dir: str, shards: u64, native_sources: u64 = 0u64 }
+@@ -190,8 +191,9 @@ priv fn emit_ir_files(mut disk: blood.drive_core.Disk, out_dir: str, target: str
+         man.push("$file ${u.ir.len} ${u.bytes_hex}\n")
+     }
+     emit_ir_write(mut disk, "$out_dir/MANIFEST.txt", man)?
+-    emit_ir_write(mut disk, "$out_dir/bootstrap.sh", emit_ir_bootstrap())?
+-    if cc_target_resolved(target) is .Some(pt) && pt.is_windows() {
++    let resolved = cc_target_resolved(target)
++    if resolved is .Some(pt) && pt.is_sbpf() { emit_ir_write_sbpf(mut disk, out_dir)? } else { emit_ir_write(mut disk, "$out_dir/bootstrap.sh", emit_ir_bootstrap())? }
++    if resolved is .Some(pt) && pt.is_windows() {
+         emit_ir_write(mut disk, "$out_dir/bootstrap.ps1", emit_ir_bootstrap_ps1(target))?
+     }
+     EmitIrReport { out_dir: out_dir.clone(), shards: names.len(), native_sources: emitted_sources }
+@@ -233,6 +235,9 @@ pub fn emit_ir_export(mut disk: blood.drive_core.Disk, move prog: blood.query.Cl
+     let cfg = EmitConfig { purpose, emitter: emitter.clone(), cc: cc.clone(), cc_path: cc_path.clone(), host_cache: Option<str>.None }
+     let sid = if prog.entry_abi is compiler.EntryAbi.Library { Option<EmittedUnit>.None } else { stage_ids_unit(prog, cfg)? }
+     let (plan, inp, _, _) = emit_build_direct_input(move prog, purpose, cc_path, cc, "", emitter, emit_width(), Option<str>.None)?
++    // An sBPF trap reports only what it hands a syscall, and a site record's owner offset is a
++    // relocation `ld.lld` applies wrongly for this machine, without an error.
++    if cc_target_or_host(target).is_sbpf() { inp.locate = compiler.LocateMode.Strip }
+     let rendered = emit_direct_cold_shards(plan, mut inp, false)?
+     let cflags = std.text.join(cc.flags, " ")
+     let man = "schema: b2.seed.ir.v1\nentry: $entry\ntarget: $target\ncc: ${cc.version}\ncc-path: $cc_path\ncflags: $cflags\n"
+diff --git a/compiler/emit/emit_ir/sbpf.blood b/compiler/emit/emit_ir/sbpf.blood
+new file mode 100644
+index 00000000..b1bc4cda
+--- /dev/null
++++ b/compiler/emit/emit_ir/sbpf.blood
+@@ -0,0 +1,41 @@
++/// The link half of an `--emit ir --target solana` export: `bootstrap.sh`, `program.ld` and
++/// `exports.map` turn the shards into `program.so` with platform-tools' `clang` and `ld.lld` alone.
++namespace blood.emit;
++
++/// The sBPF v3 image: read-only data at 0, code at 4 GiB, nothing writable. `BYTE(0)` keeps a real
++/// constant off address 0, and `SUBALIGN(8)` keeps padding, which decodes as no instruction, out of
++/// the code whatever alignment a function asks for.
++priv const SBPF_LINKER_SCRIPT: str = "SECTIONS\n{\n  .rodata 0x000000000 : SUBALIGN(8) { BYTE(0); *(.rodata*) *(.data.rel.ro*) . = ALIGN(8); } :rodata\n  .text 0x100000000 : SUBALIGN(8) { *(.text*) } :text\n  /DISCARD/ : { *(.comment*) *(.eh_frame*) *(*hash*) *(.bss*) *(.data*) *(.rel.dyn*) *(.dynamic) *(.dynsym) *(.dynstr) }\n}\nPHDRS { rodata PT_LOAD FLAGS(4); text PT_LOAD FLAGS(1); other PT_NULL FLAGS(0); }\n"
++
++/// The one symbol the loader looks up.
++priv const SBPF_EXPORT_MAP: str = "{ global: entrypoint; local: *; };\n"
++
++/// Compiles and links the shards `MANIFEST.txt` lists. They are optimized together because a
++/// program's budget is counted in instructions. `ld.lld` stops at bitcode and `clang` writes the
++/// object, since the linker's own code generation stamps a machine number the loader refuses. Clang
++/// reports a frame past 4096 bytes and still exits 0, so any diagnostic is a failure. A program that
++/// allocates reaches the hosted heap's thread-locals, which the backend cannot select and reports as a
++/// crash of its own, so that one is named here.
++priv fn emit_ir_bootstrap_sbpf() -> str {
++    let out = "#!/bin/sh\n# Link program.so from these NNNN-<shard>.ll files: platform-tools' clang and ld.lld, no blood.\nset -eu\n"
++    out.push("cd \"$$(dirname \"$$0\")\"\nCC=$${CC:-clang}\nLLD=$${LLD:-$$(dirname \"$$(command -v \"$$CC\")\")/ld.lld}\n")
++    out.push("CFLAGS=$$(sed -n 's/^cflags: //p' MANIFEST.txt)\nmkdir -p .obj\n")
++    out.push("quiet() { log=$$(\"$$@\" 2>&1) && [ -z \"$$log\" ] || { printf '%s\\n' \"$$log\" >&2; exit 1; }; }\n")
++    out.push("link() { quiet \"$$LLD\" -shared -z notext --Bdynamic -e entrypoint -T program.ld --version-script=exports.map \"$$@\"; }\n")
++    out.push("set --\nfor shard in $$(sed -n 's/^\\([0-9][0-9][0-9][0-9]-[^ ]*\\)\\.ll [0-9].*/\\1/p' MANIFEST.txt); do\n")
++    out.push("    quiet \"$$CC\" -c $$CFLAGS -flto -Xclang -disable-llvm-passes \"$$shard.ll\" -o \".obj/$$shard.bc\"\n    set -- \"$$@\" \".obj/$$shard.bc\"\ndone\n")
++    out.push("link --lto-emit-llvm --lto-O3 --plugin-opt=mcpu=v3 -o .obj/program.bc \"$$@\"\n")
++    out.push("if ! log=$$(\"$$CC\" -c $$CFLAGS -x ir .obj/program.bc -o .obj/program.o 2>&1) || [ -n \"$$log\" ]; then\n")
++    out.push("    case $$log in *GlobalTLSAddress*)\n        echo \"error: this program allocates, and a Solana program has no allocator\" >&2\n")
++    out.push("        printf '%s\\n' \"$$log\" | grep '^In function: ' >&2 ;;\n    *) printf '%s\\n' \"$$log\" >&2 ;; esac\n    exit 1\nfi\n")
++    out.push("link -Bsymbolic --no-undefined --gc-sections -s -o program.so .obj/program.o\n")
++    out.push("echo \"bootstrap: linked program.so\"\n")
++    out
++}
++
++/// Writes the link scripts beside the shards of a Solana program.
++priv fn emit_ir_write_sbpf(mut disk: blood.drive_core.Disk, out_dir: str) needs { std.os.Libc } fails { EmitFault } {
++    emit_ir_write(mut disk, "$out_dir/bootstrap.sh", emit_ir_bootstrap_sbpf())?
++    emit_ir_write(mut disk, "$out_dir/program.ld", SBPF_LINKER_SCRIPT)?
++    emit_ir_write(mut disk, "$out_dir/exports.map", SBPF_EXPORT_MAP)?
++}
+diff --git a/compiler/emit/emit_ir_tests.blood b/compiler/emit/emit_ir_tests.blood
+index ff6fde59..b74a7a76 100644
+--- a/compiler/emit/emit_ir_tests.blood
++++ b/compiler/emit/emit_ir_tests.blood
+@@ -2618,3 +2618,13 @@ test "emit_ir_local_inputs matches whole-file guards and directives without allo
+         assert got.len() == 1u64 && got[0u64].path == "x.h" && got[0u64].guarded
+     }
+ }
++
++test "emit_ir: a Solana program's bootstrap.sh links program.so with platform-tools and treats every diagnostic as a failure" {
++    let script = emit_ir_bootstrap_sbpf()
++    assert script.starts_with("#!/bin/sh\n") && !script.contains("LINK_TARGET")
++    assert script.contains("LLD=$${LLD:-$$(dirname \"$$(command -v \"$$CC\")\")/ld.lld}")
++    assert script.contains("--lto-emit-llvm") && script.contains("-T program.ld --version-script=exports.map")
++    assert script.contains("*GlobalTLSAddress*)") && script.contains("a Solana program has no allocator")
++    assert SBPF_LINKER_SCRIPT.contains(".rodata 0x000000000 :") && SBPF_LINKER_SCRIPT.contains(".text 0x100000000 : SUBALIGN(8)")
++    assert SBPF_EXPORT_MAP == "{ global: entrypoint; local: *; };\n"
++}
+-- 
+2.43.0
+
