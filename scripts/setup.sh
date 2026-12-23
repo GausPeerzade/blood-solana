@@ -26,8 +26,18 @@ case "$(uname -s)-$(uname -m)" in
     solana_file=solana-release-x86_64-unknown-linux-gnu.tar.bz2
     solana_sum=5c9599d7fa397375df69d58e8d4f550ee45463dd6d1ecad9e5a1f053ce8e0933
     ;;
+  Darwin-arm64)
+    blood_file=blood-$BLOOD-macos-arm64.tar.gz
+    blood_sum=7cbb55dae59d7224e2d1fb1c6a204a4d360105c258f7a8a0e463637ced922128
+    tools_file=platform-tools-osx-aarch64.tar.bz2
+    tools_sum=41a3910ad9409f4291816e53edf5a512e0791adc95cc38c21dc93df1f1934387
+    if [ -n "$with_solana" ]; then
+      echo "setup: --with-solana is pinned only for Linux on x86-64 so far" >&2
+      exit 1
+    fi
+    ;;
   *)
-    echo "setup: only Linux on x86-64 is pinned and tested so far, not $(uname -s) on $(uname -m)" >&2
+    echo "setup: only Linux on x86-64 and macOS on arm64 are pinned so far, not $(uname -s) on $(uname -m)" >&2
     exit 1
     ;;
 esac
@@ -40,7 +50,12 @@ trap 'rm -rf "$work"' EXIT
 fetch() {
   echo "setup: downloading $2"
   curl --proto '=https' --fail --location --silent --show-error --retry 3 -o "$work/$2" "$1"
-  echo "$3  $work/$2" | sha256sum --check --quiet
+  # macOS has shasum, and not always sha256sum.
+  if command -v sha256sum >/dev/null; then sum=$(sha256sum "$work/$2"); else sum=$(shasum -a 256 "$work/$2"); fi
+  if [ "${sum%% *}" != "$3" ]; then
+    echo "setup: $2 has the wrong SHA-256: ${sum%% *}" >&2
+    exit 1
+  fi
 }
 
 if [ ! -x "$home/blood/bin/blood" ]; then
