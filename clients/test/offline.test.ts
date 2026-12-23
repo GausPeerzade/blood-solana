@@ -90,16 +90,18 @@ describe("Anchor's library reads the same IDL", () => {
   test("lending_app: an instruction, and an account with a negative number", async () => {
     const programAddress = await someone();
     const { methods, coder } = program("lending_app", programAddress);
-    const [reserve, authority] = [await someone(), await someone()];
+    const [market, oracle] = [await someone(), await generateKeyPairSigner()];
     same(
-      await methods.assess!(new BN(5), new BN(6)).accounts({ reserve: key(reserve) }).instruction(),
-      lending.getAssessInstruction({ reserve, collateral: 5, debtShares: 6 }, { programAddress }),
+      await methods.setPrice!(new BN(5)).accounts({ oracle: key(oracle.address), market: key(market) }).instruction(),
+      lending.getSetPriceInstruction({ oracle, market, price: 5 }, { programAddress }),
     );
-    const bytes = lending.getReserveEncoder().encode({
-      bump: 11, authority, id: 12, reported: 13, reportedIndex: 14,
-      available: 1, borrowed: 2, index: 3, updated: -4, baseRate: 5, slopeBelow: 6, slopeAbove: 7, kink: 8, loanToValue: 9, price: 10,
+    const [creator, loanMint, collateralMint, loanVault, collateralVault] = [await someone(), await someone(), await someone(), await someone(), await someone()];
+    const bytes = lending.getMarketEncoder().encode({
+      bump: 11, cash: 1, supplyShares: 2, debtShares: 3, index: 4, updated: -5, price: 6, priced: 7,
+      creator, id: 12, loanMint, collateralMint, loanVault, collateralVault, oracle: oracle.address, priceUnit: 13, priceLasts: 14,
+      baseRate: 15, slopeBelow: 16, slopeAbove: 17, kink: 18, loanToValue: 19, liquidationThreshold: 20, liquidationBonus: 21,
     });
-    const read = coder.accounts.decode("reserve", Buffer.from(bytes));
-    assert.deepEqual([read.available.toNumber(), read.updated.toNumber(), read.authority.toBase58(), read.id.toNumber()], [1, -4, authority, 12]);
+    const read = coder.accounts.decode("market", Buffer.from(bytes));
+    assert.deepEqual([read.cash.toNumber(), read.updated.toNumber(), read.oracle.toBase58(), read.liquidationBonus.toNumber()], [1, -5, oracle.address, 21]);
   });
 });

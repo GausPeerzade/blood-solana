@@ -126,62 +126,116 @@ test("amm_app: create, add, swap, remove", async () => {
   assert.deepEqual(await chain.held(vaultA, vaultB, userA, userB, userShares), [1_000_000n - outA, 3_600_000n - out - outB, outA, 1_400_000n + out + outB, 899_000n]);
 });
 
-test("lending_app: init, assess, update, close", async () => {
-  const app = at("lending_app");
-  const authority = await chain.signer();
-  const one = 1_000_000_000n;
-  const id = 7;
-  const terms = { baseRate: one / 50n, slopeBelow: one / 10n, slopeAbove: one, kink: (one * 8n) / 10n, loanToValue: (one * 75n) / 100n };
-  await chain.send(await lending.getInitReserveInstructionAsync({
-    authority, id, available: 400n * one, borrowed: 600n * one, price: 25n * one, ...terms,
-  }, app));
+/** Terms of a market in which whole tokens of the collateral, with 6 decimals, have a price: 75% to borrow, 80% to be liquidated at. */
+const one = 1_000_000_000n;
+const terms = {
+  priceUnit: 1_000_000n, priceLasts: 600n, baseRate: one, slopeBelow: one, slopeAbove: 8n * one, kink: (one * 8n) / 10n,
+  loanToValue: (one * 75n) / 100n, liquidationThreshold: (one * 80n) / 100n, liquidationBonus: (one * 5n) / 100n,
+};
 
-  const [reserve, bump] = await lending.findReservePda({ authority: authority.address, id }, app);
-  const start = (await lending.fetchReserve(chain.rpc, reserve, fresh)).data;
-  const index = 1_000_000_000_000n;
+test("lending_app: lend, borrow, earn interest, repay, leave, and a liquidation with a loss", async () => {
+  const app = at("lending_app");
+  const token = 1_000_000n;
+  const [creator, oracle, lender, borrower, liquidator] = await Promise.all([1, 2, 3, 4, 5].map(() => chain.signer())) as [KeyPairSigner, KeyPairSigner, KeyPairSigner, KeyPairSigner, KeyPairSigner];
+  const [loanMint, collateralMint] = [await chain.mint(), await chain.mint()];
+  const id = 7;
+  await chain.send(await lending.getCreateMarketInstructionAsync({ creator, id, loanMint, collateralMint, oracle: oracle.address, ...terms }, app));
+
+  const [market, bump] = await lending.findMarketPda({ creator: creator.address, id }, app);
+  const [[loanVault], [collateralVault]] = await Promise.all([lending.findLoanVaultPda({ market }, app), lending.findCollateralVaultPda({ market }, app)]);
+  const books = async () => (await lending.fetchMarket(chain.rpc, market, fresh)).data;
+  const start = await books();
   assert.deepEqual({ ...start, discriminator: [...start.discriminator] }, {
-    discriminator: [1], bump, authority: authority.address, id: 7n, reported: 600n * one, reportedIndex: index,
-    available: 400n * one, borrowed: 600n * one, index, updated: start.updated, ...terms, price: 25n * one,
+    discriminator: [1], bump, cash: 0n, supplyShares: 0n, debtShares: 0n, index: 1_000_000_000_000n, updated: start.updated, price: 0n, priced: 0n,
+    creator: creator.address, id: 7n, loanMint, collateralMint, loanVault, collateralVault, oracle: oracle.address, ...terms,
   });
 
-  // 1 of collateral at 25, of which 75% can be borrowed, does not cover 20.
-  const large = lending.getAssessInstruction({ reserve, collateral: one, debtShares: 20n * one }, app);
-  assert.equal(await chain.refusal(app.programAddress, large), lending.LENDING_APP_ERROR__LOAN_TOO_LARGE);
+  const lenderLoan = await chain.tokens(loanMint, lender.address, 1_000_000n * token);
+  const borrowerLoan = await chain.tokens(loanMint, borrower.address, 100n * token);
+  const borrowerCollateral = await chain.tokens(collateralMint, borrower.address, 50_000n * token);
+  const liquidatorLoan = await chain.tokens(loanMint, liquidator.address, 1_000_000n * token);
+  const liquidatorCollateral = await chain.tokens(collateralMint, liquidator.address, 0n);
 
-  while ((await chain.clock()) <= start.updated) await new Promise((resolve) => setTimeout(resolve, 400));
-  const assess = lending.getAssessInstruction({ reserve, collateral: one, debtShares: 15n * one }, app);
-  await chain.send(assess);
-  const later = (await lending.fetchReserve(chain.rpc, reserve, fresh)).data;
-  assert.ok(later.updated > start.updated && later.index > start.index && later.borrowed > start.borrowed);
+  const place = async (owner: KeyPairSigner) => (await lending.findPositionPda({ market, owner: owner.address }, app))[0];
+  const [lent, owes] = [await place(lender), await place(borrower)];
+  const lamports = await chain.lamports(borrower.address);
+  await chain.send(await lending.getOpenPositionInstructionAsync({ owner: lender, market }, app), await lending.getOpenPositionInstructionAsync({ owner: borrower, market }, app));
 
-  const report = { reserve, available: 500n * one, borrowed: 500n * one, price: 26n * one };
-  const stranger: KeyPairSigner = await chain.signer();
-  assert.match(String(await chain.refusal(app.programAddress, assess, lending.getUpdateInstruction({ authority: stranger, ...report }, app))), /InvalidAccountData|invalid account data/i);
-  // Interest comes up to date in the same transaction.
-  await chain.send(assess, lending.getUpdateInstruction({ authority, ...report }, app));
-  const now = (await lending.fetchReserve(chain.rpc, reserve, fresh)).data;
-  assert.deepEqual([now.available, now.borrowed, now.price, now.loanToValue], [500n * one, 500n * one, 26n * one, terms.loanToValue]);
+  const lends = { owner: lender, market, position: lent, loanVault, ownerLoan: lenderLoan };
+  await chain.send(lending.getDepositInstruction({ ...lends, most: 900_000n * token, leastShares: 900_000n * token }, app));
+  const locking = { owner: borrower, market, position: owes, collateralVault, ownerCollateral: borrowerCollateral };
+  await chain.send(lending.getAddCollateralInstruction({ ...locking, amount: 40_000n * token }, app));
 
-  await chain.send(lending.getCloseInstruction({ authority, reserve }, app));
-  assert.equal((await lending.fetchMaybeReserve(chain.rpc, reserve, fresh)).exists, false);
+  // Nothing can be borrowed before there is a price, and only the oracle gives one.
+  const borrow = (amount: bigint) => lending.getBorrowInstruction({ owner: borrower, market, position: owes, loanVault, ownerLoan: borrowerLoan, amount }, app);
+  assert.equal(await chain.refusal(app.programAddress, borrow(1n)), lending.LENDING_APP_ERROR__PRICE_IS_OLD);
+  const report = (signer: KeyPairSigner, price: bigint) => lending.getSetPriceInstruction({ oracle: signer, market, price }, app);
+  assert.match(String(await chain.refusal(app.programAddress, report(creator, 25n * token))), /InvalidAccountData|invalid account data/i);
+  await chain.send(report(oracle, 25n * token));
+
+  // 40,000 at 25 are worth a million, of which 75% can be borrowed.
+  assert.equal(await chain.refusal(app.programAddress, borrow(750_001n * token)), lending.LENDING_APP_ERROR__LOAN_TOO_LARGE);
+  await chain.send(borrow(700_000n * token));
+  assert.deepEqual(await chain.held(loanVault, borrowerLoan, collateralVault), [200_000n * token, 700_100n * token, 40_000n * token]);
+  const leaving = { ...lends, shares: 900_000n * token, least: 0 };
+  assert.equal(await chain.refusal(app.programAddress, lending.getWithdrawInstruction(leaving, app)), lending.LENDING_APP_ERROR__ALL_LENT_OUT);
+  const liquidate = (most: bigint, leastCollateral = 0n) => lending.getLiquidateInstruction({
+    liquidator, market, position: owes, loanVault, collateralVault, liquidatorLoan, liquidatorCollateral, most, leastCollateral,
+  }, app);
+  assert.equal(await chain.refusal(app.programAddress, liquidate(token)), lending.LENDING_APP_ERROR__LOAN_IS_COVERED);
+
+  // Interest, by the program's own numbers.
+  const before = await books();
+  while ((await chain.clock()) <= before.updated + 1n) await new Promise((resolve) => setTimeout(resolve, 400));
+  await chain.send(lending.getRepayInstruction({ payer: borrower, market, position: owes, loanVault, payerLoan: borrowerLoan, most: 100_000n * token }, app));
+  const after = await books();
+  assert.ok(after.updated > before.updated && after.index > before.index);
+  const debt = (b: typeof after) => (b.debtShares * b.index + 999_999_999_999n) / 1_000_000_000_000n;
+  assert.ok(debt(after) > 600_000n * token && debt(after) < 600_001n * token);
+  assert.equal((await chain.held(loanVault))[0], after.cash);
+
+  // The price falls to 15, so 600,000 are worth less than what is owed: all of the collateral goes, and the lender loses the rest.
+  await chain.send(report(oracle, 15n * token));
+  await chain.send(liquidate(1_000_000n * token, 40_000n * token));
+  const lost = await books();
+  const paid = (600_000n * token * 100n + 104n) / 105n;
+  assert.deepEqual([lost.debtShares, lost.cash], [0n, after.cash + paid]);
+  assert.deepEqual(await chain.held(collateralVault, liquidatorCollateral, liquidatorLoan), [0n, 40_000n * token, 1_000_000n * token - paid]);
+
+  // The lender leaves with all there is, and the empty positions end.
+  await chain.send(lending.getWithdrawInstruction(leaving, app), lending.getClosePositionInstruction({ owner: lender, position: lent }, app));
+  const [left, back] = await chain.held(loanVault, lenderLoan) as [bigint, bigint];
+  assert.ok(left <= 1n && back === 100_000n * token + lost.cash - left && back < 1_000_000n * token);
+  await chain.send(lending.getClosePositionInstruction({ owner: borrower, position: owes }, app));
+  assert.equal((await lending.fetchMaybePosition(chain.rpc, owes, fresh)).exists, false);
+  assert.equal(await chain.lamports(borrower.address), lamports);
 });
 
 test("Anchor's library uses a program by the same IDL", async () => {
   const { BN, web3 } = anchor;
   const wallet = new anchor.Wallet(web3.Keypair.generate());
-  await chain.fund(address(wallet.publicKey.toBase58()));
+  const owner = address(wallet.publicKey.toBase58());
+  await chain.fund(owner);
   const provider = new anchor.AnchorProvider(new web3.Connection(url, "confirmed"), wallet, { commitment: "confirmed" });
   const { methods, account, programId } = new anchor.Program(idl("lending_app", at("lending_app").programAddress), provider);
+  const key = (a: Address) => new web3.PublicKey(a);
 
-  // Anchor finds the reserve's address, the authority and the system program by itself.
-  const one = new BN(1_000_000_000);
-  await methods.initReserve!(new BN(8), one, one, new BN(0), new BN(0), new BN(0), one.divn(2), one.divn(2), one).rpc();
-  const seeds = [Buffer.from("reserve"), wallet.publicKey.toBuffer(), new BN(8).toArrayLike(Buffer, "le", 8)];
-  const [reserve] = web3.PublicKey.findProgramAddressSync(seeds, programId);
-  const read = await (account as Record<string, { fetch(at: typeof reserve): Promise<Record<string, any>> }>).reserve!.fetch(reserve);
-  assert.deepEqual([read.authority.toBase58(), read.id.toNumber(), read.price.eq(one)], [wallet.publicKey.toBase58(), 8, true]);
+  // Anchor finds the market, its vaults, the owner and the programs by itself, and later what the market says.
+  const [loanMint, collateralMint] = [await chain.mint(), await chain.mint()];
+  const numbers = Object.values(terms).map((n) => new BN(n.toString()));
+  await methods.createMarket!(new BN(8), wallet.publicKey, ...numbers).accounts({ loanMint: key(loanMint), collateralMint: key(collateralMint) }).rpc();
+  const seeds = [Buffer.from("market"), wallet.publicKey.toBuffer(), new BN(8).toArrayLike(Buffer, "le", 8)];
+  const [market] = web3.PublicKey.findProgramAddressSync(seeds, programId);
+  const [position] = web3.PublicKey.findProgramAddressSync([Buffer.from("position"), market.toBuffer(), wallet.publicKey.toBuffer()], programId);
+  const read = async (what: string, at: typeof market) => (account as Record<string, { fetch(at: typeof market): Promise<Record<string, any>> }>)[what]!.fetch(at);
+  assert.equal((await read("market", market)).loanMint.toBase58(), loanMint);
 
-  await assert.rejects(methods.assess!(one, one).accounts({ reserve }).rpc(), /custom program error: 0x2/);
-  await methods.close!().accounts({ reserve }).rpc();
-  assert.equal(await provider.connection.getAccountInfo(reserve), null);
+  await methods.openPosition!().accounts({ market }).rpc();
+  const ownerLoan = key(await chain.tokens(loanMint, owner, 1000n));
+  await methods.deposit!(new BN(1000), new BN(1000)).accounts({ position, ownerLoan }).rpc();
+  assert.equal((await read("position", position)).supplyShares.toNumber(), 1000);
+  await assert.rejects(methods.withdraw!(new BN(1001), new BN(0)).accounts({ position, ownerLoan }).rpc(), /custom program error: 0x1776/);
+  await methods.withdraw!(new BN(1000), new BN(1000)).accounts({ position, ownerLoan }).rpc();
+  await methods.closePosition!().accounts({ position }).rpc();
+  assert.equal(await provider.connection.getAccountInfo(position), null);
 });
