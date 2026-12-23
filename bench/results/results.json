@@ -5,7 +5,7 @@
     "version": 0,
     "file_bytes": 3528,
     "instructions": 324,
-    "rebuild_ms": 169,
+    "rebuild_ms": 282,
     "cases_passed": 10,
     "differs": [],
     "measured": [
@@ -24,7 +24,7 @@
     "version": 0,
     "file_bytes": 3584,
     "instructions": 331,
-    "rebuild_ms": 174,
+    "rebuild_ms": 265,
     "cases_passed": 10,
     "differs": [],
     "measured": [
@@ -43,7 +43,7 @@
     "version": 0,
     "file_bytes": 3584,
     "instructions": 331,
-    "rebuild_ms": 148,
+    "rebuild_ms": 275,
     "cases_passed": 10,
     "differs": [],
     "measured": [
@@ -62,7 +62,7 @@
     "version": 3,
     "file_bytes": 200,
     "instructions": 2,
-    "rebuild_ms": 1101,
+    "rebuild_ms": 1492,
     "cases_passed": 1,
     "differs": [],
     "measured": [
@@ -81,7 +81,7 @@
     "version": 3,
     "file_bytes": 200,
     "instructions": 2,
-    "rebuild_ms": 280,
+    "rebuild_ms": 188,
     "cases_passed": 1,
     "differs": [],
     "measured": [
@@ -100,7 +100,7 @@
     "version": 3,
     "file_bytes": 200,
     "instructions": 2,
-    "rebuild_ms": 128,
+    "rebuild_ms": 208,
     "cases_passed": 1,
     "differs": [],
     "measured": [
@@ -119,7 +119,7 @@
     "version": 3,
     "file_bytes": 7712,
     "instructions": 771,
-    "rebuild_ms": 323,
+    "rebuild_ms": 545,
     "cases_passed": 1,
     "differs": [],
     "measured": [
@@ -138,7 +138,7 @@
     "version": 3,
     "file_bytes": 30688,
     "instructions": 3063,
-    "rebuild_ms": 440,
+    "rebuild_ms": 852,
     "cases_passed": 1,
     "differs": [],
     "measured": [
@@ -157,7 +157,7 @@
     "version": 3,
     "file_bytes": 496,
     "instructions": 34,
-    "rebuild_ms": 1084,
+    "rebuild_ms": 1441,
     "cases_passed": 10,
     "differs": [],
     "measured": [
@@ -172,11 +172,30 @@
   },
   {
     "group": "counter",
+    "label": "Blood, declared checks",
+    "version": 3,
+    "file_bytes": 496,
+    "instructions": 34,
+    "rebuild_ms": 2524,
+    "cases_passed": 10,
+    "differs": [],
+    "measured": [
+      {
+        "case": "adds one",
+        "units": 29,
+        "own_units": 29,
+        "stack_bytes": 0,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "counter",
     "label": "Bare Rust",
     "version": 3,
     "file_bytes": 504,
     "instructions": 35,
-    "rebuild_ms": 127,
+    "rebuild_ms": 173,
     "cases_passed": 10,
     "differs": [],
     "measured": [
@@ -195,7 +214,7 @@
     "version": 3,
     "file_bytes": 504,
     "instructions": 35,
-    "rebuild_ms": 156,
+    "rebuild_ms": 160,
     "cases_passed": 10,
     "differs": [],
     "measured": [
@@ -214,7 +233,7 @@
     "version": 3,
     "file_bytes": 8216,
     "instructions": 828,
-    "rebuild_ms": 302,
+    "rebuild_ms": 474,
     "cases_passed": 10,
     "differs": [],
     "measured": [
@@ -233,7 +252,7 @@
     "version": 3,
     "file_bytes": 89736,
     "instructions": 8623,
-    "rebuild_ms": 597,
+    "rebuild_ms": 1327,
     "cases_passed": 5,
     "differs": [
       {
@@ -278,7 +297,7 @@
     "version": 3,
     "file_bytes": 728,
     "instructions": 62,
-    "rebuild_ms": 854,
+    "rebuild_ms": 1023,
     "cases_passed": 8,
     "differs": [],
     "measured": [
@@ -304,7 +323,7 @@
     "version": 3,
     "file_bytes": 1000,
     "instructions": 97,
-    "rebuild_ms": 122,
+    "rebuild_ms": 156,
     "cases_passed": 8,
     "differs": [],
     "measured": [
@@ -330,7 +349,7 @@
     "version": 3,
     "file_bytes": 1000,
     "instructions": 97,
-    "rebuild_ms": 263,
+    "rebuild_ms": 174,
     "cases_passed": 8,
     "differs": [],
     "measured": [
@@ -356,7 +375,7 @@
     "version": 3,
     "file_bytes": 872,
     "instructions": 82,
-    "rebuild_ms": 134,
+    "rebuild_ms": 179,
     "cases_passed": 8,
     "differs": [],
     "measured": [
@@ -382,7 +401,7 @@
     "version": 3,
     "file_bytes": 8560,
     "instructions": 874,
-    "rebuild_ms": 860,
+    "rebuild_ms": 484,
     "cases_passed": 8,
     "differs": [],
     "measured": [
@@ -408,7 +427,7 @@
     "version": 3,
     "file_bytes": 80304,
     "instructions": 7527,
-    "rebuild_ms": 515,
+    "rebuild_ms": 1053,
     "cases_passed": 6,
     "differs": [
       {
@@ -445,7 +464,7 @@
     "version": 3,
     "file_bytes": 456,
     "instructions": 33,
-    "rebuild_ms": 858,
+    "rebuild_ms": 1167,
     "cases_passed": 5,
     "differs": [],
     "measured": [
@@ -471,7 +490,7 @@
     "version": 3,
     "file_bytes": 424,
     "instructions": 30,
-    "rebuild_ms": 124,
+    "rebuild_ms": 142,
     "cases_passed": 5,
     "differs": [],
     "measured": [
@@ -497,7 +516,7 @@
     "version": 3,
     "file_bytes": 424,
     "instructions": 30,
-    "rebuild_ms": 130,
+    "rebuild_ms": 171,
     "cases_passed": 5,
     "differs": [],
     "measured": [
@@ -523,7 +542,7 @@
     "version": 3,
     "file_bytes": 11312,
     "instructions": 1184,
-    "rebuild_ms": 299,
+    "rebuild_ms": 497,
     "cases_passed": 5,
     "differs": [],
     "measured": [
@@ -549,7 +568,7 @@
     "version": 3,
     "file_bytes": 31616,
     "instructions": 3144,
-    "rebuild_ms": 441,
+    "rebuild_ms": 864,
     "cases_passed": 5,
     "differs": [],
     "measured": [
@@ -575,7 +594,7 @@
     "version": 3,
     "file_bytes": 840,
     "instructions": 77,
-    "rebuild_ms": 1041,
+    "rebuild_ms": 1408,
     "cases_passed": 8,
     "differs": [],
     "measured": [
@@ -601,7 +620,7 @@
     "version": 3,
     "file_bytes": 896,
     "instructions": 82,
-    "rebuild_ms": 138,
+    "rebuild_ms": 155,
     "cases_passed": 8,
     "differs": [],
     "measured": [
@@ -627,7 +646,7 @@
     "version": 3,
     "file_bytes": 912,
     "instructions": 87,
-    "rebuild_ms": 126,
+    "rebuild_ms": 177,
     "cases_passed": 8,
     "differs": [],
     "measured": [
@@ -653,7 +672,7 @@
     "version": 3,
     "file_bytes": 8832,
     "instructions": 884,
-    "rebuild_ms": 302,
+    "rebuild_ms": 497,
     "cases_passed": 8,
     "differs": [],
     "measured": [
@@ -679,7 +698,7 @@
     "version": 3,
     "file_bytes": 83624,
     "instructions": 7860,
-    "rebuild_ms": 543,
+    "rebuild_ms": 1331,
     "cases_passed": 2,
     "differs": [
       {
@@ -736,7 +755,7 @@
     "version": 3,
     "file_bytes": 992,
     "instructions": 83,
-    "rebuild_ms": 835,
+    "rebuild_ms": 998,
     "cases_passed": 6,
     "differs": [],
     "measured": [
@@ -755,7 +774,7 @@
     "version": 3,
     "file_bytes": 888,
     "instructions": 84,
-    "rebuild_ms": 125,
+    "rebuild_ms": 166,
     "cases_passed": 6,
     "differs": [],
     "measured": [
@@ -774,7 +793,7 @@
     "version": 3,
     "file_bytes": 864,
     "instructions": 81,
-    "rebuild_ms": 129,
+    "rebuild_ms": 183,
     "cases_passed": 6,
     "differs": [],
     "measured": [
@@ -793,7 +812,7 @@
     "version": 3,
     "file_bytes": 48336,
     "instructions": 4898,
-    "rebuild_ms": 399,
+    "rebuild_ms": 753,
     "cases_passed": 6,
     "differs": [],
     "measured": [
@@ -812,7 +831,7 @@
     "version": 3,
     "file_bytes": 100712,
     "instructions": 9642,
-    "rebuild_ms": 580,
+    "rebuild_ms": 1448,
     "cases_passed": 3,
     "differs": [
       {
@@ -847,7 +866,7 @@
     "version": 3,
     "file_bytes": 1168,
     "instructions": 101,
-    "rebuild_ms": 880,
+    "rebuild_ms": 1584,
     "cases_passed": 6,
     "differs": [],
     "measured": [
@@ -866,7 +885,7 @@
     "version": 3,
     "file_bytes": 1096,
     "instructions": 106,
-    "rebuild_ms": 120,
+    "rebuild_ms": 196,
     "cases_passed": 6,
     "differs": [],
     "measured": [
@@ -885,7 +904,7 @@
     "version": 3,
     "file_bytes": 1072,
     "instructions": 103,
-    "rebuild_ms": 127,
+    "rebuild_ms": 253,
     "cases_passed": 6,
     "differs": [],
     "measured": [
@@ -904,7 +923,7 @@
     "version": 3,
     "file_bytes": 13152,
     "instructions": 1380,
-    "rebuild_ms": 313,
+    "rebuild_ms": 655,
     "cases_passed": 6,
     "differs": [],
     "measured": [
@@ -923,7 +942,7 @@
     "version": 3,
     "file_bytes": 100920,
     "instructions": 9858,
-    "rebuild_ms": 701,
+    "rebuild_ms": 1483,
     "cases_passed": 2,
     "differs": [
       {
@@ -963,7 +982,7 @@
     "version": 3,
     "file_bytes": 1296,
     "instructions": 117,
-    "rebuild_ms": 880,
+    "rebuild_ms": 1028,
     "cases_passed": 15,
     "differs": [],
     "measured": [
@@ -982,7 +1001,7 @@
     "version": 3,
     "file_bytes": 1464,
     "instructions": 152,
-    "rebuild_ms": 122,
+    "rebuild_ms": 163,
     "cases_passed": 15,
     "differs": [],
     "measured": [
@@ -1001,7 +1020,7 @@
     "version": 3,
     "file_bytes": 1296,
     "instructions": 131,
-    "rebuild_ms": 129,
+    "rebuild_ms": 171,
     "cases_passed": 15,
     "differs": [],
     "measured": [
@@ -1020,7 +1039,7 @@
     "version": 3,
     "file_bytes": 13712,
     "instructions": 1450,
-    "rebuild_ms": 317,
+    "rebuild_ms": 502,
     "cases_passed": 15,
     "differs": [],
     "measured": [
@@ -1039,7 +1058,7 @@
     "version": 3,
     "file_bytes": 103368,
     "instructions": 10149,
-    "rebuild_ms": 721,
+    "rebuild_ms": 1560,
     "cases_passed": 10,
     "differs": [
       {
@@ -1084,7 +1103,7 @@
     "version": 3,
     "file_bytes": 2224,
     "instructions": 236,
-    "rebuild_ms": 869,
+    "rebuild_ms": 971,
     "cases_passed": 14,
     "differs": [],
     "measured": [
@@ -1110,7 +1129,7 @@
     "version": 3,
     "file_bytes": 2024,
     "instructions": 216,
-    "rebuild_ms": 126,
+    "rebuild_ms": 175,
     "cases_passed": 14,
     "differs": [],
     "measured": [
@@ -1136,7 +1155,7 @@
     "version": 3,
     "file_bytes": 1912,
     "instructions": 209,
-    "rebuild_ms": 140,
+    "rebuild_ms": 197,
     "cases_passed": 14,
     "differs": [],
     "measured": [
@@ -1162,7 +1181,7 @@
     "version": 3,
     "file_bytes": 50000,
     "instructions": 5083,
-    "rebuild_ms": 405,
+    "rebuild_ms": 771,
     "cases_passed": 13,
     "differs": [
       {
@@ -1194,7 +1213,7 @@
     "version": 3,
     "file_bytes": 105248,
     "instructions": 10147,
-    "rebuild_ms": 607,
+    "rebuild_ms": 1382,
     "cases_passed": 5,
     "differs": [
       {
@@ -1266,7 +1285,7 @@
     "version": 3,
     "file_bytes": 4768,
     "instructions": 531,
-    "rebuild_ms": 927,
+    "rebuild_ms": 1103,
     "cases_passed": 16,
     "differs": [],
     "measured": [
@@ -1281,11 +1300,30 @@
   },
   {
     "group": "escrow",
+    "label": "Blood, declared checks",
+    "version": 3,
+    "file_bytes": 4224,
+    "instructions": 466,
+    "rebuild_ms": 1925,
+    "cases_passed": 16,
+    "differs": [],
+    "measured": [
+      {
+        "case": "settles",
+        "units": 3751,
+        "own_units": 496,
+        "stack_bytes": 128,
+        "heap_bytes": 344
+      }
+    ]
+  },
+  {
+    "group": "escrow",
     "label": "Bare Rust",
     "version": 3,
     "file_bytes": 4088,
     "instructions": 453,
-    "rebuild_ms": 139,
+    "rebuild_ms": 218,
     "cases_passed": 16,
     "differs": [],
     "measured": [
@@ -1304,7 +1342,7 @@
     "version": 3,
     "file_bytes": 4112,
     "instructions": 456,
-    "rebuild_ms": 155,
+    "rebuild_ms": 260,
     "cases_passed": 16,
     "differs": [],
     "measured": [
@@ -1323,7 +1361,7 @@
     "version": 3,
     "file_bytes": 26880,
     "instructions": 2993,
-    "rebuild_ms": 382,
+    "rebuild_ms": 700,
     "cases_passed": 16,
     "differs": [],
     "measured": [
@@ -1342,7 +1380,7 @@
     "version": 3,
     "file_bytes": 120144,
     "instructions": 12093,
-    "rebuild_ms": 913,
+    "rebuild_ms": 1806,
     "cases_passed": 4,
     "differs": [
       {
@@ -1422,7 +1460,7 @@
     "version": 3,
     "file_bytes": 5544,
     "instructions": 616,
-    "rebuild_ms": 917,
+    "rebuild_ms": 1135,
     "cases_passed": 30,
     "differs": [],
     "measured": [
@@ -1448,7 +1486,7 @@
     "version": 3,
     "file_bytes": 5392,
     "instructions": 601,
-    "rebuild_ms": 156,
+    "rebuild_ms": 219,
     "cases_passed": 30,
     "differs": [],
     "measured": [
@@ -1474,7 +1512,7 @@
     "version": 3,
     "file_bytes": 6096,
     "instructions": 677,
-    "rebuild_ms": 162,
+    "rebuild_ms": 272,
     "cases_passed": 30,
     "differs": [],
     "measured": [
@@ -1500,7 +1538,7 @@
     "version": 3,
     "file_bytes": 24888,
     "instructions": 2797,
-    "rebuild_ms": 363,
+    "rebuild_ms": 634,
     "cases_passed": 30,
     "differs": [],
     "measured": [
@@ -1526,7 +1564,7 @@
     "version": 3,
     "file_bytes": 117512,
     "instructions": 11807,
-    "rebuild_ms": 799,
+    "rebuild_ms": 1856,
     "cases_passed": 23,
     "differs": [
       {
@@ -1588,7 +1626,7 @@
     "version": 3,
     "file_bytes": 6376,
     "instructions": 717,
-    "rebuild_ms": 926,
+    "rebuild_ms": 1076,
     "cases_passed": 29,
     "differs": [],
     "measured": [
@@ -1614,7 +1652,7 @@
     "version": 3,
     "file_bytes": 6488,
     "instructions": 734,
-    "rebuild_ms": 137,
+    "rebuild_ms": 197,
     "cases_passed": 29,
     "differs": [],
     "measured": [
@@ -1640,7 +1678,7 @@
     "version": 3,
     "file_bytes": 6576,
     "instructions": 738,
-    "rebuild_ms": 149,
+    "rebuild_ms": 225,
     "cases_passed": 29,
     "differs": [],
     "measured": [
@@ -1666,7 +1704,7 @@
     "version": 3,
     "file_bytes": 19184,
     "instructions": 2106,
-    "rebuild_ms": 320,
+    "rebuild_ms": 531,
     "cases_passed": 29,
     "differs": [],
     "measured": [
@@ -1692,7 +1730,7 @@
     "version": 3,
     "file_bytes": 95296,
     "instructions": 9215,
-    "rebuild_ms": 583,
+    "rebuild_ms": 1270,
     "cases_passed": 26,
     "differs": [
       {
