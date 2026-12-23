@@ -1,11 +1,19 @@
-/// A lending reserve from start to finish: an authority sets one up and keeps it current, and anyone can
-/// ask whether a loan is covered. The interest and the answer are `lending.assess`, the benchmark
+/// A lending reserve from start to finish: an authority sets one up, keeps it current and closes it, and anyone
+/// can ask whether a loan is covered. The interest and the answer are `lending.assess`, the benchmark
 /// program's own code.
 ///
 /// A reserve is at `["reserve", authority, id]`. It keeps books and holds no tokens: `available` and
 /// `borrowed` are what the authority reports, as is the price, and nobody can deposit, borrow or repay
-/// here. A client that lends must trust the authority for all three. Amounts near 2^64 are the authority's to
-/// avoid: once their interest no longer fits, every instruction fails.
+/// here. A client that lends must trust the authority for all three.
+///
+/// `borrowed` is always the amount last reported, grown as the index has since, and rounded up once. Adding interest
+/// to it each time would add a unit for the rounding too, and anyone could do that every second. The index does round up
+/// each time, by at most two parts in 1e12: less than 0.01% in a year of doing it every second.
+///
+/// Once the index, or an amount with its interest, no longer fits in 64 bits, `Assess` fails and so does `Update`,
+/// which needs it. With rates of 10% that takes the index about 167 years, and with the highest less than two. Then
+/// only `Close` is left. A new reserve at the same address starts again from an index of 1, so whatever was
+/// counted in shares of the old one must be settled first.
 ///
 /// Numbers are those of `lending`: rates, kink, loan-to-value and price have 1e9 as 100% or 1.
 /// `Custom(2)` means that the loan is too large, and `Custom(3)` that interest is not up to date.
@@ -23,6 +31,9 @@ pub struct Reserve {
     bump: u8
     authority: solana.AddressRef
     id: u64
+    /// `borrowed` as the authority last reported it, and the index then.
+    reported: u64
+    reported_index: u64
     available: u64
     borrowed: u64
     index: u64
@@ -35,8 +46,8 @@ pub struct Reserve {
     price: u64
 }
 
-/// Where the reserve of `lending` begins: after `kind`, `bump`, `authority` and `id`.
-const BOOKS_AT: u64 = 1 + 1 + 32 + 8
+/// Where the reserve of `lending` begins: after `kind`, `bump`, `authority`, `id`, `reported` and `reported_index`.
+const BOOKS_AT: u64 = 1 + 1 + 32 + 8 + 8 + 8
 
 /// Sets up a reserve. Its interest starts now.
 @derive(solana.Check)
@@ -76,8 +87,15 @@ pub struct Update {
     price: u64
 }
 
+/// Ends a reserve and gives its lamports to the authority. It works in any state.
 @derive(solana.Check)
-pub enum Instruction { InitReserve(InitReserve), Assess(Assess), Update(Update) }
+pub struct Close {
+    @solana.Check(signer, writable, address: "reserve.authority") authority: solana.Account
+    @solana.Check(writable) reserve: solana.State<Reserve>
+}
+
+@derive(solana.Check)
+pub enum Instruction { InitReserve(InitReserve), Assess(Assess), Update(Update), Close(Close) }
 
 @inline
 priv fn init_reserve(c: solana.Context, a: InitReserve) needs { solana.Vm, solana.Cpi, solana.Sysvar } fails { solana.ProgramError } {
@@ -91,11 +109,19 @@ priv fn init_reserve(c: solana.Context, a: InitReserve) needs { solana.Vm, solan
     let bump = a.seeds.bump()
     let reserve = a.reserve.create(a.system, a.authority, c.program(), a.seeds)?
     Reserve.write(reserve.data(), Reserve {
-        kind: 1, bump, authority: a.authority.address(), id: a.id
+        kind: 1, bump, authority: a.authority.address(), id: a.id, reported: a.borrowed, reported_index: INDEX_ONE
         available: a.available, borrowed: a.borrowed, index: INDEX_ONE, updated: solana.Clock.get()?.unix_time
         base_rate: a.base_rate, slope_below: a.slope_below, slope_above: a.slope_above, kink: a.kink
         loan_to_value: a.loan_to_value, price: a.price
     })
+}
+
+@inline
+priv fn assess(a: Assess, loan: solana.Data) needs { solana.Vm, solana.Sysvar, solana.Output } fails { solana.ProgramError } {
+    let data = a.reserve.data()
+    lending.assess(data.after(BOOKS_AT), loan)?
+    let now = Reserve.read(data)
+    data.set_u64(BOOKS_AT + 8, solana.mul_div_up(now.reported, now.index, now.reported_index)?)
 }
 
 @inline
@@ -105,15 +131,24 @@ priv fn update(a: Update) needs { solana.Vm, solana.Sysvar } fails { solana.Prog
     if now.updated != solana.Clock.get()?.unix_time { fail .Custom(3) }
     if a.price == 0 { fail .InvalidArgument }
     let _ = a.available.checked_add(a.borrowed) ?? fail .ArithmeticOverflow
-    Reserve.write(data, Reserve { available: a.available, borrowed: a.borrowed, price: a.price, ..now })
+    Reserve.write(data, Reserve { available: a.available, borrowed: a.borrowed, price: a.price, reported: a.borrowed, reported_index: now.index, ..now })
+}
+
+@inline
+priv fn close(a: Close) needs { solana.Vm } fails { solana.ProgramError } {
+    let reserve = a.reserve.account()
+    let refund = a.authority.lamports().checked_add(reserve.lamports()) ?? fail .ArithmeticOverflow
+    reserve.close()
+    a.authority.set_lamports(refund)
 }
 
 fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi, solana.Sysvar, solana.Output } fails { solana.ProgramError } {
     match Instruction.load(c)? {
         .InitReserve(a) => init_reserve(c, a)?
         // `load` checked that the data after the tag is these two numbers.
-        .Assess(a) => lending.assess(a.reserve.data().after(BOOKS_AT), c.data().after(1))?
+        .Assess(a) => assess(a, c.data().after(1))?
         .Update(a) => update(a)?
+        .Close(a) => close(a)?
     }
 }
 

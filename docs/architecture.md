@@ -191,7 +191,7 @@ programs add the instructions that create and end that state, dispatch on one by
 |---|---|---|---|
 | `escrow_app` | make, take, cancel | `declared_escrow.settle`, which moves the money and closes the accounts | Several escrows for one maker |
 | `amm_app` | create, add liquidity, swap, remove liquidity | `amm.swap_output`, the price | Fees for others than the holders of shares, closing a pool |
-| `lending_app` | init reserve, assess, update | `lending.assess`, the interest and the loan's check | Tokens: it keeps books on amounts and a price that the authority reports |
+| `lending_app` | init reserve, assess, update, close | `lending.assess`, the interest and the loan's check | Tokens: it keeps books on amounts and a price that the authority reports |
 
 None of them supports Token-2022. The package of a benchmark program is used as a library, and its own
 entrypoint is not emitted, because nothing the application's `main` reaches calls it.
@@ -214,6 +214,11 @@ What they do about hostile input, each with a case that fails without it:
 - **Numbers that would stop a pool for good.** A deposit is refused when the shares would no longer fit in 64 bits.
 - **Interest skipped by an update.** The authority of a reserve can only report new amounts in the second in
   which interest was brought up to date.
+- **Interest asked for every second.** `lending_app` grows the last reported amount with the index, so that it is rounded
+  up once. Adding to the amount each time, as `lending` does, rounds up each time: on 1,000,000 units that
+  was 0.36% an hour for whoever wanted to do it.
+- **Numbers that would stop a reserve for good.** Once an index no longer fits in 64 bits nothing but `Close` works,
+  and it works in any state. A new reserve at the same address starts from an index of 1.
 
 ## Checks on every build
 

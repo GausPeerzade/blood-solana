@@ -905,19 +905,22 @@ def amm_app():
 def lending_app():
     rates = (20_000_000, 80_000_000, 1_000_000_000, 800_000_000)
     start = 1_700_000_000
-    size = 10 * 8 + 1 + 1 + 32 + 8
+    size = 1 + 1 + 32 + 3 * 8 + 10 * 8
 
-    def record(available, borrowed, index, updated, rates=rates, ltv=750_000_000, price=25 * ONE, kind=1, bump="bump:reserve", authority="authority"):
-        return [f"u8:{kind}", bump, f"key:{authority}", "u64:7"] + u64s(available, borrowed, index, updated, *rates, ltv, price)
+    def record(available, borrowed, index, updated, reported=None, rates=rates, ltv=750_000_000, price=25 * ONE, kind=1, bump="bump:reserve", authority="authority"):
+        """`reported` is the amount and the index of the last report, by default these."""
+        return [f"u8:{kind}", bump, f"key:{authority}", "u64:7"] + u64s(*(reported or (borrowed, index)), available, borrowed, index, updated, *rates, ltv, price)
 
-    def interest(available, borrowed, index, seconds):
+    def interest(available, borrowed, index, seconds, reported=None):
+        """The amount is what was reported, grown as the index has since: rounded up once, however often this runs."""
+        reported, since = reported or (borrowed, index)
         base, below, above, kink = rates
         if seconds and borrowed:
             use = borrowed * ONE // (available + borrowed)
             rate = base + (below * use // kink if use <= kink else below + above * (use - kink) // (ONE - kink))
             growth = ceil_div(rate * 1000 * seconds, YEAR)
-            borrowed += ceil_div(borrowed * growth, INDEX_ONE)
             index += ceil_div(index * growth, INDEX_ONE)
+            borrowed = ceil_div(reported * index, since)
         return borrowed, index
 
     def terms(id=7, available=600, borrowed=400, base=rates[0], below=rates[1], above=rates[2], kink=rates[3], ltv=750_000_000, price=25 * ONE):
@@ -954,8 +957,8 @@ def lending_app():
 
     names = {"mallory": plain | {"hidden": True}, "authority0": plain | {"name": "authority", "hidden": True}}
 
-    def reserve(*args, **more):
-        return {"pda": seeds, "owner": "program", "writable": True, "data": record(*args, **more)}
+    def reserve(*args, lamports=RENT, **more):
+        return {"pda": seeds, "owner": "program", "writable": True, "lamports": lamports, "data": record(*args, **more)}
 
     wrong_reserve = [
         ("a read-only reserve", "InvalidArgument", {"reserve": {"writable": False}}),
@@ -967,7 +970,7 @@ def lending_app():
     borrowed, index = interest(6 * 10**11, 4 * 10**11, INDEX_ONE, 86_400)
     debt = ceil_div(10**10 * index, INDEX_ONE)
     loan = {**names, "reserve": reserve(6 * 10**11, 4 * 10**11, INDEX_ONE, start)}
-    later = {"reserve": {"data": record(6 * 10**11, borrowed, index, now)}}
+    later = {"reserve": {"data": record(6 * 10**11, borrowed, index, now, (4 * 10**11, INDEX_ONE))}}
     out += broken("assess", ["u8:1"] + u64s(10**10, 10**10), loan, {"return_data": u64s(debt), "after": later}, wrong_reserve + [
         ("a loan that is too large", "Custom(2)", ["u8:1"] + u64s(10, 10**10)),
         ("short data", "InvalidInstructionData", ["u8:1"] + u64s(1)),
@@ -976,7 +979,26 @@ def lending_app():
     out.append(case("assess: only adds the interest", now=now, data=["u8:1"] + u64s(0, 0), accounts=[{"name": k, **r} for k, r in loan.items()], return_data=u64s(0), after=later))
     out.append(case("assess: refuses a clock that went back", now=start - 1, data=["u8:1"] + u64s(0, 0), accounts=[{"name": k, **r} for k, r in loan.items()], expect="InvalidAccountData"))
 
-    fresh = {**names, "authority": {"name": "authority", "again": True, "signer": True}, "reserve": reserve(6 * 10**11, borrowed, index, now)}
+    # A million units, and someone who adds the interest every second for an hour.
+    first = (10**6, INDEX_ONE)
+    slow, slow_index = interest(10**6, *first, 3600)
+    amount, at = first
+    for second in range(3600):
+        before = amount, at
+        amount, at = interest(10**6, amount, at, 1, first)
+        if second in (0, 1, 3599):
+            out.append(case(f"assess: second {second + 1} of an hour in which every second is asked for", now=start + second + 1, data=["u8:1"] + u64s(0, 0), return_data=u64s(0),
+                            accounts=[{"name": k, **r} for k, r in (names | {"reserve": reserve(10**6, *before, start + second, first)}).items()],
+                            after={"reserve": {"data": record(10**6, amount, at, start + second + 1, first)}}))
+    # The growth and the index are both rounded up each time, by at most a part in 1e12.
+    assert 0 <= amount - slow <= 1 and 0 <= at - slow_index <= 2 * 3600 + 100
+    old, old_index = 777_777_777, 1_111_111_111_111
+    grown, grown_index = interest(10**9, 10**9, 1_428_571_428_570, 1000, (old, old_index))
+    out.append(case("assess: grows what was last reported, not what is shown", now=now, data=["u8:1"] + u64s(0, 0), return_data=u64s(0),
+                    accounts=[{"name": k, **r} for k, r in (names | {"reserve": reserve(10**9, 10**9, 1_428_571_428_570, now - 1000, (old, old_index))}).items()],
+                    after={"reserve": {"data": record(10**9, grown, grown_index, now, (old, old_index))}}))
+
+    fresh = {**names, "authority": {"name": "authority", "again": True, "signer": True}, "reserve": reserve(6 * 10**11, borrowed, index, now, (4 * 10**11, INDEX_ONE))}
     ask = ["u8:2"] + u64s(5 * 10**11, 5 * 10**11, 26 * ONE)
     out += broken("update", ask, fresh, {"after": {"reserve": {"data": record(5 * 10**11, 5 * 10**11, index, now, price=26 * ONE)}}}, wrong_reserve + [
         ("an unsigned authority", "MissingRequiredSignature", {"authority": {"name": "authority", "again": True}}),
@@ -987,7 +1009,17 @@ def lending_app():
         ("short data", "InvalidInstructionData", ask[:-1]),
         ("long data", "InvalidInstructionData", ask + ["u8:0"]),
     ], now=now)
-    out.append(case("refuses an unknown instruction", expect="InvalidInstructionData", data=["u8:3"]))
+    # The index no longer fits after one more second: nothing else works on this reserve.
+    full = {**names, "authority": {"name": "authority", "again": True, "signer": True, "writable": True}, "reserve": reserve(1, 10**9, TOP - 1, start, (10**9, INDEX_ONE), lamports=RENT)}
+    out.append(case("assess: fails when the index no longer fits", now=now, expect="ArithmeticOverflow", data=["u8:1"] + u64s(0, 0), accounts=[{"name": k, **r} for k, r in full.items() if k != "authority"]))
+    out.append(case("update: fails when the index no longer fits", now=now, expect="Custom(3)", data=ask, accounts=[{"name": k, **r} for k, r in full.items()]))
+    out += broken("close", ["u8:3"], full, {"after": {"reserve": {"exists": False}, "authority": {"lamports": 2 * RENT}}}, wrong_reserve + [
+        ("an unsigned authority", "MissingRequiredSignature", {"authority": {"name": "authority", "again": True, "writable": True}}),
+        ("a read-only authority", "InvalidArgument", {"authority": {"name": "authority", "again": True, "signer": True}}),
+        ("another authority", "InvalidAccountData", {"authority": {"name": "stranger", "signer": True, "writable": True, **plain}}),
+        ("too few accounts", "NotEnoughAccountKeys", {"reserve": {"drop": True}}),
+    ], now=now)
+    out.append(case("refuses an unknown instruction", expect="InvalidInstructionData", data=["u8:4"]))
     write("lending_app", out)
 
 
