@@ -15,6 +15,8 @@ macOS on Apple silicon.
 - **`blood-solana`:** `init`, `build`, `test`, `benchmark`, `compare`, `verify`, `idl` and `deploy`, written in Blood. Only the helper that runs Solana's VM is Rust.
 - **Clients:** an Anchor IDL from the declarations, and TypeScript clients from that with Codama.
 - **Benchmarks:** twelve programs, each also in bare Rust, Pinocchio, native Rust and Anchor, on the same tests.
+- **Searches for mistakes:** random uses of the applications against a model of their specification, hostile accounts, random instructions on every
+  implementation of a program, and proofs of the money formulas with Z3.
 - **Applications:** an escrow, a pool and a lending market with prices from Pyth, from their first instruction to their last.
 - **A native sBPF target for the Blood compiler,** as a patch that is not part of Blood.
 
