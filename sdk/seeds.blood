@@ -135,7 +135,7 @@ pub fn Seeds.require(s: Seeds, program: AddressRef, account: Account) needs { Vm
 /// Never use it to accept an address that only receives something, such as a deposit to an account the
 /// system program owns. About half of all bumps give an address on the curve, which this program can
 /// never sign for: what is sent there is lost. Use `require`.
-@inline
+@inline(always)
 @overflow(wrap)
 pub fn Seeds.require_owned_or_signed(s: Seeds, program: AddressRef, account: Account) needs { Vm, Pda } fails { ProgramError } {
     seeds_current(s)
