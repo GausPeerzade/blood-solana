@@ -158,3 +158,19 @@ test "declared accounts describe themselves" {
     let first = r#"{"instructions":[{"name":"take_all","discriminator":[9],"docs":["Takes what is \"left\", é included."],"#.concat(TAKE).concat(TestPool.describe())
     assert TestCall.describe() == first.concat(r#"]},{"name":"ping","discriminator":[1],"accounts":[],"args":[],"types":[]}]}"#)
 }
+
+fn squares_to_at_most(x: u64, a: u64, b: u64) -> bool {
+    let (square, product) = (x.mul_wide(x), a.mul_wide(b))
+    square.hi < product.hi || (square.hi == product.hi && square.lo <= product.lo)
+}
+
+test "mul_sqrt is the exact floor of the root" (seed: u64, mut random: std.Tape) {
+    for i in 0..200 {
+        let a = pick_wide(mut random)
+        // Squares, and their neighbours, are where a root is off by one.
+        let b = match i % 4 { 0 => a, 1 => a.wrapping_add(1), 2 => a.wrapping_sub(1), _ => pick_wide(mut random) }
+        let x = mul_sqrt(a, b)
+        assert squares_to_at_most(x, a, b)
+        assert x == std.u64.MAX || !squares_to_at_most(x + 1, a, b)
+    }
+}

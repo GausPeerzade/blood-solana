@@ -1,4 +1,6 @@
-/// What shares are worth, over random pools. `cases.toml` tests the whole program.
+/// What shares are worth, over random pools and random orders of use. `cases.toml` tests the whole program.
+///
+/// The expectations here are about who holds what afterwards. None repeats a formula of the program.
 namespace amm_app
 
 fn pick_amount(mut random: std.Tape, most_bits: u64) -> u64 {
@@ -7,45 +9,156 @@ fn pick_amount(mut random: std.Tape, most_bits: u64) -> u64 {
     random.pick((1 << bits) - 1) + 1
 }
 
-/// Whether `a / b >= c / d`, exactly.
+/// Whether `a * b >= c * d`, exactly.
 fn at_least(a: u64, b: u64, c: u64, d: u64) -> bool {
-    let left = a.mul_wide(d)
-    let right = c.mul_wide(b)
+    let left = a.mul_wide(b)
+    let right = c.mul_wide(d)
     left.hi > right.hi || (left.hi == right.hi && left.lo >= right.lo)
 }
 
-test "a deposit never makes a share worth less, and pays no more than its limits" (seed: u64, mut random: std.Tape) {
+/// A pool and what one actor holds.
+@derive(Copy)
+struct Books { a: u64, b: u64, supply: u64, fee: u64 }
+@derive(Copy)
+struct Actor { a: u64, b: u64, shares: u64 }
+
+/// Pays both tokens in, or changes nothing. Says whether it did.
+fn add(mut pool: Books, mut who: Actor, most_a: u64, most_b: u64) -> bool {
+    let got = try deposit(pool.a, pool.b, pool.supply + LOCKED, most_a, most_b)
+    let .Ok((shares, a, b)) = got else { return false }
+    assert shares > 0 && a <= most_a && b <= most_b
+    if a > who.a || b > who.b { return false }
+    who = Actor { a: who.a - a, b: who.b - b, shares: who.shares + shares }
+    pool = Books { a: pool.a + a, b: pool.b + b, supply: pool.supply + shares, ..pool }
+    true
+}
+
+fn remove(mut pool: Books, mut who: Actor, shares: u64) -> bool {
+    if shares > who.shares { return false }
+    let got = try withdrawal(pool.a, pool.b, pool.supply + LOCKED, shares)
+    let .Ok((a, b)) = got else { return false }
+    who = Actor { a: who.a + a, b: who.b + b, shares: who.shares - shares }
+    pool = Books { a: pool.a - a, b: pool.b - b, supply: pool.supply - shares, ..pool }
+    true
+}
+
+fn swap_for_b(mut pool: Books, mut who: Actor, amount: u64) -> bool {
+    if amount == 0 || amount > who.a { return false }
+    let got = try amm.swap_output(pool.a, pool.b, amount, pool.fee)
+    let .Ok(out) = got else { return false }
+    if out == 0 { return false }
+    who = Actor { a: who.a - amount, b: who.b + out, ..who }
+    pool = Books { a: pool.a + amount, b: pool.b - out, ..pool }
+    true
+}
+
+fn swap_for_a(mut pool: Books, mut who: Actor, amount: u64) -> bool {
+    let turned = Books { a: pool.b, b: pool.a, ..pool }
+    let other = Actor { a: who.b, b: who.a, ..who }
+    let done = swap_for_b(mut turned, mut other, amount)
+    pool = Books { a: turned.b, b: turned.a, ..pool }
+    who = Actor { a: other.b, b: other.a, ..who }
+    done
+}
+
+/// Sends tokens to a vault, which needs no instruction of the pool.
+fn give(mut pool: Books, mut who: Actor, up_to_a: u64, up_to_b: u64) {
+    let (a, b) = (if up_to_a > who.a { who.a } else { up_to_a }, if up_to_b > who.b { who.b } else { up_to_b })
+    who = Actor { a: who.a - a, b: who.b - b, ..who }
+    pool = Books { a: pool.a + a, b: pool.b + b, ..pool }
+}
+
+/// One random step of someone who may do anything. `near` is a deposit that fits the pool's price.
+fn step(mut pool: Books, mut who: Actor, mut random: std.Tape, bits: u64, near: (u64, u64)) {
+    let _ = match random.pick(7) {
+        0 => add(mut pool, mut who, pick_amount(mut random, bits), pick_amount(mut random, bits))
+        1 => { let part = random.pick(1000) + 1; add(mut pool, mut who, near.0 / 1000 * part + 1, near.1 / 1000 * part + 1) }
+        2 => swap_for_b(mut pool, mut who, pick_amount(mut random, bits))
+        3 => swap_for_a(mut pool, mut who, pick_amount(mut random, bits))
+        4 => { let all = who.shares; remove(mut pool, mut who, all) }
+        5 => { let part = random.pick(who.shares + 1); remove(mut pool, mut who, part) }
+        _ => { give(mut pool, mut who, pick_amount(mut random, bits / 2), pick_amount(mut random, bits / 2)); true }
+    }
+    // Every share is backed, whatever was done.
+    let all = pool.supply + LOCKED
+    assert pool.supply == 0 || at_least(pool.a, pool.b, all, all)
+}
+
+fn rich() -> Actor { Actor { a: 1 << 60, b: 1 << 60, shares: 0 } }
+
+test "whoever leaves a pool that others are in takes no more than they brought" (seed: u64, mut random: std.Tape) {
     let checked: u64 = 0
-    for _ in 0..100 {
-        let (reserve_a, reserve_b) = (pick_amount(mut random, 62), pick_amount(mut random, 62))
-        let all = pick_amount(mut random, 61) + LOCKED
-        let (most_a, most_b) = (pick_amount(mut random, 62), pick_amount(mut random, 62))
-        let got = try deposit(reserve_a, reserve_b, all, most_a, most_b)
-        let .Ok((shares, a, b)) = got else { continue }
-        assert shares > 0 && a <= most_a && b <= most_b
-        if shares > (1 << 62) { continue }
-        assert at_least(reserve_a + a, all + shares, reserve_a, all)
-        assert at_least(reserve_b + b, all + shares, reserve_b, all)
+    for _ in 0..40 {
+        let bits = random.pick(35) + 15
+        let pool = Books { a: 0, b: 0, supply: 0, fee: random.pick(300) }
+        let (owner, stranger) = (rich(), rich())
+        give(mut pool, mut stranger, random.pick(2) * pick_amount(mut random, bits), random.pick(2) * pick_amount(mut random, bits))
+        let near = (pick_amount(mut random, bits), pick_amount(mut random, bits))
+        if !add(mut pool, mut owner, near.0, near.1) { continue }
+        let before = pool
+        let brought = stranger
+        for _ in 0..12 { step(mut pool, mut stranger, mut random, bits, near) }
+        let all = stranger.shares
+        let _ = remove(mut pool, mut stranger, all)
+        // No shares left, or some that are worth nothing. More of one token is a trade; more of one and no less
+        // of the other would be the owner's loss.
+        assert stranger.a <= brought.a || stranger.b < brought.b
+        assert stranger.b <= brought.b || stranger.a < brought.a
+        // And the trades cannot have been at a loss for the pool.
+        assert at_least(pool.a, pool.b, before.a, before.b)
+        // Nothing was made or lost on the way.
+        assert pool.a + stranger.a == before.a + brought.a && pool.b + stranger.b == before.b + brought.b
         checked = checked + 1
     }
     assert checked > 0
 }
 
-test "giving shares back at once never pays more than they cost" (seed: u64, mut random: std.Tape) {
+test "a deposit within its limits is worth what it cost, whatever happened before and happens after" (seed: u64, mut random: std.Tape) {
+    let (first, later): (u64, u64) = (0, 0)
+    for _ in 0..60 {
+        let bits = random.pick(30) + 20
+        let pool = Books { a: 0, b: 0, supply: 0, fee: random.pick(300) }
+        let (user, stranger) = (rich(), rich())
+        let near = (pick_amount(mut random, bits) + (1 << 14), pick_amount(mut random, bits) + (1 << 14))
+        for _ in 0..random.pick(5) { step(mut pool, mut stranger, mut random, bits, near) }
+
+        let was_first = pool.supply == 0
+        let start = user
+        if !add(mut pool, mut user, near.0, near.1) { continue }
+        let (paid_a, paid_b) = (start.a - user.a, start.b - user.b)
+        // The limits that `AddLiquidity` takes: one percent less than offered.
+        if paid_a < near.0 - near.0 / 100 || paid_b < near.1 - near.1 / 100 {
+            // The first deposit always pays all: a stranger cannot make it fail.
+            assert !was_first
+            continue
+        }
+        // At once, all but the part of the locked shares comes back, and a unit that was rounded.
+        let (now, back) = (pool, user)
+        let shares = user.shares
+        assert remove(mut now, mut back, shares)
+        let (worth_a, worth_b) = (back.a - user.a, back.b - user.b)
+        assert at_least(worth_a + 2, shares + LOCKED, paid_a, shares)
+        assert at_least(worth_b + 2, shares + LOCKED, paid_b, shares)
+
+        // Later the parts may differ, as the price does, but not their product.
+        for _ in 0..8 { step(mut pool, mut stranger, mut random, bits, near) }
+        let held = user
+        assert remove(mut pool, mut user, shares)
+        assert at_least(user.a - held.a + 1, user.b - held.b + 1, worth_a, worth_b)
+        if was_first { first = first + 1 } else { later = later + 1 }
+    }
+    assert first > 0 && later > 0
+}
+
+test "a deposit never makes a share worth less" (seed: u64, mut random: std.Tape) {
     let checked: u64 = 0
     for _ in 0..100 {
-        let fresh = random.pick(4) == 0
-        let (reserve_a, reserve_b): (u64, u64) = if fresh { (0, 0) } else { (pick_amount(mut random, 60), pick_amount(mut random, 60)) }
-        let all = if fresh { LOCKED } else { pick_amount(mut random, 60) + LOCKED }
-        let bought = try deposit(reserve_a, reserve_b, all, pick_amount(mut random, 60), pick_amount(mut random, 60))
-        let .Ok((shares, a, b)) = bought else { continue }
-        if shares > (1 << 62) { continue }
-        let back_a = try withdrawal(reserve_a + a, all + shares, shares)
-        let back_b = try withdrawal(reserve_b + b, all + shares, shares)
-        if back_a is .Ok(amount) { assert amount <= a }
-        if back_b is .Ok(amount) { assert amount <= b }
-        // Something always stays, so a pool that was used never looks new.
-        if back_a is .Ok(amount) { assert amount < reserve_a + a }
+        let (reserve_a, reserve_b) = (pick_amount(mut random, 62), pick_amount(mut random, 62))
+        let all = pick_amount(mut random, 61) + LOCKED
+        let got = try deposit(reserve_a, reserve_b, all, pick_amount(mut random, 62), pick_amount(mut random, 62))
+        let .Ok((shares, a, b)) = got else { continue }
+        assert at_least(reserve_a + a, all, reserve_a, all + shares)
+        assert at_least(reserve_b + b, all, reserve_b, all + shares)
         checked = checked + 1
     }
     assert checked > 0

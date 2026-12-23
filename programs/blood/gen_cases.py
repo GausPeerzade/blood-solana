@@ -3,6 +3,7 @@
 unbounded integers and the specification in each program's header, never from a program's output."""
 import json
 import random
+from math import isqrt
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -678,8 +679,8 @@ def amm_app():
 
     def deposit(ra, rb, supply, a, b):
         every = supply + LOCKED
-        if not ra or not rb:
-            return max(a, b) - LOCKED, a, b
+        if not supply:
+            return isqrt(a * b) - LOCKED, a, b
         shares = min(a * every // ra, b * every // rb)
         return shares, ceil_div(shares * ra, every), ceil_div(shares * rb, every)
 
@@ -770,13 +771,15 @@ def amm_app():
     grid = [("add: the first deposit", 0, 0, 0, 5_000_000, 20_000_000), ("add: in proportion", 5_000_000, 20_000_000, 19_999_000, 1_000_000, 4_000_000),
             ("add: more of A than fits", 5_000_000, 20_000_000, 19_999_000, 3_000_000, 4_000_001), ("add: more of B than fits", 5_000_000, 20_000_000, 19_999_000, 1_000_001, 9_000_000),
             ("add: a limit without end", 5_000_000, 20_000_000, 19_999_000, 1_000_001, TOP), ("add: a stranger filled one side of an unused pool", 7, 0, 0, 5000, 4000),
-            ("add: only locked shares are left", 777, 999, 0, 10_000, 10_000)]
+            ("add: a stranger filled both sides of an unused pool, at another price", 1, 99, 0, 10**6, 10**6),
+            ("add: a first deposit of the largest amounts", 0, 0, 0, TOP - 10, TOP - 9),
+            ("add: every share was given back", 777, 999, 0, 10_000, 10_000)]
     rng = random.Random(13)
     for i in range(8):
         grid.append((f"add: random {i}", *(rng.getrandbits(rng.randint(20, 60)) + 1000 for _ in range(5))))
     for name, ra, rb, supply, a, b in grid:
         shares, pay_a, pay_b = deposit(ra, rb, supply, a, b)
-        common_fields = dict(data=["u8:1"] + u64s(a, b, shares), accounts=rows(pool(ra, rb, supply, pay_a + 3, pay_b + 4, 5)))
+        common_fields = dict(data=["u8:1"] + u64s(a, b, pay_a, pay_b, max(shares, 0)), accounts=rows(pool(ra, rb, supply, pay_a + 3, pay_b + 4, 5)))
         if shares <= 0:
             out.append(case(name, expect="Custom(1)", **common_fields))
             continue
@@ -785,26 +788,39 @@ def amm_app():
                                                       "user_shares": {"tokens": 5 + shares}, "shares": {"data": share_mint(supply + shares)}}))
     ra, rb, supply = 5_000_000, 20_000_000, 19_999_000
     shares, *_ = deposit(ra, rb, supply, 1000, 4000)
-    out += broken("add", ["u8:1"] + u64s(1000, 4000, shares), pool(ra, rb, supply, 10**6, 10**6), {}, common(True) + [
-        ("fewer shares than the least", "Custom(1)", ["u8:1"] + u64s(1000, 4000, shares + 1)),
-        ("a deposit too small for a share", "Custom(1)", ["u8:1"] + u64s(0, 4000, 0)),
+    out += broken("add", ["u8:1"] + u64s(1000, 4000, 1000, 4000, shares), pool(ra, rb, supply, 10**6, 10**6), {}, common(True) + [
+        ("fewer shares than the least", "Custom(1)", ["u8:1"] + u64s(1000, 4000, 0, 0, shares + 1)),
+        ("to pay less A than the least", "Custom(1)", ["u8:1"] + u64s(2000, 4000, 1001, 0, 0)),
+        ("to pay less B than the least", "Custom(1)", ["u8:1"] + u64s(1000, 8000, 0, 4001, 0)),
+        ("a deposit too small for a share", "Custom(1)", ["u8:1"] + u64s(0, 4000, 0, 0, 0)),
         ("more A than the user has", "Custom(1)", {"user_a": bag("mint_a", "user", 999)}),
         ("more B than the user has", "Custom(1)", {"user_b": bag("mint_b", "user", 3999)}),
         ("someone else's tokens", "Custom(4)", {"user_a": bag("mint_a", "mallory", 10**6)}),
         ("tokens of another mint", "Custom(3)", {"user_a": bag("mint_b", "user", 10**6)}),
         ("shares of another mint", "Custom(3)", {"user_shares": bag("mint_a", "user", 0)}),
-        ("short data", "InvalidInstructionData", ["u8:1"] + u64s(1000, 4000)),
-        ("long data", "InvalidInstructionData", ["u8:1"] + u64s(1000, 4000, 1) + ["u8:0"]),
+        ("short data", "InvalidInstructionData", ["u8:1"] + u64s(1000, 4000, 0, 0)),
+        ("long data", "InvalidInstructionData", ["u8:1"] + u64s(1000, 4000, 0, 0, 1) + ["u8:0"]),
     ])
-    out.append(case("add: refuses a first deposit no larger than the locked shares", expect="Custom(1)", data=["u8:1"] + u64s(1000, 1000, 0), accounts=rows(pool(0, 0, 0, 10**6, 10**6))))
-    out.append(case("add: refuses a first deposit of A only", expect="Custom(1)", data=["u8:1"] + u64s(5000, 0, 0), accounts=rows(pool(0, 0, 0, 10**6, 10**6))))
-    out.append(case("add: refuses a first deposit of B only", expect="Custom(1)", data=["u8:1"] + u64s(0, 5000, 0), accounts=rows(pool(0, 0, 0, 10**6, 10**6))))
+    out.append(case("add: refuses a first deposit no larger than the locked shares", expect="Custom(1)", data=["u8:1"] + u64s(1000, 1000, 0, 0, 0), accounts=rows(pool(0, 0, 0, 10**6, 10**6))))
+    out.append(case("add: refuses a first deposit of A only", expect="Custom(1)", data=["u8:1"] + u64s(5000, 0, 0, 0, 0), accounts=rows(pool(0, 0, 0, 10**6, 10**6))))
+    out.append(case("add: refuses a first deposit of B only", expect="Custom(1)", data=["u8:1"] + u64s(0, 5000, 0, 0, 0), accounts=rows(pool(0, 0, 0, 10**6, 10**6))))
+    # Someone made the pool just before, at a price of their own: 10^9 A for 1001 B, so 10^6 shares are a bargain.
+    first, *_ = deposit(0, 0, 0, 10**9, 1001)
+    shares, pay_a, pay_b = deposit(10**9, 1001, first, 10**6, 10**6)
+    assert pay_b < 10 and shares > 100
+    out.append(case("add: refuses a price that someone else chose just before", expect="Custom(1)", data=["u8:1"] + u64s(10**6, 10**6, 990_000, 990_000, 0), accounts=rows(pool(10**9, 1001, first, 10**6, 10**6))))
+    # One more share and `supply + 1,000` would not fit any more: nobody could add or remove again.
+    supply = TOP - LOCKED - 4
+    ra = rb = (supply + LOCKED) // 2
+    assert deposit(ra, rb, supply, 2, 2) == (4, 2, 2) and deposit(ra, rb, supply, 3, 3)[0] == 6
+    out.append(case("add: the last shares that fit", data=["u8:1"] + u64s(2, 2, 2, 2, 4), accounts=rows(pool(ra, rb, supply, 3, 3)), after={"shares": {"data": share_mint(TOP - LOCKED)}, "user_a": {"tokens": 1}}))
+    out.append(case("add: refuses more shares than fit", expect="ArithmeticOverflow", data=["u8:1"] + u64s(3, 3, 0, 0, 0), accounts=rows(pool(ra, rb, supply, 3, 3))))
     # Someone owns the only share and sent 10^9 of each token to make the next deposit round to nothing.
     ra = rb = 1001 + 10**9
     shares, pay_a, pay_b = deposit(ra, rb, 1, 10**9, 10**9)
     lost = pay_a - (ra + pay_a) * shares // (1 + LOCKED + shares)
     assert shares > 0 and lost <= 1
-    out.append(case("add: tokens sent to the vaults do not take a later deposit", data=["u8:1"] + u64s(10**9, 10**9, shares), accounts=rows(pool(ra, rb, 1, 10**9, 10**9)),
+    out.append(case("add: tokens sent to the vaults do not take a later deposit", data=["u8:1"] + u64s(10**9, 10**9, 0, 0, shares), accounts=rows(pool(ra, rb, 1, 10**9, 10**9)),
                     after={"user_shares": {"tokens": shares}, "user_a": {"tokens": 10**9 - pay_a}}))
 
     def swapped(rin, rout, paid_in, fee):
@@ -844,14 +860,16 @@ def amm_app():
         ("long data", "InvalidInstructionData", ["u8:2"] + u64s(500, 0, 0)),
     ])
 
-    grid = [("remove: a part", 5_000_000, 20_000_000, 19_999_000, 1_000_000), ("remove: every share there is", 5_000_000, 20_000_000, 19_999_000, 19_999_000), ("remove: rounds down", 1_000_003, 7_000_001, 5_000, 777)]
+    grid = [("remove: a part", 5_000_000, 20_000_000, 19_999_000, 1_000_000), ("remove: every share there is", 5_000_000, 20_000_000, 19_999_000, 19_999_000), ("remove: rounds down", 1_000_003, 7_000_001, 5_000, 777),
+            ("remove: too few shares for any A", 5_000_000, 20_000_000, 19_999_000, 3), ("remove: too few shares for any B", 10**9, 100, 10**6, 5),
+            ("remove: from the most shares there can be", 10**9, 10**9, TOP - LOCKED, TOP - LOCKED)]
     for i in range(5):
         supply = rng.getrandbits(rng.randint(20, 60)) + 1000
         grid.append((f"remove: random {i}", rng.getrandbits(rng.randint(30, 62)) + 1000, rng.getrandbits(rng.randint(30, 62)) + 1000, supply, rng.randint(1, supply)))
     for name, ra, rb, supply, amount in grid:
         out_a, out_b = ra * amount // (supply + LOCKED), rb * amount // (supply + LOCKED)
         common_fields = dict(data=["u8:3"] + u64s(amount, out_a, out_b), accounts=rows(pool(ra, rb, supply, 1, 2, amount)))
-        if not out_a or not out_b:
+        if not out_a and not out_b:
             out.append(case(name, expect="Custom(1)", **common_fields))
             continue
         out.append(case(name, **common_fields, after={"vault_a": {"tokens": ra - out_a}, "vault_b": {"tokens": rb - out_b}, "user_a": {"tokens": 1 + out_a}, "user_b": {"tokens": 2 + out_b},
@@ -861,7 +879,6 @@ def amm_app():
     out += broken("remove", ["u8:3"] + u64s(amount, out_a, out_b), pool(ra, rb, supply, 0, 0, amount), {}, common(True) + [
         ("less A than the least", "Custom(1)", ["u8:3"] + u64s(amount, out_a + 1, out_b)),
         ("less B than the least", "Custom(1)", ["u8:3"] + u64s(amount, out_a, out_b + 1)),
-        ("shares too few to be worth any A", "Custom(1)", ["u8:3"] + u64s(3, 0, 0)),
         ("no shares", "Custom(1)", ["u8:3"] + u64s(0, 0, 0)),
         ("more shares than the user has", "Custom(1)", {"user_shares": bag("shares", "user", amount - 1)}),
         ("someone else's shares", "Custom(4)", {"user_shares": bag("shares", "mallory", amount)}),
@@ -870,7 +887,7 @@ def amm_app():
         ("short data", "InvalidInstructionData", ["u8:3"] + u64s(amount, 0)),
         ("long data", "InvalidInstructionData", ["u8:3"] + u64s(amount, 0, 0) + ["u8:0"]),
     ])
-    out.append(case("remove: refuses when there is too little B for the shares", expect="Custom(1)", data=["u8:3"] + u64s(5, 0, 0), accounts=rows(pool(10**9, 100, 10**6, 0, 0, 5))))
+    out.append(case("remove: refuses shares too few to be worth anything", expect="Custom(1)", data=["u8:3"] + u64s(5, 0, 0), accounts=rows(pool(10**5, 10**5, 10**6, 0, 0, 5))))
     out.append(case("refuses an unknown instruction", expect="InvalidInstructionData", data=["u8:4"]))
     write("amm_app", out)
 

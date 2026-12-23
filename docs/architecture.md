@@ -192,11 +192,15 @@ What they do about hostile input, each with a case that fails without it:
 - **Look-alikes.** The state stores the addresses of its vaults and mint of shares. An account of the same mint
   and owner at another address is refused; in an escrow it would strand what the real vault holds.
 - **Terms that change under way.** The taker of an escrow gives the least to get and the most to pay, because a
-  maker can cancel and make it again at another price. Deposits, withdrawals and swaps have limits too.
+  maker can cancel and make it again at another price. Withdrawals and swaps have limits too. A deposit says the most and
+  the least to pay of each token, and so accepts a range of prices: a stranger can always deposit or swap just before it.
 - **Rounding** goes against the caller: deposits pay up, and withdrawals, shares and swaps get down. An
-  amount that rounds to 0 is refused.
+  output that rounds to 0 is refused. A withdrawal that rounds to 0 on one side only is not, or a deposit with
+  a tiny amount of one token could never be taken back.
 - **Tokens sent to a pool's vaults** to make later deposits round to nothing: 1,000 shares belong to nobody,
-  so nearly all of it would go to them.
+  so nearly all of it would go to them. Sent before anyone has a share, they set no price: the first
+  deposit pays what it offers, for `sqrt(a * b) - 1,000` shares, and what was there becomes the pool's.
+- **Numbers that would stop a pool for good.** A deposit is refused when the shares would no longer fit in 64 bits.
 - **Interest skipped by an update.** The authority of a reserve can only report new amounts in the second in
   which interest was brought up to date.
 

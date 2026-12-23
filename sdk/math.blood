@@ -52,6 +52,22 @@ pub fn mul_div_up_by(a: u64, b: u64, d: u64) -> u64 fails { ProgramError } {
     div_by(a.mul_hi(b) + (if raised < lo { 1 } else { 0 }), raised, d)?
 }
 
+/// `floor(sqrt(a * b))`, without losing the high half of the product: the geometric mean of two amounts.
+@overflow(wrap)
+pub fn mul_sqrt(a: u64, b: u64) -> u64 {
+    if a == 0 || b == 0 { return 0 }
+    let hi = a.mul_hi(b)
+    let bits = if hi == 0 { 64 - (a * b).leading_zeros() } else { 128 - hi.leading_zeros() }
+    // Newton's method, from a power of two that is above the root and at most twice as large. It falls until it
+    // stands on the answer. A quotient that does not fit is larger than `x`, so that is the end too.
+    let x: u64 = if bits > 126 { std.u64.MAX } else { 1 << ((bits + 1) / 2) }
+    loop {
+        let q = mul_div(a, b, x) ?? return x
+        if q >= x { return x }
+        x = q + (x - q) / 2
+    }
+}
+
 @inline
 @overflow(wrap)
 priv fn div_by(hi: u64, lo: u64, d: u64) -> u64 fails { ProgramError } {

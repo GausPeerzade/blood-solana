@@ -7,11 +7,22 @@
 ///
 /// Shares: 1,000 of them belong to nobody and were never minted, so `all = supply + 1,000`. That makes it
 /// pointless to send tokens to a vault to make later deposits round to nothing: whoever does that pays
-/// nearly all of it to the shares that nobody has. The first deposit gets `max(a, b) - 1,000`; later ones get
-/// `min(a * all / reserve A, b * all / reserve B)`, rounded down, and pay their part of each reserve, rounded
-/// up. Giving back pays the part of each reserve, rounded down.
+/// nearly all of it to the shares that nobody has.
 ///
-/// `Custom(1)` means that the price moved past the caller's limit, or that an amount rounds to 0.
+/// - A deposit while nobody has a share pays both amounts in full and gets `sqrt(a * b) - 1,000`, rounded down.
+///   What the vaults hold then, sent by a stranger or left over from before, has no owner and sets no
+///   price: it becomes the pool's, so it can only add to what the depositor's shares are worth.
+/// - A later one gets `min(a * all / reserve A, b * all / reserve B)`, rounded down, and pays its part of each
+///   reserve, rounded up. The pool sets its price, so the caller says the least to pay of each: without
+///   that, someone could make the first deposit, or a swap, just before it and choose the price.
+/// - Giving back pays the part of each reserve, rounded down. A side that rounds to 0 pays nothing, or few
+///   shares of a pool with a tiny side could never be given back. `least_a` and `least_b` say what is too little.
+///
+/// The invariant: whenever someone has shares, `reserve A * reserve B >= all * all`, and as long as someone does,
+/// no deposit, swap, gift or withdrawal lowers `reserve A * reserve B / (all * all)`. So nobody can take tokens
+/// from the others, in whatever order. `amm_app_tests.blood` tries random ones.
+///
+/// `Custom(1)` means that the price moved past the caller's limits, or that all of the amounts round to 0.
 ///
 /// Not covered: Token-2022, fees for anyone but the holders of shares, closing a pool, and mints whose issuer
 /// can freeze a vault.
@@ -69,6 +80,9 @@ pub struct AddLiquidity {
     @solana.Check(of: "pool") seeds: solana.Seeds
     most_a: u64
     most_b: u64
+    /// Less than this means that the pool has another price than the user knows.
+    least_a: u64
+    least_b: u64
     least_shares: u64
 }
 
@@ -114,26 +128,27 @@ pub enum Instruction { Create(Create), AddLiquidity(AddLiquidity), Swap(Swap), R
 
 /// The shares for a deposit of at most `most_a` and `most_b`, and what it pays. `all` counts the locked ones.
 pub fn deposit(reserve_a: u64, reserve_b: u64, all: u64, most_a: u64, most_b: u64) -> (u64, u64, u64) fails { solana.ProgramError } {
-    if reserve_a == 0 || reserve_b == 0 {
-        // Nobody has a claim on one side alone, which only a stranger can have put there. The shares count
-        // the larger amount, so that one token's few digits do not make them coarse.
-        let larger = if most_a > most_b { most_a } else { most_b }
-        if most_a == 0 || most_b == 0 || larger <= LOCKED { fail .Custom(1) }
-        return (larger - LOCKED, most_a, most_b)
+    if all == LOCKED {
+        let root = solana.mul_sqrt(most_a, most_b)
+        if root <= LOCKED { fail .Custom(1) }
+        return (root - LOCKED, most_a, most_b)
     }
     // A limit so high that its shares do not fit is no limit.
     let by_a = solana.mul_div(most_a, all, reserve_a) ?? std.u64.MAX
     let by_b = solana.mul_div(most_b, all, reserve_b) ?? std.u64.MAX
     let shares = if by_a < by_b { by_a } else { by_b }
     if shares == 0 { fail .Custom(1) }
+    // Past this no instruction could count all shares, and everything in the pool would be stuck.
+    let _ = all.checked_add(shares) ?? fail .ArithmeticOverflow
     (shares, solana.mul_div_up(shares, reserve_a, all)?, solana.mul_div_up(shares, reserve_b, all)?)
 }
 
-/// What `shares` of `all` get of a reserve.
-pub fn withdrawal(reserve: u64, all: u64, shares: u64) -> u64 fails { solana.ProgramError } {
-    let amount = solana.mul_div(reserve, shares, all)?
-    if amount == 0 { fail .Custom(1) }
-    amount
+/// What `shares` of `all` get of each reserve.
+pub fn withdrawal(reserve_a: u64, reserve_b: u64, all: u64, shares: u64) -> (u64, u64) fails { solana.ProgramError } {
+    let a = solana.mul_div(reserve_a, shares, all)?
+    let b = solana.mul_div(reserve_b, shares, all)?
+    if a == 0 && b == 0 { fail .Custom(1) }
+    (a, b)
 }
 
 @inline
@@ -177,7 +192,7 @@ priv fn create(c: solana.Context, a: Create) needs { solana.Vm, solana.Cpi, sola
 @inline
 priv fn add_liquidity(a: AddLiquidity) needs { solana.Vm, solana.Cpi } fails { solana.ProgramError } {
     let (shares, pay_a, pay_b) = deposit(a.vault_a.amount(), a.vault_b.amount(), all_shares(a.shares)?, a.most_a, a.most_b)?
-    if shares < a.least_shares { fail .Custom(1) }
+    if pay_a < a.least_a || pay_b < a.least_b || shares < a.least_shares { fail .Custom(1) }
     a.token.transfer(a.user_a, a.vault_a.account(), a.user, pay_a)
     a.token.transfer(a.user_b, a.vault_b.account(), a.user, pay_b)
     a.token.mint_to_signed(a.shares.account(), a.user_shares, a.pool.account(), shares, a.seeds)
@@ -185,9 +200,7 @@ priv fn add_liquidity(a: AddLiquidity) needs { solana.Vm, solana.Cpi } fails { s
 
 @inline
 priv fn remove_liquidity(a: RemoveLiquidity) needs { solana.Vm, solana.Cpi } fails { solana.ProgramError } {
-    let all = all_shares(a.shares)?
-    let out_a = withdrawal(a.vault_a.amount(), all, a.amount)?
-    let out_b = withdrawal(a.vault_b.amount(), all, a.amount)?
+    let (out_a, out_b) = withdrawal(a.vault_a.amount(), a.vault_b.amount(), all_shares(a.shares)?, a.amount)?
     if out_a < a.least_a || out_b < a.least_b { fail .Custom(1) }
     // Burning first proves that the user has the shares, though a failure later would undo it all anyway.
     a.token.burn(a.user_shares, a.shares.account(), a.user, a.amount)
