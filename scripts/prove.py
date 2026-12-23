@@ -216,6 +216,27 @@ group(
     false=[("a withdrawal is never of nothing", "(=> (>= shares 1) (>= got 1))")],
 )
 group(
+    "lender's withdrawal, with losses that are not booked", "tokens lost all shares got r full r2",
+    ["(<= 1 tokens)", *between(0, "lost", "(- tokens 1)"), "(<= 1 all)", *between(0, "shares", "(- all 1)"), *floor("got", "(* shares (- tokens lost))", "all", "r"),
+     *floor("full", "(* shares tokens)", "all", "r2")],
+    holds=[
+        ("it gets less than what is left", "(< got (- tokens lost))"),
+        ("with the losses counted, no share left is worth less after it", "(>= (* (- tokens lost got) all) (* (- tokens lost) (- all shares)))"),
+        ("it never gets more than by the books", "(<= got full)", "(<= (* shares (- tokens lost)) (* shares tokens))"),
+    ],
+    false=[("losses always cost whoever leaves something", "(=> (and (>= lost 1) (>= shares 1)) (< got full))")],
+)
+group(
+    "losses of loans that are counted together", "debt pays debts pay lost losses both",
+    ["(<= 0 debt)", "(<= 0 pays)", "(<= 0 debts)", "(<= 0 pay)", "(= lost (ite (> debt pays) (- debt pays) 0))", "(= losses (ite (> debts pay) (- debts pay) 0))",
+     "(= both (ite (> (+ debt debts) (+ pays pay)) (- (+ debt debts) (+ pays pay)) 0))"],
+    holds=[
+        ("the sum is never more than the losses", "(<= both (+ lost losses))"),
+        ("and is exact when all of them lose, or none", "(=> (= (>= debt pays) (>= debts pay)) (= both (+ lost losses)))"),
+    ],
+    false=[("the sum is always exact", "(= both (+ lost losses))")],
+)
+group(
     "covered", "c price unit part value r1 limit r2 debt",
     ["(<= 0 c)", "(<= 1 price)", "(<= 1 unit)", *between(0, "part", ONE), *floor("value", "(* c price)", "unit", "r1"), *floor("limit", "(* value part)", ONE, "r2"), "(<= 0 debt)", "(<= debt limit)"],
     holds=[

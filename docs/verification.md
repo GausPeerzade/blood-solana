@@ -45,7 +45,8 @@ none. Among the claims:
 - **Pools:** a swap never lowers the product of the reserves or empties one. Neither a deposit nor a withdrawal lowers what a
   share is worth, and whoever adds and leaves at once gets no more than they paid.
 - **Loans:** debt never falls as time passes, a loan owes at least what was lent, a repayment pays for its shares in
-  full, a lender's deposit or withdrawal takes nothing from the others, and liquidating a part leaves some collateral.
+  full, a lender's deposit or withdrawal takes nothing from the others, also when bad loans have lost something that no liquidation has booked, and
+  liquidating a part leaves some collateral.
 
 For every group Z3 must also find numbers that meet the assumptions, and must refute claims that are false on purpose. A
 claim that it cannot decide counts as failed. The formulas are written a second time for this, in Z3's language, so a mistake

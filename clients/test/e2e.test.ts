@@ -142,12 +142,12 @@ test("lending_app: lend, borrow, earn interest, repay, leave, and a liquidation 
   await chain.send(await lending.getCreateMarketInstructionAsync({ creator, id, loanMint, collateralMint, ...terms }, app));
 
   const [market, bump] = await lending.findMarketPda({ creator: creator.address, id }, app);
-  const [[loanVault], [collateralVault]] = await Promise.all([lending.findLoanVaultPda({ market }, app), lending.findCollateralVaultPda({ market }, app)]);
+  const [[loanVault], [collateralVault], [loans]] = await Promise.all([lending.findLoanVaultPda({ market }, app), lending.findCollateralVaultPda({ market }, app), lending.findLoansPda({ market }, app)]);
   const books = async () => (await lending.fetchMarket(chain.rpc, market, fresh)).data;
   const start = await books();
   assert.deepEqual({ ...start, discriminator: [...start.discriminator] }, {
-    discriminator: [1], bump, cash: 0n, supplyShares: 0n, debtShares: 0n, index: 1_000_000_000_000n, updated: start.updated, price: 0n, priced: 0n,
-    creator: creator.address, id: 7n, loanMint, collateralMint, loanVault, collateralVault, collateralDecimals: 6, loanDecimals: 6, ...terms,
+    discriminator: [1], bump, cash: 0n, supplyShares: 0n, debtShares: 0n, index: 1_000_000_000_000n, updated: start.updated, price: 0n, priced: 0n, scale: 0,
+    creator: creator.address, id: 7n, loanMint, collateralMint, loanVault, collateralVault, loans, collateralDecimals: 6, loanDecimals: 6, ...terms,
   });
 
   const lenderLoan = await chain.tokens(loanMint, lender.address, 1_000_000n * token);
@@ -161,13 +161,13 @@ test("lending_app: lend, borrow, earn interest, repay, leave, and a liquidation 
   const lamports = await chain.lamports(borrower.address);
   await chain.send(await lending.getOpenPositionInstructionAsync({ owner: lender, market }, app), await lending.getOpenPositionInstructionAsync({ owner: borrower, market }, app));
 
-  const lends = { owner: lender, market, position: lent, loanVault, ownerLoan: lenderLoan };
+  const lends = { owner: lender, market, position: lent, loanVault, loans, ownerLoan: lenderLoan };
   await chain.send(lending.getDepositInstruction({ ...lends, most: 900_000n * token, leastShares: 900_000n * token }, app));
-  const locking = { owner: borrower, market, position: owes, collateralVault, ownerCollateral: borrowerCollateral };
+  const locking = { owner: borrower, market, position: owes, collateralVault, loans, ownerCollateral: borrowerCollateral };
   await chain.send(lending.getAddCollateralInstruction({ ...locking, amount: 40_000n * token }, app));
 
   // Nothing can be borrowed before there is a price, and only an account of Pyth's gives one.
-  const borrow = (amount: bigint) => lending.getBorrowInstruction({ owner: borrower, market, position: owes, loanVault, ownerLoan: borrowerLoan, amount }, app);
+  const borrow = (amount: bigint) => lending.getBorrowInstruction({ owner: borrower, market, position: owes, loanVault, loans, ownerLoan: borrowerLoan, amount }, app);
   assert.equal(await chain.refusal(app.programAddress, borrow(1n)), lending.LENDING_APP_ERROR__PRICE_IS_OLD);
   const dollar = 100_000_000n;
   const refresh = (collateralPrice: Address, loanPrice: Address) => lending.getRefreshPriceInstruction({ market, collateralPrice, loanPrice }, app);
@@ -190,14 +190,14 @@ test("lending_app: lend, borrow, earn interest, repay, leave, and a liquidation 
   const leaving = { ...lends, shares: 900_000n * token, least: 0 };
   assert.equal(await chain.refusal(app.programAddress, lending.getWithdrawInstruction(leaving, app)), lending.LENDING_APP_ERROR__ALL_LENT_OUT);
   const liquidate = (most: bigint, leastCollateral = 0n) => lending.getLiquidateInstruction({
-    liquidator, market, position: owes, loanVault, collateralVault, liquidatorLoan, liquidatorCollateral, most, leastCollateral,
+    liquidator, market, position: owes, loanVault, collateralVault, loans, liquidatorLoan, liquidatorCollateral, most, leastCollateral,
   }, app);
   assert.equal(await chain.refusal(app.programAddress, liquidate(token)), lending.LENDING_APP_ERROR__LOAN_IS_COVERED);
 
   // Interest, by the program's own numbers.
   const before = await books();
   while ((await chain.clock()) <= before.updated + 1n) await new Promise((resolve) => setTimeout(resolve, 400));
-  await chain.send(lending.getRepayInstruction({ payer: borrower, market, position: owes, loanVault, payerLoan: borrowerLoan, most: 100_000n * token }, app));
+  await chain.send(lending.getRepayInstruction({ payer: borrower, market, position: owes, loanVault, loans, payerLoan: borrowerLoan, most: 100_000n * token }, app));
   const after = await books();
   assert.ok(after.updated > before.updated && after.index > before.index);
   const debt = (b: typeof after) => (b.debtShares * b.index + 999_999_999_999n) / 1_000_000_000_000n;
@@ -211,16 +211,24 @@ test("lending_app: lend, borrow, earn interest, repay, leave, and a liquidation 
   await chain.send(refresh(sol, usdc));
   assert.equal((await books()).price, 15n * token);
   assert.equal(await chain.refusal(app.programAddress, liquidate(100_000n * token)), lending.LENDING_APP_ERROR__BUY_ALL_COLLATERAL);
+  const paid = (600_000n * token * 100n + 104n) / 105n;
+
+  // The loss counts before anyone liquidates: whoever withdraws bears a part of it, and nobody can buy one.
+  assert.equal(await chain.refusal(app.programAddress, lending.getDepositInstruction({ ...lends, most: token, leastShares: 0 }, app)), lending.LENDING_APP_ERROR__LOSSES_FIRST);
+  const [purse] = await chain.held(lenderLoan) as [bigint];
+  await chain.send(lending.getWithdrawInstruction({ ...lends, shares: 90_000n * token, least: 0 }, app));
+  const early = (await chain.held(lenderLoan))[0]! - purse;
+  const expected = (after.cash + paid) / 10n;
+  assert.ok(early <= expected && early >= expected - 2n && early < 87_143_000_000n, `${early} instead of ${expected}`);
   await chain.send(liquidate(1_000_000n * token, 40_000n * token));
   const lost = await books();
-  const paid = (600_000n * token * 100n + 104n) / 105n;
-  assert.deepEqual([lost.debtShares, lost.cash], [0n, after.cash + paid]);
+  assert.deepEqual([lost.debtShares, lost.cash], [0n, after.cash - early + paid]);
   assert.deepEqual(await chain.held(collateralVault, liquidatorCollateral, liquidatorLoan), [0n, 40_000n * token, 1_000_000n * token - paid]);
 
   // The lender leaves with all there is, and the empty positions end.
-  await chain.send(lending.getWithdrawInstruction(leaving, app), lending.getClosePositionInstruction({ owner: lender, position: lent }, app));
+  await chain.send(lending.getWithdrawInstruction({ ...leaving, shares: 810_000n * token }, app), lending.getClosePositionInstruction({ owner: lender, position: lent }, app));
   const [left, back] = await chain.held(loanVault, lenderLoan) as [bigint, bigint];
-  assert.ok(left <= 1n && back === 100_000n * token + lost.cash - left && back < 1_000_000n * token);
+  assert.ok(left <= 1n && back === 100_000n * token + early + lost.cash - left && back < 1_000_000n * token);
   await chain.send(lending.getClosePositionInstruction({ owner: borrower, position: owes }, app));
   assert.equal((await lending.fetchMaybePosition(chain.rpc, owes, fresh)).exists, false);
   assert.equal(await chain.lamports(borrower.address), lamports);

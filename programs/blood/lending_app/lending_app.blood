@@ -22,7 +22,7 @@
 /// - A pair that is already older than `price_lasts`, or more than a minute ahead of the chain's clock, is refused.
 /// - A newer price whose spread is more than `price_spread` of it is refused.
 /// - When the market's price is more than `price_lasts` seconds old nobody can borrow, take out collateral while they owe
-///   anything, or liquidate; lenders can still leave, and loans can still be repaid.
+///   anything, liquidate, or, while anyone owes, withdraw a deposit. Loans can always be repaid.
 ///
 /// Until someone refreshes it, a price within `price_lasts` counts, though a newer one exists or Pyth is uncertain by now. So
 /// a borrower, or whoever liquidates, can choose the best for them of the prices since the last refresh in those seconds: keep `price_lasts`
@@ -51,13 +51,30 @@
 ///
 /// When the collateral is worth no more than the debt with its bonus, a part is not enough: whoever liquidates pays for all
 /// the collateral at once. What is left of the debt is lost, goes off the books in the same instruction, and all
-/// lenders bear it alike. If a part were allowed, a lender could pay it, leave with that same cash before the loss shows, and
-/// leave the loss to the others.
+/// lenders bear it alike.
 ///
-/// That holds for one loan. **Until someone liquidates it, every other loan like it still counts in full.** So a lender who can
-/// withdraw first does not bear its loss, and one who deposits then bears a part of it. After a crash that leaves several such
-/// loans, whoever liquidates one can leave with that cash before the others' losses show. So liquidate them all in one
-/// transaction where they fit.
+/// ## Losses that nobody has booked yet
+///
+/// After a crash many loans can be worth less than what is owed, and each stays on the books in full until someone liquidates it. If
+/// withdrawals were paid by the books, whoever leaves first would leave those losses to the others. So a
+/// withdrawal pays as if all bad loans were liquidated now, at the market's price. Whoever leaves bears their part, and those
+/// who stay lose nothing by it.
+///
+/// - An account of the market, `loans`, has the sums of all loans in 639 groups, by debt for each unit of collateral. From them the program
+///   knows the losses in a few steps, however many loans there are. Every instruction that changes a loan moves it to its group.
+/// - The losses are exact, but for the one group in which they start. In it, what good loans have to spare counts against the
+///   losses of bad ones, so up to a 32nd of that group's debt may not be seen. A group is that narrow.
+/// - The groups reach from about a 1,000th of the first price to 1,000 times it. Loans beyond them count as one group, so when the price
+///   gets there, losses may not be seen as well. Much interest moves the groups too. Use a new market long before.
+/// - While anyone owes, a withdrawal needs a price that is not too old, like a loan. When there was none for a week, the last one counts, or a feed
+///   that ended would lock all lenders in. So in a market where nobody brings a price for a week, a lender could leave before a loss shows:
+///   bring one now and then.
+/// - Within `price_lasts` a lender can still leave at the last price that someone brought, though a newer one is lower. Whoever stays can
+///   bring the newer one at any time.
+/// - A deposit pays the full price, without such losses, so nobody can buy at a low price and leave after a higher one. In return it is
+///   refused while they are more than a 1,000th of what is supplied: liquidate the bad loans first. Send `RefreshPrice` in the same
+///   transaction, or the losses are those of an old price.
+/// - Whoever leaves gets nothing back when the price recovers. `least` in `Withdraw` is their protection.
 ///
 /// The bonus comes before the lenders: with a bonus of 5%, they start to lose when a debt is above about 95% of its
 /// collateral's value, not 100%. Whoever buys all the collateral can be the borrower.
@@ -79,7 +96,7 @@
 /// ## Not covered
 ///
 /// Token-2022, mints whose issuer can freeze a vault, a fee for anyone but the lenders, closing a market,
-/// loans against several collaterals, a smallest loan, and booking a loss before a liquidation.
+/// loans against several collaterals, and a smallest loan.
 ///
 /// Its own errors start at 6,000, above those of the token program, which pass through as they are: there, `Custom(1)`
 /// means too few tokens. Rates, kink, loan-to-value, threshold and bonus have 1e9 as 100%.
@@ -111,6 +128,8 @@ pub const ERROR_PRICE_IS_UNCERTAIN: u32 = 6010
 pub const ERROR_PRICE_TOO_SMALL: u32 = 6011
 /// The two prices are not of the same second, or too far ahead of the chain's clock.
 pub const ERROR_PRICES_APART: u32 = 6012
+/// Bad loans have lost more than a new lender should share: liquidate them first.
+pub const ERROR_LOSSES_FIRST: u32 = 6013
 
 const ONE: u64 = 1_000_000_000
 const INDEX_ONE: u64 = 1_000_000_000_000
@@ -129,6 +148,16 @@ const LEAST_FIRST_PRICE: u64 = 100_000
 /// A market never owes its lenders more than this, but for the units that repayments round up. Interest stops there, so that sums always fit and
 /// nobody's tokens get stuck.
 const MOST_SUPPLIED: u64 = 1 << 63
+/// After a week without a price lenders can leave at the last one, or a feed that ended would lock them in.
+const QUIET: u64 = 604_800
+/// A deposit may bear at most one part in so many of what is supplied, as its share of losses that are not booked yet.
+const LEAST_WHOLE: u64 = 1_000
+
+/// The groups of loans, by debt for each unit of collateral: 32 between a ratio and its double, so a group is 1.6% to 3.1% wide.
+const GROUPS: u64 = 639
+const STEPS_LOG: u64 = 5
+/// The groups reach from the first price's power of two divided by 2^10 to almost 2^10 times it.
+const SCALE_BELOW: u64 = 10
 
 /// What of a market changes.
 @derive(Copy, solana.Layout)
@@ -159,12 +188,16 @@ pub struct Market {
     updated: i64
     price: u64
     priced: i64
+    /// The power of two in the first price, on which the groups of loans are centered. 0 until there is one.
+    scale: u8
     creator: solana.AddressRef
     id: u64
     loan_mint: solana.AddressRef
     collateral_mint: solana.AddressRef
     loan_vault: solana.AddressRef
     collateral_vault: solana.AddressRef
+    /// The account with the sums of the loans, by group.
+    loans: solana.AddressRef
     /// The program that owns the prices.
     pyth: solana.AddressRef
     collateral_feed: solana.AddressRef
@@ -184,6 +217,14 @@ pub struct Market {
 }
 
 const BOOKS_AT: u64 = 1 + 1
+const SCALE_AT: u64 = BOOKS_AT + 7 * 8
+
+/// The market's `loans` account: a kind, 15 bytes that are not used, and for each group a sum of debt shares and one of collateral.
+/// It is a Fenwick tree: entry `g` holds the sums of as many groups up to `g` as the lowest set bit of `g` says. So changing a
+/// group, or adding up all groups to one, takes at most ten steps. This is the most that a program can create at once.
+const LOANS_KIND: u8 = 3
+const LOANS_ENTRY: u64 = 16
+const LOANS_LEN: u64 = (GROUPS + 1) * LOANS_ENTRY
 
 /// What one owner has in one market.
 @derive(Copy, solana.Layout)
@@ -210,11 +251,13 @@ pub struct CreateMarket {
     @solana.Check(distinct: "loan_mint") collateral_mint: solana.Mint
     @solana.Check(init, writable, seeds: "'loan_vault', market") loan_vault: solana.Account
     @solana.Check(init, writable, seeds: "'collateral_vault', market") collateral_vault: solana.Account
+    @solana.Check(init, writable, seeds: "'loans', market") loans: solana.Account
     token: solana.TokenProgram
     system: solana.SystemProgram
     @solana.Check(of: "market") market_bump: solana.Bump
     @solana.Check(of: "loan_vault") loan_vault_bump: solana.Bump
     @solana.Check(of: "collateral_vault") collateral_vault_bump: solana.Bump
+    @solana.Check(of: "loans") loans_bump: solana.Bump
     id: u64
     /// Pyth's receiver program, one of the two.
     pyth: solana.AddressRef
@@ -255,7 +298,7 @@ pub struct OpenPosition {
     @solana.Check(of: "position") seeds: solana.Seeds
 }
 
-/// Pays loan tokens in and gets supply shares.
+/// Pays loan tokens in and gets supply shares. Refused while bad loans have lost more than a 1,000th of the supply.
 @derive(solana.Check)
 pub struct Deposit {
     @solana.Check(signer, address: "position.owner") owner: solana.Account
@@ -264,12 +307,13 @@ pub struct Deposit {
     @solana.Check(writable, address: "market.loan_vault") loan_vault: solana.Account
     /// The token program checks its mint and owner.
     @solana.Check(writable) owner_loan: solana.Account
+    @solana.Check(address: "market.loans") loans: solana.Account
     token: solana.TokenProgram
     most: u64
     least_shares: u64
 }
 
-/// Gives supply shares back and gets loan tokens.
+/// Gives supply shares back and gets loan tokens, less their part of what bad loans have lost.
 @derive(solana.Check)
 pub struct Withdraw {
     @solana.Check(signer, address: "position.owner") owner: solana.Account
@@ -277,6 +321,7 @@ pub struct Withdraw {
     @solana.Check(writable) position: solana.State<Position>
     @solana.Check(writable, address: "market.loan_vault") loan_vault: solana.Account
     @solana.Check(writable) owner_loan: solana.Account
+    @solana.Check(address: "market.loans") loans: solana.Account
     token: solana.TokenProgram
     shares: u64
     least: u64
@@ -290,6 +335,7 @@ pub struct AddCollateral {
     @solana.Check(writable) position: solana.State<Position>
     @solana.Check(writable, address: "market.collateral_vault") collateral_vault: solana.Account
     @solana.Check(writable) owner_collateral: solana.Account
+    @solana.Check(writable, address: "market.loans") loans: solana.Account
     token: solana.TokenProgram
     amount: u64
 }
@@ -302,6 +348,7 @@ pub struct RemoveCollateral {
     @solana.Check(writable) position: solana.State<Position>
     @solana.Check(writable, address: "market.collateral_vault") collateral_vault: solana.Account
     @solana.Check(writable) owner_collateral: solana.Account
+    @solana.Check(writable, address: "market.loans") loans: solana.Account
     token: solana.TokenProgram
     amount: u64
 }
@@ -314,6 +361,7 @@ pub struct Borrow {
     @solana.Check(writable) position: solana.State<Position>
     @solana.Check(writable, address: "market.loan_vault") loan_vault: solana.Account
     @solana.Check(writable) owner_loan: solana.Account
+    @solana.Check(writable, address: "market.loans") loans: solana.Account
     token: solana.TokenProgram
     amount: u64
 }
@@ -326,6 +374,7 @@ pub struct Repay {
     @solana.Check(writable) position: solana.State<Position>
     @solana.Check(writable, address: "market.loan_vault") loan_vault: solana.Account
     @solana.Check(writable) payer_loan: solana.Account
+    @solana.Check(writable, address: "market.loans") loans: solana.Account
     token: solana.TokenProgram
     most: u64
 }
@@ -341,6 +390,7 @@ pub struct Liquidate {
     @solana.Check(writable, address: "market.collateral_vault") collateral_vault: solana.Account
     @solana.Check(writable) liquidator_loan: solana.Account
     @solana.Check(writable) liquidator_collateral: solana.Account
+    @solana.Check(writable, address: "market.loans") loans: solana.Account
     token: solana.TokenProgram
     most: u64
     least_collateral: u64
@@ -401,9 +451,9 @@ pub fn deposit_shares(b: Books, most: u64) -> (u64, u64) fails { solana.ProgramE
     (shares, paid)
 }
 
-/// What `shares` of the supply get. They may be worth nothing, after a loss.
-pub fn withdrawal(b: Books, shares: u64) -> u64 fails { solana.ProgramError } {
-    solana.mul_div(shares, supplied(b)? + 1, b.supply_shares + 1)?
+/// What `shares` of the supply get when `lost` of it is lost, booked or not. They may be worth nothing.
+pub fn withdrawal(b: Books, lost: u64, shares: u64) -> u64 fails { solana.ProgramError } {
+    solana.mul_div(shares, supplied(b)? - lost + 1, b.supply_shares + 1)?
 }
 
 /// The debt shares for a loan, rounded up.
@@ -445,6 +495,107 @@ pub fn seizure(debt_shares: u64, index: u64, collateral: u64, price: u64, price_
     let seized = solana.mul_div(solana.mul_div(paid, factor, ONE)?, price_unit, price)?
     if seized == 0 { fail .Custom(ERROR_TOO_SMALL) }
     Seizure { paid, seized, ended: shares }
+}
+
+/// The group of a ratio: 1 has the most debt for its collateral, and `GROUPS` the least. What is beyond them counts with them.
+@overflow(wrap)
+pub fn group_of(ratio: u64, scale: u8) -> u64 {
+    // The scale is at least 16, by the least first price.
+    let low = scale.to_u64() - SCALE_BELOW
+    if ratio >> low == 0 { return GROUPS }
+    let power = 63 - ratio.leading_zeros()
+    let step = ((power - low) << STEPS_LOG) + ((ratio >> (power - STEPS_LOG)) & ((1 << STEPS_LOG) - 1))
+    if step == 0 { GROUPS } else if step > GROUPS { 1 } else { GROUPS + 1 - step }
+}
+
+/// The group of a loan: its debt shares for `price_unit` of collateral, a number like the price. 0 without a loan.
+pub fn loan_group(debt_shares: u64, collateral: u64, price_unit: u64, scale: u8) -> u64 {
+    if debt_shares == 0 { return 0 }
+    group_of(solana.mul_div(debt_shares, price_unit, collateral) ?? std.u64.MAX, scale)
+}
+
+/// The group in which loans start to be worth more than all their collateral pays for.
+pub fn bad_group(index: u64, price: u64, bonus: u64, scale: u8) -> u64 fails { solana.ProgramError } {
+    let even = solana.mul_div(price, ONE, ONE + bonus)?
+    group_of(solana.mul_div(even, INDEX_ONE, index)?, scale)
+}
+
+/// What is lost of loans that together have so many debt shares and so much collateral, when all of it is sold. Rounded up.
+pub fn shortfall(debt_shares: u64, collateral: u64, index: u64, price: u64, price_unit: u64, bonus: u64) -> u64 fails { solana.ProgramError } {
+    if debt_shares == 0 { return 0 }
+    let debt = owed(debt_shares, index)?
+    // A value that does not fit is more than any debt.
+    let value = solana.mul_div(collateral, price, price_unit) ?? return 0
+    let pays = solana.mul_div(value, ONE, ONE + bonus)?
+    if debt > pays { debt - pays } else { 0 }
+}
+
+/// Adds to the sums of a group. The numbers wrap around, so adding `0 - n` takes `n` away.
+@overflow(wrap)
+priv fn add_to_group(loans: solana.Data, group: u64, debt_shares: u64, collateral: u64) needs { solana.Vm } {
+    let g = group
+    while g <= GROUPS {
+        let at = g * LOANS_ENTRY
+        loans.set_u64(at, loans.u64(at) + debt_shares)
+        loans.set_u64(at + 8, loans.u64(at + 8) + collateral)
+        g += g & (0 - g)
+    }
+}
+
+/// The debt shares and the collateral of all loans in groups 1 to `group`.
+@overflow(wrap)
+priv fn sums_to_group(loans: solana.Data, group: u64) -> (u64, u64) needs { solana.Vm } {
+    let (debt_shares, collateral): (u64, u64) = (0, 0)
+    let g = group
+    while g != 0 {
+        let at = g * LOANS_ENTRY
+        debt_shares += loans.u64(at)
+        collateral += loans.u64(at + 8)
+        g = g & (g - 1)
+    }
+    (debt_shares, collateral)
+}
+
+/// The bytes of the market's `loans` account. The market created it with this length, and no other has its address.
+@inline
+priv fn loans_data(loans: solana.Account) -> solana.Data needs { solana.Vm } fails { solana.ProgramError } { loans.data_exact(LOANS_LEN)? }
+
+/// Sets a position's collateral and debt, and moves its loan to the group where it now belongs. Nothing else may change them.
+@overflow(wrap)
+priv fn set_loan(market: solana.State<Market>, loans: solana.Account, position: solana.Data, collateral: u64, debt_shares: u64) needs { solana.Vm } fails { solana.ProgramError } {
+    let m = Market.read(market.data())
+    let sums = loans_data(loans)?
+    let had_collateral = position.u64(COLLATERAL_AT)
+    let had_shares = position.u64(DEBT_SHARES_AT)
+    let from = loan_group(had_shares, had_collateral, m.price_unit, m.scale)
+    let to = loan_group(debt_shares, collateral, m.price_unit, m.scale)
+    if from == to {
+        if to != 0 { add_to_group(sums, to, debt_shares - had_shares, collateral - had_collateral) }
+    } else {
+        if from != 0 { add_to_group(sums, from, 0 - had_shares, 0 - had_collateral) }
+        if to != 0 { add_to_group(sums, to, debt_shares, collateral) }
+    }
+    position.set_u64(COLLATERAL_AT, collateral)
+    position.set_u64(DEBT_SHARES_AT, debt_shares)
+}
+
+/// What the lenders have lost at the market's price in loans that nobody has liquidated yet.
+///
+/// In every group before the one where the losses start, each loan has one, so their sum is exact. In that one some may have
+/// one and others not, and the sum counts what the others still have to spare against it. So this is never too much, but for two units
+/// that a liquidation rounds up for each loan, and too little by at most a 32nd of that single group's debt. The larger sum, with it or
+/// without it, is the better one.
+priv fn unbooked_loss(market: solana.State<Market>, loans: solana.Account, b: Books) -> u64 needs { solana.Vm } fails { solana.ProgramError } {
+    if b.debt_shares == 0 { return 0 }
+    let m = Market.read(market.data())
+    let sums = loans_data(loans)?
+    let group = bad_group(b.index, b.price, m.liquidation_bonus, m.scale)?
+    let (debt_shares, collateral) = sums_to_group(sums, group)
+    if debt_shares == 0 { return 0 }
+    let with = shortfall(debt_shares, collateral, b.index, b.price, m.price_unit, m.liquidation_bonus)?
+    let (debt_shares, collateral) = sums_to_group(sums, group - 1)
+    let without = shortfall(debt_shares, collateral, b.index, b.price, m.price_unit, m.liquidation_bonus)?
+    if with > without { with } else { without }
 }
 
 @inline
@@ -505,6 +656,8 @@ priv fn create_market(c: solana.Context, a: CreateMarket) needs { solana.Vm, sol
     let market = at.get()
     a.token.create_account_signed(a.system, a.creator, a.loan_vault, a.loan_mint.account(), market, part_seeds("loan_vault", at, a.loan_vault_bump))?
     a.token.create_account_signed(a.system, a.creator, a.collateral_vault, a.collateral_mint.account(), market, part_seeds("collateral_vault", at, a.collateral_vault_bump))?
+    a.system.create_signed(a.creator, a.loans, solana.rent_exempt(LOANS_LEN)?, LOANS_LEN, c.program().get(), part_seeds("loans", at, a.loans_bump))?
+    loans_data(a.loans)?.set_u8(0, LOANS_KIND)
 
     let seeds = solana.Seeds.new()
     seeds.bytes("market")
@@ -513,9 +666,9 @@ priv fn create_market(c: solana.Context, a: CreateMarket) needs { solana.Vm, sol
     seeds.byte(a.market_bump.value)
     let data = a.market.create(a.system, a.creator, c.program(), seeds)?.data()
     Market.write(data, Market {
-        kind: 1, bump: a.market_bump.value, cash: 0, supply_shares: 0, debt_shares: 0, index: INDEX_ONE, updated: now()?, price: 0, priced: 0
+        kind: 1, bump: a.market_bump.value, cash: 0, supply_shares: 0, debt_shares: 0, index: INDEX_ONE, updated: now()?, price: 0, priced: 0, scale: 0
         creator: a.creator.address(), id: a.id, loan_mint: a.loan_mint.address(), collateral_mint: a.collateral_mint.address()
-        loan_vault: a.loan_vault.address(), collateral_vault: a.collateral_vault.address()
+        loan_vault: a.loan_vault.address(), collateral_vault: a.collateral_vault.address(), loans: a.loans.address()
         pyth: a.pyth, collateral_feed: a.collateral_feed, loan_feed: a.loan_feed, collateral_decimals: a.collateral_mint.decimals(), loan_decimals: a.loan_mint.decimals()
         price_unit: a.price_unit, price_lasts: a.price_lasts, price_spread: a.price_spread
         base_rate: a.base_rate, slope_below: a.slope_below, slope_above: a.slope_above, kink: a.kink
@@ -546,6 +699,8 @@ priv fn refresh_price(a: RefreshPrice) needs { solana.Vm, solana.Sysvar } fails 
 
     let price = collateral.quote(m.collateral_decimals, loan, m.loan_decimals, m.price_unit)?
     if price == 0 || (m.price == 0 && price < LEAST_FIRST_PRICE) { fail .Custom(ERROR_PRICE_TOO_SMALL) }
+    // There is no loan before the first price, so none is in a group yet.
+    if m.price == 0 { a.market.data().set_u8(SCALE_AT, (63 - price.leading_zeros()).to_u8()) }
     let books = books_of(a.market)
     Books.write(books, Books { price, priced: time, ..Books.read(books) })
 }
@@ -560,6 +715,9 @@ priv fn open_position(c: solana.Context, a: OpenPosition) needs { solana.Vm, sol
 @inline
 priv fn deposit(a: Deposit) needs { solana.Vm, solana.Cpi, solana.Sysvar } fails { solana.ProgramError } {
     let b = current(a.market, now()?)?
+    // Whoever deposits buys at the full price, so nobody gains from a loss that a better price takes back. In return they
+    // are kept from buying a part of a loss.
+    if unbooked_loss(a.market, a.loans, b)? > supplied(b)? / LEAST_WHOLE { fail .Custom(ERROR_LOSSES_FIRST) }
     let (shares, paid) = deposit_shares(b, a.most)?
     if shares < a.least_shares { fail .Custom(ERROR_LIMIT_PASSED) }
     let position = a.position.data()
@@ -570,10 +728,13 @@ priv fn deposit(a: Deposit) needs { solana.Vm, solana.Cpi, solana.Sysvar } fails
 
 @inline
 priv fn withdraw(a: Withdraw) needs { solana.Vm, solana.Cpi, solana.Sysvar } fails { solana.ProgramError } {
-    let b = current(a.market, now()?)?
+    let at = now()?
+    let b = current(a.market, at)?
     let position = a.position.data()
     let left = position.u64(SUPPLY_SHARES_AT).checked_sub(a.shares) ?? fail .Custom(ERROR_NOT_IN_POSITION)
-    let amount = withdrawal(b, a.shares)?
+    // While someone owes, what the shares are worth depends on the price.
+    if b.debt_shares != 0 && (at <= b.priced || (at - b.priced).to_u64() <= QUIET) { require_price(b, Market.read(a.market.data()).price_lasts, at)? }
+    let amount = withdrawal(b, unbooked_loss(a.market, a.loans, b)?, a.shares)?
     if amount < a.least { fail .Custom(ERROR_LIMIT_PASSED) }
     let cash = b.cash.checked_sub(amount) ?? fail .Custom(ERROR_ALL_LENT_OUT)
     position.set_u64(SUPPLY_SHARES_AT, left)
@@ -584,7 +745,8 @@ priv fn withdraw(a: Withdraw) needs { solana.Vm, solana.Cpi, solana.Sysvar } fai
 @inline
 priv fn add_collateral(a: AddCollateral) needs { solana.Vm, solana.Cpi } fails { solana.ProgramError } {
     let position = a.position.data()
-    position.set_u64(COLLATERAL_AT, position.u64(COLLATERAL_AT).checked_add(a.amount) ?? fail .ArithmeticOverflow)
+    let collateral = position.u64(COLLATERAL_AT).checked_add(a.amount) ?? fail .ArithmeticOverflow
+    set_loan(a.market, a.loans, position, collateral, position.u64(DEBT_SHARES_AT))?
     a.token.transfer(a.owner_collateral, a.collateral_vault, a.owner, a.amount)
 }
 
@@ -608,7 +770,7 @@ priv fn remove_collateral(a: RemoveCollateral) needs { solana.Vm, solana.Cpi, so
         require_covered(a.market, b, debt_shares, left, at)?
         Books.write(books_of(a.market), b)
     }
-    position.set_u64(COLLATERAL_AT, left)
+    set_loan(a.market, a.loans, position, left, debt_shares)?
     a.token.transfer_signed(a.collateral_vault, a.owner_collateral, a.market.account(), a.amount, market_seeds(a.market))
 }
 
@@ -624,8 +786,9 @@ priv fn borrow(a: Borrow) needs { solana.Vm, solana.Cpi, solana.Sysvar } fails {
     let after = Books { cash, debt_shares: b.debt_shares + shares, ..b }
     if supplied(after)? > MOST_SUPPLIED { fail .ArithmeticOverflow }
     let debt_shares = position.u64(DEBT_SHARES_AT) + shares
-    require_covered(a.market, b, debt_shares, position.u64(COLLATERAL_AT), at)?
-    position.set_u64(DEBT_SHARES_AT, debt_shares)
+    let collateral = position.u64(COLLATERAL_AT)
+    require_covered(a.market, b, debt_shares, collateral, at)?
+    set_loan(a.market, a.loans, position, collateral, debt_shares)?
     Books.write(books_of(a.market), after)
     a.token.transfer_signed(a.loan_vault, a.owner_loan, a.market.account(), a.amount, market_seeds(a.market))
 }
@@ -636,7 +799,7 @@ priv fn repay(a: Repay) needs { solana.Vm, solana.Cpi, solana.Sysvar } fails { s
     let position = a.position.data()
     let debt_shares = position.u64(DEBT_SHARES_AT)
     let (shares, paid) = repayment(debt_shares, b.index, a.most)?
-    position.set_u64(DEBT_SHARES_AT, debt_shares - shares)
+    set_loan(a.market, a.loans, position, position.u64(COLLATERAL_AT), debt_shares - shares)?
     Books.write(books_of(a.market), Books { cash: b.cash + paid, debt_shares: b.debt_shares - shares, ..b })
     a.token.transfer(a.payer_loan, a.loan_vault, a.payer, paid)
 }
@@ -653,8 +816,7 @@ priv fn liquidate(a: Liquidate) needs { solana.Vm, solana.Cpi, solana.Sysvar } f
     if covered(owed(debt_shares, b.index)?, collateral, b.price, m.price_unit, m.liquidation_threshold)? { fail .Custom(ERROR_LOAN_IS_COVERED) }
     let s = seizure(debt_shares, b.index, collateral, b.price, m.price_unit, m.liquidation_bonus, a.most)?
     if s.seized < a.least_collateral { fail .Custom(ERROR_LIMIT_PASSED) }
-    position.set_u64(DEBT_SHARES_AT, debt_shares - s.ended)
-    position.set_u64(COLLATERAL_AT, collateral - s.seized)
+    set_loan(a.market, a.loans, position, collateral - s.seized, debt_shares - s.ended)?
     Books.write(books_of(a.market), Books { cash: b.cash + s.paid, debt_shares: b.debt_shares - s.ended, ..b })
     a.token.transfer(a.liquidator_loan, a.loan_vault, a.liquidator, s.paid)
     a.token.transfer_signed(a.collateral_vault, a.liquidator_collateral, a.market.account(), s.seized, market_seeds(a.market))

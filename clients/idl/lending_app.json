@@ -114,6 +114,28 @@
           }
         },
         {
+          "name": "loans",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
           "name": "token",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
         },
@@ -262,7 +284,7 @@
     {
       "name": "deposit",
       "docs": [
-        "Pays loan tokens in and gets supply shares."
+        "Pays loan tokens in and gets supply shares. Refused while bad loans have lost more than a 1,000th of the supply."
       ],
       "discriminator": [
         3
@@ -301,6 +323,12 @@
           "writable": true
         },
         {
+          "name": "loans",
+          "relations": [
+            "market"
+          ]
+        },
+        {
           "name": "token",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
         }
@@ -319,7 +347,7 @@
     {
       "name": "withdraw",
       "docs": [
-        "Gives supply shares back and gets loan tokens."
+        "Gives supply shares back and gets loan tokens, less their part of what bad loans have lost."
       ],
       "discriminator": [
         4
@@ -353,6 +381,12 @@
         {
           "name": "owner_loan",
           "writable": true
+        },
+        {
+          "name": "loans",
+          "relations": [
+            "market"
+          ]
         },
         {
           "name": "token",
@@ -408,6 +442,13 @@
           "writable": true
         },
         {
+          "name": "loans",
+          "writable": true,
+          "relations": [
+            "market"
+          ]
+        },
+        {
           "name": "token",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
         }
@@ -456,6 +497,13 @@
         {
           "name": "owner_collateral",
           "writable": true
+        },
+        {
+          "name": "loans",
+          "writable": true,
+          "relations": [
+            "market"
+          ]
         },
         {
           "name": "token",
@@ -508,6 +556,13 @@
           "writable": true
         },
         {
+          "name": "loans",
+          "writable": true,
+          "relations": [
+            "market"
+          ]
+        },
+        {
           "name": "token",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
         }
@@ -553,6 +608,13 @@
         {
           "name": "payer_loan",
           "writable": true
+        },
+        {
+          "name": "loans",
+          "writable": true,
+          "relations": [
+            "market"
+          ]
         },
         {
           "name": "token",
@@ -612,6 +674,13 @@
         {
           "name": "liquidator_collateral",
           "writable": true
+        },
+        {
+          "name": "loans",
+          "writable": true,
+          "relations": [
+            "market"
+          ]
         },
         {
           "name": "token",
@@ -733,6 +802,11 @@
       "code": 6012,
       "name": "PricesApart",
       "msg": "The two prices are not of the same second, or too far ahead of the chain's clock."
+    },
+    {
+      "code": 6013,
+      "name": "LossesFirst",
+      "msg": "Bad loans have lost more than a new lender should share: liquidate them first."
     }
   ],
   "types": [
@@ -777,6 +851,10 @@
             "type": "i64"
           },
           {
+            "name": "scale",
+            "type": "u8"
+          },
+          {
             "name": "creator",
             "type": "pubkey"
           },
@@ -798,6 +876,10 @@
           },
           {
             "name": "collateral_vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "loans",
             "type": "pubkey"
           },
           {

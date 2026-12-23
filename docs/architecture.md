@@ -255,15 +255,15 @@ a day after interest was last added, unless there is none to add:
 
 | Instruction | CU | Instruction | CU |
 |---|---:|---|---:|
-| create market | 16,622 | add collateral | 1,258 |
-| refresh price | 500 | remove collateral | 2,100 |
-| open position | 4,519 | borrow | 2,412 |
-| deposit | 2,328 | repay | 2,108 |
-| withdraw | 2,181 | liquidate | 3,600 |
+| create market | 19,610 | add collateral | 1,602 |
+| refresh price | 508 | remove collateral | 2,501 |
+| open position | 4,521 | borrow | 2,809 |
+| deposit | 2,734 | repay | 2,542 |
+| withdraw | 2,583 | liquidate | 4,011 |
 | | | close position | 104 |
 
 Creating an account searches for its address, so those two depend on the keys. There is no such program in Pinocchio to
-compare with, so these are not benchmarks; the program is 48,488 bytes.
+compare with, so these are not benchmarks; the program is 58,872 bytes.
 
 What they do about hostile input, each with a case that fails without it:
 
@@ -288,16 +288,20 @@ What they do about hostile input, each with a case that fails without it:
   does, was 0.36% an hour on 1,000,000 units for whoever wanted to do it.
 - **Numbers that would stop a market for good.** No market owes its lenders more than 2^63 units: a deposit beyond that is
   refused, and interest stops there, or where the index no longer fits. Everyone can still repay and leave.
-- **A price that is too old** stops loans, liquidations, and taking out collateral while something is owed. Lenders can
-  still leave, and loans can still be repaid.
+- **A price that is too old** stops loans, liquidations, taking out collateral while something is owed, and, while anyone owes,
+  withdrawals. Loans can still be repaid. After a week without any price, withdrawals go by the last one, or a feed that ended would lock
+  the lenders in.
 - **Prices that the caller picks.** Anyone can hand over any price that Pyth ever signed. `sdk/pyth.blood` takes only accounts of
   Pyth's receiver program, verified in full. The market takes only its two feeds, only when Pyth is certain enough, and never an
   older pair than it has. The two must be of the same second, or two real prices could make one that never was. Within `price_lasts` seconds a borrower can still use the last price that someone brought, though a newer one exists.
 - **A market with the wrong feeds.** Nothing on the chain says which feed belongs to a mint, so whoever uses a market has to check.
 - **A loan that its collateral no longer pays for** can only be liquidated whole: whoever does it pays for all the collateral, and
-  the rest of the debt goes off the books in the same instruction. A part would let a lender put cash into an empty
-  market, leave with it at the full price, and leave the loss to the others. This closes it for one loan and not for several: until
-  someone liquidates it, each such loan still counts in full.
+  the rest of the debt goes off the books in the same instruction.
+- **Leaving before the losses show.** After a crash many loans are worth less than what is owed, and by the books each still counts in full. A
+  market therefore keeps the sums of its loans in 639 groups, by debt for each unit of collateral, as a tree in one account of 10,240
+  bytes. From at most two walks of ten steps it knows what is lost in all bad loans together, and a withdrawal bears its part, whether anyone has
+  liquidated them or not. The sum is exact but for the group in which losses start, where up to a 32nd of the group's debt may not be seen. A
+  deposit is refused while such losses are above a 1,000th of the supply. It costs about 400 units for each instruction that uses it, and the account's rent.
 
 ## Checks on every build
 

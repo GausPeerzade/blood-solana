@@ -4,3 +4,4 @@ build/
 node_modules/
 .rebuild-*/
 tools/cli/embedded.blood
+__pycache__/

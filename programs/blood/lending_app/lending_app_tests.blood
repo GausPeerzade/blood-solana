@@ -52,12 +52,12 @@ fn lend(mut s: Scene, mut who: Actor, most: u64) -> bool {
     s = Scene { books: Books { cash: before.cash + paid, supply_shares: before.supply_shares + shares, ..before }, ..s }
     who = Actor { supply_shares: who.supply_shares + shares, paid: who.paid + paid, ..who }
     // What was just paid is still worth as much, but for one unit.
-    assert sure(try withdrawal(s.books, shares)) <= paid && sure(try withdrawal(s.books, shares)) + 1 >= paid
+    assert sure(try withdrawal(s.books, 0, shares)) <= paid && sure(try withdrawal(s.books, 0, shares)) + 1 >= paid
     true
 }
 
 fn leave(mut s: Scene, mut who: Actor, shares: u64) -> bool {
-    let amount = sure(try withdrawal(s.books, shares))
+    let amount = sure(try withdrawal(s.books, 0, shares))
     if amount > s.books.cash { return false }
     s = Scene { books: Books { cash: s.books.cash - amount, supply_shares: s.books.supply_shares - shares, ..s.books }, ..s }
     who = Actor { supply_shares: who.supply_shares - shares, got: who.got + amount, ..who }
@@ -247,11 +247,65 @@ test "a full market still lets everyone repay and leave" (seed: u64, mut random:
         let part = random.pick(b.debt_shares + 1)
         let paid = sure(try owed(part, b.index))
         b = Books { cash: b.cash + paid, debt_shares: b.debt_shares - part, ..b }
-        assert all_of(b) <= MOST_SUPPLIED + 8 && sure(try withdrawal(b, 1 << 61)) > 0
+        assert all_of(b) <= MOST_SUPPLIED + 8 && sure(try withdrawal(b, 0, 1 << 61)) > 0
     }
 }
 
 test "the part of a market's account that changes is `Books`" (seed: u64) {
-    assert Market.size() == BOOKS_AT + Books.size() + 32 + 8 + 7 * 32 + 2 + 10 * 8
+    assert SCALE_AT == BOOKS_AT + Books.size()
+    assert Market.size() == SCALE_AT + 1 + 32 + 8 + 8 * 32 + 2 + 10 * 8
+    assert LOANS_LEN == 10_240
     assert Position.size() == DEBT_SHARES_AT + 8
+}
+
+test "a group is narrow, and a larger ratio is never in a later one" (seed: u64, mut random: std.Tape) {
+    let inside: u64 = 0
+    for _ in 0..500 {
+        let scale = (random.pick(48) + 16).to_u8()
+        let low = pick_amount(mut random, 63)
+        let high = low + random.pick(if random.pick(2) == 0 { low / 16 + 1 } else { std.u64.MAX - low })
+        let (first, second) = (group_of(high, scale), group_of(low, scale))
+        assert first >= 1 && first <= second && second <= GROUPS
+        if first == second && first > 1 && first < GROUPS {
+            // They are less than a 32nd apart.
+            assert at_least(low, 32, high - low, 1) && low != (high - low) * 32
+            inside += 1
+        }
+    }
+    assert inside > 0
+    // Every group has its ratios, from the first price's 1,000th part to its 1,000 times.
+    assert group_of(0, 16) == GROUPS && group_of(67, 16) == GROUPS && group_of(68, 16) == GROUPS - 1
+    assert group_of(std.u64.MAX, 16) == 1 && group_of(1 << 26, 16) == 1 && group_of((1 << 26) - 1, 16) == 1 && group_of(63 << 20, 16) == 1 && group_of((63 << 20) - 1, 16) == 2
+    assert group_of(1 << 16, 16) == GROUPS + 1 - 320
+}
+
+test "the loans before the group where losses start lose, those after it do not, and the loss is what a liquidation books" (seed: u64, mut random: std.Tape) {
+    let (losing, fine): (u64, u64) = (0, 0)
+    for _ in 0..60 {
+        // Prices and amounts of real sizes, so that a unit that is rounded is much less than a group is wide.
+        let unit = pick_amount(mut random, 30)
+        let price = (1 << (random.pick(20) + 20)) + random.pick(1 << 20)
+        let scale = (63 - price.leading_zeros()).to_u8()
+        let index = INDEX_ONE + random.pick(2) * pick_amount(mut random, 42)
+        let bonus = random.pick(ONE / 5)
+        let collateral = pick_amount(mut random, 20) + 1_000
+        // Its value, and a debt from a 100th of that to twice as much.
+        let value = solana.mul_div(collateral, price, unit) catch { _ => 0 }
+        let debt = solana.mul_div(value, random.pick(200) + 1, 100) catch { _ => 0 }
+        if debt < 1 << 20 || debt > 1 << 60 { continue }
+        let shares = sure(try loan_shares(debt, index))
+        let limit = sure(try bad_group(index, price, bonus, scale))
+        let group = loan_group(shares, collateral, unit, scale)
+        assert limit > 0 && group > 0
+        let debt = sure(try owed(shares, index))
+        let lost = sure(try shortfall(shares, collateral, index, price, unit, bonus))
+        let z = try seizure(shares, index, collateral, price, unit, bonus, std.u64.MAX)
+        // When the collateral does not pay for the debt, the liquidation books what is missing.
+        let .Ok(z) = z else { continue }
+        let booked = if z.seized == collateral { debt - z.paid } else { 0 }
+        assert lost >= booked && lost <= booked + 2
+        if group < limit { assert booked > 0; losing += 1 }
+        if group > limit { assert lost <= 2; fine += 1 }
+    }
+    assert losing > 0 && fine > 0
 }
