@@ -27,8 +27,7 @@ the order it should happen in.
 - [ ] Separate types for accounts whose writable or signer flag was checked.
 - [ ] Try Blood's `linear` types for `Seeds` and `Invoke`, to refuse stale use at compile time.
 - [ ] Account type tags as a small helper.
-- [ ] Close the rest of the gap to Pinocchio: 28 to 44 units in one CPI, most of it moving records
-      through fixed heap addresses and the checks for stale ones.
+- [ ] Close the rest of the gap to Pinocchio: 21 units in one CPI, 253 in the escrow, 162 in lending.
 
 ## 4. Developer experience
 

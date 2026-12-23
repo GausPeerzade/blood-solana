@@ -1,0 +1,1265 @@
+[
+  {
+    "group": "baseline",
+    "label": "Rust, inline",
+    "version": 0,
+    "file_bytes": 3528,
+    "instructions": 324,
+    "rebuild_ms": 164,
+    "cases_passed": 10,
+    "differs": [],
+    "measured": [
+      {
+        "case": "adds one",
+        "units": 43,
+        "stack_bytes": 8,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "baseline",
+    "label": "Rust, external",
+    "version": 0,
+    "file_bytes": 3584,
+    "instructions": 331,
+    "rebuild_ms": 165,
+    "cases_passed": 10,
+    "differs": [],
+    "measured": [
+      {
+        "case": "adds one",
+        "units": 50,
+        "stack_bytes": 8,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "baseline",
+    "label": "Blood, external",
+    "version": 0,
+    "file_bytes": 3584,
+    "instructions": 331,
+    "rebuild_ms": 166,
+    "cases_passed": 10,
+    "differs": [],
+    "measured": [
+      {
+        "case": "adds one",
+        "units": 50,
+        "stack_bytes": 8,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "noop",
+    "label": "Blood",
+    "version": 3,
+    "file_bytes": 624,
+    "instructions": 2,
+    "rebuild_ms": 632,
+    "cases_passed": 1,
+    "differs": [],
+    "measured": [
+      {
+        "case": "does nothing",
+        "units": 2,
+        "stack_bytes": 0,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "noop",
+    "label": "Pinocchio",
+    "version": 3,
+    "file_bytes": 544,
+    "instructions": 2,
+    "rebuild_ms": 128,
+    "cases_passed": 1,
+    "differs": [],
+    "measured": [
+      {
+        "case": "does nothing",
+        "units": 2,
+        "stack_bytes": 0,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "noop",
+    "label": "Native Rust",
+    "version": 3,
+    "file_bytes": 8064,
+    "instructions": 771,
+    "rebuild_ms": 348,
+    "cases_passed": 1,
+    "differs": [],
+    "measured": [
+      {
+        "case": "does nothing",
+        "units": 236,
+        "stack_bytes": 96,
+        "heap_bytes": 128
+      }
+    ]
+  },
+  {
+    "group": "noop",
+    "label": "Anchor",
+    "version": 3,
+    "file_bytes": 31040,
+    "instructions": 3063,
+    "rebuild_ms": 680,
+    "cases_passed": 1,
+    "differs": [],
+    "measured": [
+      {
+        "case": "does nothing",
+        "units": 364,
+        "stack_bytes": 104,
+        "heap_bytes": 128
+      }
+    ]
+  },
+  {
+    "group": "counter",
+    "label": "Blood",
+    "version": 3,
+    "file_bytes": 1504,
+    "instructions": 90,
+    "rebuild_ms": 610,
+    "cases_passed": 10,
+    "differs": [],
+    "measured": [
+      {
+        "case": "adds one",
+        "units": 29,
+        "stack_bytes": 0,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "counter",
+    "label": "Pinocchio",
+    "version": 3,
+    "file_bytes": 848,
+    "instructions": 35,
+    "rebuild_ms": 140,
+    "cases_passed": 10,
+    "differs": [],
+    "measured": [
+      {
+        "case": "adds one",
+        "units": 27,
+        "stack_bytes": 0,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "counter",
+    "label": "Native Rust",
+    "version": 3,
+    "file_bytes": 8568,
+    "instructions": 828,
+    "rebuild_ms": 390,
+    "cases_passed": 10,
+    "differs": [],
+    "measured": [
+      {
+        "case": "adds one",
+        "units": 283,
+        "stack_bytes": 96,
+        "heap_bytes": 128
+      }
+    ]
+  },
+  {
+    "group": "counter",
+    "label": "Anchor",
+    "version": 3,
+    "file_bytes": 90104,
+    "instructions": 8623,
+    "rebuild_ms": 1002,
+    "cases_passed": 5,
+    "differs": [
+      {
+        "case": "refuses an account of another program",
+        "result": "Custom(3007)",
+        "why": "Anchor reports AccountOwnedByWrongProgram (3007)"
+      },
+      {
+        "case": "refuses a read-only account",
+        "result": "Custom(2000)",
+        "why": "Anchor reports ConstraintMut (2000)"
+      },
+      {
+        "case": "refuses a short account",
+        "result": "Custom(3003)",
+        "why": "Anchor reports AccountDidNotDeserialize (3003)"
+      },
+      {
+        "case": "refuses an empty account",
+        "result": "Custom(3003)",
+        "why": "Anchor reports AccountDidNotDeserialize (3003)"
+      },
+      {
+        "case": "refuses no accounts",
+        "result": "Custom(3005)",
+        "why": "Anchor reports AccountNotEnoughKeys (3005)"
+      }
+    ],
+    "measured": [
+      {
+        "case": "adds one",
+        "units": 1039,
+        "stack_bytes": 344,
+        "heap_bytes": 176
+      }
+    ]
+  },
+  {
+    "group": "arithmetic",
+    "label": "Blood",
+    "version": 3,
+    "file_bytes": 1944,
+    "instructions": 144,
+    "rebuild_ms": 648,
+    "cases_passed": 8,
+    "differs": [],
+    "measured": [
+      {
+        "case": "ten rounds",
+        "units": 205,
+        "stack_bytes": 0,
+        "heap_bytes": 8
+      },
+      {
+        "case": "a thousand rounds",
+        "units": 8125,
+        "stack_bytes": 0,
+        "heap_bytes": 8
+      }
+    ]
+  },
+  {
+    "group": "arithmetic",
+    "label": "Pinocchio",
+    "version": 3,
+    "file_bytes": 1344,
+    "instructions": 97,
+    "rebuild_ms": 151,
+    "cases_passed": 8,
+    "differs": [],
+    "measured": [
+      {
+        "case": "ten rounds",
+        "units": 190,
+        "stack_bytes": 8,
+        "heap_bytes": 0
+      },
+      {
+        "case": "a thousand rounds",
+        "units": 7120,
+        "stack_bytes": 8,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "arithmetic",
+    "label": "Pinocchio, plain checked_mul",
+    "version": 3,
+    "file_bytes": 1216,
+    "instructions": 82,
+    "rebuild_ms": 135,
+    "cases_passed": 8,
+    "differs": [],
+    "measured": [
+      {
+        "case": "ten rounds",
+        "units": 695,
+        "stack_bytes": 16,
+        "heap_bytes": 0
+      },
+      {
+        "case": "a thousand rounds",
+        "units": 58115,
+        "stack_bytes": 16,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "arithmetic",
+    "label": "Native Rust",
+    "version": 3,
+    "file_bytes": 8912,
+    "instructions": 874,
+    "rebuild_ms": 349,
+    "cases_passed": 8,
+    "differs": [],
+    "measured": [
+      {
+        "case": "ten rounds",
+        "units": 718,
+        "stack_bytes": 56,
+        "heap_bytes": 0
+      },
+      {
+        "case": "a thousand rounds",
+        "units": 57148,
+        "stack_bytes": 56,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "arithmetic",
+    "label": "Anchor",
+    "version": 3,
+    "file_bytes": 80656,
+    "instructions": 7527,
+    "rebuild_ms": 795,
+    "cases_passed": 6,
+    "differs": [
+      {
+        "case": "short data",
+        "result": "Custom(102)",
+        "why": "Anchor reports InstructionDidNotDeserialize (102)"
+      },
+      {
+        "case": "long data",
+        "result": "ok",
+        "why": "Anchor accepts it: bytes after the arguments are ignored"
+      }
+    ],
+    "measured": [
+      {
+        "case": "ten rounds",
+        "units": 860,
+        "stack_bytes": 48,
+        "heap_bytes": 16
+      },
+      {
+        "case": "a thousand rounds",
+        "units": 57290,
+        "stack_bytes": 48,
+        "heap_bytes": 16
+      }
+    ]
+  },
+  {
+    "group": "accounts",
+    "label": "Blood",
+    "version": 3,
+    "file_bytes": 872,
+    "instructions": 32,
+    "rebuild_ms": 663,
+    "cases_passed": 5,
+    "differs": [],
+    "measured": [
+      {
+        "case": "five accounts",
+        "units": 192,
+        "stack_bytes": 0,
+        "heap_bytes": 8
+      },
+      {
+        "case": "eleven accounts",
+        "units": 291,
+        "stack_bytes": 0,
+        "heap_bytes": 8
+      }
+    ]
+  },
+  {
+    "group": "accounts",
+    "label": "Pinocchio",
+    "version": 3,
+    "file_bytes": 768,
+    "instructions": 30,
+    "rebuild_ms": 153,
+    "cases_passed": 5,
+    "differs": [],
+    "measured": [
+      {
+        "case": "five accounts",
+        "units": 181,
+        "stack_bytes": 8,
+        "heap_bytes": 0
+      },
+      {
+        "case": "eleven accounts",
+        "units": 259,
+        "stack_bytes": 8,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "accounts",
+    "label": "Native Rust",
+    "version": 3,
+    "file_bytes": 11672,
+    "instructions": 1184,
+    "rebuild_ms": 416,
+    "cases_passed": 5,
+    "differs": [],
+    "measured": [
+      {
+        "case": "five accounts",
+        "units": 1234,
+        "stack_bytes": 104,
+        "heap_bytes": 608
+      },
+      {
+        "case": "eleven accounts",
+        "units": 2527,
+        "stack_bytes": 104,
+        "heap_bytes": 1328
+      }
+    ]
+  },
+  {
+    "group": "accounts",
+    "label": "Anchor",
+    "version": 3,
+    "file_bytes": 31976,
+    "instructions": 3144,
+    "rebuild_ms": 650,
+    "cases_passed": 5,
+    "differs": [],
+    "measured": [
+      {
+        "case": "five accounts",
+        "units": 1370,
+        "stack_bytes": 104,
+        "heap_bytes": 616
+      },
+      {
+        "case": "eleven accounts",
+        "units": 2652,
+        "stack_bytes": 104,
+        "heap_bytes": 1336
+      }
+    ]
+  },
+  {
+    "group": "pda",
+    "label": "Blood",
+    "version": 3,
+    "file_bytes": 2424,
+    "instructions": 173,
+    "rebuild_ms": 674,
+    "cases_passed": 8,
+    "differs": [],
+    "measured": [
+      {
+        "case": "finds the bump",
+        "units": 1586,
+        "stack_bytes": 8,
+        "heap_bytes": 48
+      },
+      {
+        "case": "checks a known bump",
+        "units": 1596,
+        "stack_bytes": 8,
+        "heap_bytes": 72
+      }
+    ]
+  },
+  {
+    "group": "pda",
+    "label": "Pinocchio",
+    "version": 3,
+    "file_bytes": 1256,
+    "instructions": 87,
+    "rebuild_ms": 145,
+    "cases_passed": 8,
+    "differs": [],
+    "measured": [
+      {
+        "case": "finds the bump",
+        "units": 1545,
+        "stack_bytes": 32,
+        "heap_bytes": 0
+      },
+      {
+        "case": "checks a known bump",
+        "units": 1547,
+        "stack_bytes": 48,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "pda",
+    "label": "Native Rust",
+    "version": 3,
+    "file_bytes": 9192,
+    "instructions": 884,
+    "rebuild_ms": 370,
+    "cases_passed": 8,
+    "differs": [],
+    "measured": [
+      {
+        "case": "finds the bump",
+        "units": 1993,
+        "stack_bytes": 160,
+        "heap_bytes": 248
+      },
+      {
+        "case": "checks a known bump",
+        "units": 1992,
+        "stack_bytes": 144,
+        "heap_bytes": 248
+      }
+    ]
+  },
+  {
+    "group": "pda",
+    "label": "Anchor",
+    "version": 3,
+    "file_bytes": 84000,
+    "instructions": 7860,
+    "rebuild_ms": 840,
+    "cases_passed": 2,
+    "differs": [
+      {
+        "case": "refuses another address",
+        "result": "Custom(2006)",
+        "why": "Anchor reports ConstraintSeeds (2006)"
+      },
+      {
+        "case": "refuses a wrong bump",
+        "result": "Custom(2006)",
+        "why": "Anchor reports ConstraintSeeds (2006)"
+      },
+      {
+        "case": "refuses an unknown mode",
+        "result": "Custom(101)",
+        "why": "Anchor reports InstructionFallbackNotFound (101)"
+      },
+      {
+        "case": "refuses no data",
+        "result": "Custom(101)",
+        "why": "Anchor reports InstructionFallbackNotFound (101)"
+      },
+      {
+        "case": "refuses long data",
+        "result": "ok",
+        "why": "Anchor accepts it: bytes after the arguments are ignored"
+      },
+      {
+        "case": "refuses one account",
+        "result": "Custom(3005)",
+        "why": "Anchor reports AccountNotEnoughKeys (3005)"
+      }
+    ],
+    "measured": [
+      {
+        "case": "finds the bump",
+        "units": 2151,
+        "stack_bytes": 240,
+        "heap_bytes": 248
+      },
+      {
+        "case": "checks a known bump",
+        "units": 2170,
+        "stack_bytes": 296,
+        "heap_bytes": 248
+      }
+    ]
+  },
+  {
+    "group": "cpi",
+    "label": "Blood",
+    "version": 3,
+    "file_bytes": 2136,
+    "instructions": 159,
+    "rebuild_ms": 688,
+    "cases_passed": 6,
+    "differs": [],
+    "measured": [
+      {
+        "case": "transfers",
+        "units": 1192,
+        "stack_bytes": 0,
+        "heap_bytes": 208
+      }
+    ]
+  },
+  {
+    "group": "cpi",
+    "label": "Pinocchio",
+    "version": 3,
+    "file_bytes": 1208,
+    "instructions": 81,
+    "rebuild_ms": 175,
+    "cases_passed": 6,
+    "differs": [],
+    "measured": [
+      {
+        "case": "transfers",
+        "units": 1171,
+        "stack_bytes": 168,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "cpi",
+    "label": "Native Rust",
+    "version": 3,
+    "file_bytes": 48696,
+    "instructions": 4898,
+    "rebuild_ms": 705,
+    "cases_passed": 6,
+    "differs": [],
+    "measured": [
+      {
+        "case": "transfers",
+        "units": 2178,
+        "stack_bytes": 432,
+        "heap_bytes": 520
+      }
+    ]
+  },
+  {
+    "group": "cpi",
+    "label": "Anchor",
+    "version": 3,
+    "file_bytes": 101072,
+    "instructions": 9642,
+    "rebuild_ms": 1069,
+    "cases_passed": 3,
+    "differs": [
+      {
+        "case": "refuses an unsigned payer",
+        "result": "Custom(3010)",
+        "why": "Anchor reports AccountNotSigner (3010)"
+      },
+      {
+        "case": "refuses a fake system program",
+        "result": "Custom(3008)",
+        "why": "Anchor reports InvalidProgramId (3008)"
+      },
+      {
+        "case": "refuses short data",
+        "result": "Custom(102)",
+        "why": "Anchor reports InstructionDidNotDeserialize (102)"
+      }
+    ],
+    "measured": [
+      {
+        "case": "transfers",
+        "units": 2203,
+        "stack_bytes": 448,
+        "heap_bytes": 448
+      }
+    ]
+  },
+  {
+    "group": "token",
+    "label": "Blood",
+    "version": 3,
+    "file_bytes": 2368,
+    "instructions": 184,
+    "rebuild_ms": 799,
+    "cases_passed": 6,
+    "differs": [],
+    "measured": [
+      {
+        "case": "transfers",
+        "units": 1144,
+        "stack_bytes": 0,
+        "heap_bytes": 280
+      }
+    ]
+  },
+  {
+    "group": "token",
+    "label": "Pinocchio",
+    "version": 3,
+    "file_bytes": 1416,
+    "instructions": 103,
+    "rebuild_ms": 165,
+    "cases_passed": 6,
+    "differs": [],
+    "measured": [
+      {
+        "case": "transfers",
+        "units": 1119,
+        "stack_bytes": 232,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "token",
+    "label": "Native Rust",
+    "version": 3,
+    "file_bytes": 13504,
+    "instructions": 1380,
+    "rebuild_ms": 448,
+    "cases_passed": 6,
+    "differs": [],
+    "measured": [
+      {
+        "case": "transfers",
+        "units": 2454,
+        "stack_bytes": 424,
+        "heap_bytes": 712
+      }
+    ]
+  },
+  {
+    "group": "token",
+    "label": "Anchor",
+    "version": 3,
+    "file_bytes": 101280,
+    "instructions": 9858,
+    "rebuild_ms": 1283,
+    "cases_passed": 2,
+    "differs": [
+      {
+        "case": "refuses an unsigned authority",
+        "result": "Custom(3010)",
+        "why": "Anchor reports AccountNotSigner (3010)"
+      },
+      {
+        "case": "refuses short data",
+        "result": "Custom(102)",
+        "why": "Anchor reports InstructionDidNotDeserialize (102)"
+      },
+      {
+        "case": "refuses long data",
+        "result": "ok",
+        "why": "Anchor accepts it: bytes after the arguments are ignored"
+      },
+      {
+        "case": "refuses a fake token program",
+        "result": "Custom(3008)",
+        "why": "Anchor reports InvalidProgramId (3008)"
+      }
+    ],
+    "measured": [
+      {
+        "case": "transfers",
+        "units": 3904,
+        "stack_bytes": 1384,
+        "heap_bytes": 688
+      }
+    ]
+  },
+  {
+    "group": "vault",
+    "label": "Blood",
+    "version": 3,
+    "file_bytes": 3584,
+    "instructions": 313,
+    "rebuild_ms": 740,
+    "cases_passed": 11,
+    "differs": [],
+    "measured": [
+      {
+        "case": "deposits",
+        "units": 2796,
+        "stack_bytes": 80,
+        "heap_bytes": 280
+      },
+      {
+        "case": "withdraws",
+        "units": 2801,
+        "stack_bytes": 80,
+        "heap_bytes": 296
+      }
+    ]
+  },
+  {
+    "group": "vault",
+    "label": "Pinocchio",
+    "version": 3,
+    "file_bytes": 2048,
+    "instructions": 187,
+    "rebuild_ms": 179,
+    "cases_passed": 11,
+    "differs": [],
+    "measured": [
+      {
+        "case": "deposits",
+        "units": 2709,
+        "stack_bytes": 224,
+        "heap_bytes": 0
+      },
+      {
+        "case": "withdraws",
+        "units": 2712,
+        "stack_bytes": 240,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "vault",
+    "label": "Native Rust",
+    "version": 3,
+    "file_bytes": 50368,
+    "instructions": 5083,
+    "rebuild_ms": 634,
+    "cases_passed": 11,
+    "differs": [],
+    "measured": [
+      {
+        "case": "deposits",
+        "units": 3740,
+        "stack_bytes": 512,
+        "heap_bytes": 520
+      },
+      {
+        "case": "withdraws",
+        "units": 3749,
+        "stack_bytes": 536,
+        "heap_bytes": 520
+      }
+    ]
+  },
+  {
+    "group": "vault",
+    "label": "Anchor",
+    "version": 3,
+    "file_bytes": 105616,
+    "instructions": 10147,
+    "rebuild_ms": 1004,
+    "cases_passed": 5,
+    "differs": [
+      {
+        "case": "refuses an unsigned owner",
+        "result": "Custom(3010)",
+        "why": "Anchor reports AccountNotSigner (3010)"
+      },
+      {
+        "case": "refuses another owner's vault",
+        "result": "Custom(2006)",
+        "why": "Anchor reports ConstraintSeeds (2006)"
+      },
+      {
+        "case": "refuses a wrong bump",
+        "result": "Custom(2006)",
+        "why": "Anchor reports ConstraintSeeds (2006)"
+      },
+      {
+        "case": "refuses an unknown action",
+        "result": "Custom(101)",
+        "why": "Anchor reports InstructionFallbackNotFound (101)"
+      },
+      {
+        "case": "refuses a fake system program",
+        "result": "Custom(3008)",
+        "why": "Anchor reports InvalidProgramId (3008)"
+      },
+      {
+        "case": "refuses long data",
+        "result": "ok",
+        "why": "Anchor accepts it: bytes after the arguments are ignored"
+      }
+    ],
+    "measured": [
+      {
+        "case": "deposits",
+        "units": 3852,
+        "stack_bytes": 616,
+        "heap_bytes": 448
+      },
+      {
+        "case": "withdraws",
+        "units": 3884,
+        "stack_bytes": 720,
+        "heap_bytes": 448
+      }
+    ]
+  },
+  {
+    "group": "escrow",
+    "label": "Blood",
+    "version": 3,
+    "file_bytes": 6872,
+    "instructions": 690,
+    "rebuild_ms": 844,
+    "cases_passed": 16,
+    "differs": [],
+    "measured": [
+      {
+        "case": "settles",
+        "units": 5290,
+        "stack_bytes": 136,
+        "heap_bytes": 368
+      }
+    ]
+  },
+  {
+    "group": "escrow",
+    "label": "Pinocchio",
+    "version": 3,
+    "file_bytes": 4392,
+    "instructions": 452,
+    "rebuild_ms": 201,
+    "cases_passed": 16,
+    "differs": [],
+    "measured": [
+      {
+        "case": "settles",
+        "units": 5037,
+        "stack_bytes": 400,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "escrow",
+    "label": "Native Rust",
+    "version": 3,
+    "file_bytes": 27248,
+    "instructions": 2993,
+    "rebuild_ms": 600,
+    "cases_passed": 16,
+    "differs": [],
+    "measured": [
+      {
+        "case": "settles",
+        "units": 8922,
+        "stack_bytes": 1016,
+        "heap_bytes": 1624
+      }
+    ]
+  },
+  {
+    "group": "escrow",
+    "label": "Anchor",
+    "version": 3,
+    "file_bytes": 120528,
+    "instructions": 12093,
+    "rebuild_ms": 1638,
+    "cases_passed": 4,
+    "differs": [
+      {
+        "case": "refuses an unsigned taker",
+        "result": "Custom(3010)",
+        "why": "Anchor reports AccountNotSigner (3010)"
+      },
+      {
+        "case": "refuses a forged escrow",
+        "result": "Custom(3007)",
+        "why": "Anchor reports AccountOwnedByWrongProgram (3007)"
+      },
+      {
+        "case": "refuses a payment to someone else",
+        "result": "Custom(2015)",
+        "why": "Anchor reports ConstraintTokenOwner (2015)"
+      },
+      {
+        "case": "refuses a payment in another mint",
+        "result": "Custom(2014)",
+        "why": "Anchor reports ConstraintTokenMint (2014)"
+      },
+      {
+        "case": "refuses a vault of another escrow",
+        "result": "Custom(2015)",
+        "why": "Anchor reports ConstraintTokenOwner (2015)"
+      },
+      {
+        "case": "refuses a vault of another mint",
+        "result": "Custom(2014)",
+        "why": "Anchor reports ConstraintTokenMint (2014)"
+      },
+      {
+        "case": "refuses the wrong maker",
+        "result": "Custom(2001)",
+        "why": "Anchor reports ConstraintHasOne (2001)"
+      },
+      {
+        "case": "refuses a wrong bump",
+        "result": "Custom(2006)",
+        "why": "Anchor reports ConstraintSeeds (2006)"
+      },
+      {
+        "case": "refuses a fake token program",
+        "result": "Custom(3008)",
+        "why": "Anchor reports InvalidProgramId (3008)"
+      },
+      {
+        "case": "refuses no data",
+        "result": "Custom(102)",
+        "why": "Anchor reports InstructionDidNotDeserialize (102)"
+      },
+      {
+        "case": "refuses long data",
+        "result": "ok",
+        "why": "Anchor accepts it: bytes after the arguments are ignored"
+      },
+      {
+        "case": "refuses to pay the maker from the maker's account",
+        "result": "Custom(2040)",
+        "why": "Anchor reports ConstraintDuplicateMutableAccount (2040)"
+      }
+    ],
+    "measured": [
+      {
+        "case": "settles",
+        "units": 13177,
+        "stack_bytes": 2544,
+        "heap_bytes": 1608
+      }
+    ]
+  },
+  {
+    "group": "amm",
+    "label": "Blood",
+    "version": 3,
+    "file_bytes": 7168,
+    "instructions": 728,
+    "rebuild_ms": 808,
+    "cases_passed": 30,
+    "differs": [],
+    "measured": [
+      {
+        "case": "small swap",
+        "units": 4038,
+        "stack_bytes": 152,
+        "heap_bytes": 352
+      },
+      {
+        "case": "large reserves",
+        "units": 4229,
+        "stack_bytes": 152,
+        "heap_bytes": 352
+      }
+    ]
+  },
+  {
+    "group": "amm",
+    "label": "Pinocchio",
+    "version": 3,
+    "file_bytes": 6400,
+    "instructions": 673,
+    "rebuild_ms": 235,
+    "cases_passed": 30,
+    "differs": [],
+    "measured": [
+      {
+        "case": "small swap",
+        "units": 3895,
+        "stack_bytes": 360,
+        "heap_bytes": 0
+      },
+      {
+        "case": "large reserves",
+        "units": 4059,
+        "stack_bytes": 368,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "amm",
+    "label": "Native Rust",
+    "version": 3,
+    "file_bytes": 25248,
+    "instructions": 2797,
+    "rebuild_ms": 533,
+    "cases_passed": 30,
+    "differs": [],
+    "measured": [
+      {
+        "case": "small swap",
+        "units": 7003,
+        "stack_bytes": 744,
+        "heap_bytes": 1296
+      },
+      {
+        "case": "large reserves",
+        "units": 7381,
+        "stack_bytes": 752,
+        "heap_bytes": 1296
+      }
+    ]
+  },
+  {
+    "group": "amm",
+    "label": "Anchor",
+    "version": 3,
+    "file_bytes": 117880,
+    "instructions": 11807,
+    "rebuild_ms": 1512,
+    "cases_passed": 23,
+    "differs": [
+      {
+        "case": "refuses an unsigned user",
+        "result": "Custom(3010)",
+        "why": "Anchor reports AccountNotSigner (3010)"
+      },
+      {
+        "case": "refuses a forged pool",
+        "result": "Custom(3007)",
+        "why": "Anchor reports AccountOwnedByWrongProgram (3007)"
+      },
+      {
+        "case": "refuses a pool at another address",
+        "result": "Custom(2006)",
+        "why": "Anchor reports ConstraintSeeds (2006)"
+      },
+      {
+        "case": "refuses a fake token program",
+        "result": "Custom(3008)",
+        "why": "Anchor reports InvalidProgramId (3008)"
+      },
+      {
+        "case": "refuses short data",
+        "result": "Custom(102)",
+        "why": "Anchor reports InstructionDidNotDeserialize (102)"
+      },
+      {
+        "case": "refuses long data",
+        "result": "ok",
+        "why": "Anchor accepts it: bytes after the arguments are ignored"
+      },
+      {
+        "case": "refuses a vault the token program does not own",
+        "result": "Custom(3007)",
+        "why": "Anchor reports AccountOwnedByWrongProgram (3007)"
+      }
+    ],
+    "measured": [
+      {
+        "case": "small swap",
+        "units": 10836,
+        "stack_bytes": 2104,
+        "heap_bytes": 1344
+      },
+      {
+        "case": "large reserves",
+        "units": 11214,
+        "stack_bytes": 2120,
+        "heap_bytes": 1344
+      }
+    ]
+  },
+  {
+    "group": "lending",
+    "label": "Blood",
+    "version": 3,
+    "file_bytes": 7432,
+    "instructions": 752,
+    "rebuild_ms": 840,
+    "cases_passed": 29,
+    "differs": [],
+    "measured": [
+      {
+        "case": "a day below the kink",
+        "units": 910,
+        "stack_bytes": 64,
+        "heap_bytes": 40
+      },
+      {
+        "case": "a week above the kink",
+        "units": 920,
+        "stack_bytes": 64,
+        "heap_bytes": 40
+      }
+    ]
+  },
+  {
+    "group": "lending",
+    "label": "Pinocchio",
+    "version": 3,
+    "file_bytes": 6944,
+    "instructions": 738,
+    "rebuild_ms": 208,
+    "cases_passed": 29,
+    "differs": [],
+    "measured": [
+      {
+        "case": "a day below the kink",
+        "units": 748,
+        "stack_bytes": 56,
+        "heap_bytes": 0
+      },
+      {
+        "case": "a week above the kink",
+        "units": 752,
+        "stack_bytes": 56,
+        "heap_bytes": 0
+      }
+    ]
+  },
+  {
+    "group": "lending",
+    "label": "Native Rust",
+    "version": 3,
+    "file_bytes": 19536,
+    "instructions": 2106,
+    "rebuild_ms": 455,
+    "cases_passed": 29,
+    "differs": [],
+    "measured": [
+      {
+        "case": "a day below the kink",
+        "units": 3051,
+        "stack_bytes": 360,
+        "heap_bytes": 128
+      },
+      {
+        "case": "a week above the kink",
+        "units": 3216,
+        "stack_bytes": 360,
+        "heap_bytes": 128
+      }
+    ]
+  },
+  {
+    "group": "lending",
+    "label": "Anchor",
+    "version": 3,
+    "file_bytes": 95672,
+    "instructions": 9215,
+    "rebuild_ms": 1015,
+    "cases_passed": 26,
+    "differs": [
+      {
+        "case": "refuses a forged reserve",
+        "result": "Custom(3007)",
+        "why": "Anchor reports AccountOwnedByWrongProgram (3007)"
+      },
+      {
+        "case": "refuses a read-only reserve",
+        "result": "Custom(2000)",
+        "why": "Anchor reports ConstraintMut (2000)"
+      },
+      {
+        "case": "refuses short data",
+        "result": "Custom(102)",
+        "why": "Anchor reports InstructionDidNotDeserialize (102)"
+      }
+    ],
+    "measured": [
+      {
+        "case": "a day below the kink",
+        "units": 3288,
+        "stack_bytes": 384,
+        "heap_bytes": 136
+      },
+      {
+        "case": "a week above the kink",
+        "units": 3454,
+        "stack_bytes": 384,
+        "heap_bytes": 136
+      }
+    ]
+  }
+]

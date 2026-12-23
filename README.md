@@ -29,9 +29,30 @@ same test cases for every implementation. All rows, sizes, memory and build time
 [bench/results/RESULTS.md](bench/results/RESULTS.md), and the method and its limits in
 [bench/README.md](bench/README.md).
 
-<!-- results -->
+| Program | Case | Blood | Pinocchio | Native Rust | Anchor | Blood vs Pinocchio |
+|---|---|--:|--:|--:|--:|--:|
+| noop | does nothing | 2 | 2 | 236 | 364 | +0.0% |
+| counter | adds one | 29 | 27 | 283 | 1,039 | +7.4% |
+| arithmetic | ten rounds | 205 | 190 | 718 | 860 | +7.9% |
+| arithmetic | a thousand rounds | 8,125 | 7,120 | 57,148 | 57,290 | +14.1% |
+| accounts | five accounts | 192 | 181 | 1,234 | 1,370 | +6.1% |
+| accounts | eleven accounts | 291 | 259 | 2,527 | 2,652 | +12.4% |
+| pda | finds the bump | 1,586 | 1,545 | 1,993 | 2,151 | +2.7% |
+| pda | checks a known bump | 1,596 | 1,547 | 1,992 | 2,170 | +3.2% |
+| cpi | transfers | 1,192 | 1,171 | 2,178 | 2,203 | +1.8% |
+| token | transfers | 1,144 | 1,119 | 2,454 | 3,904 | +2.2% |
+| vault | deposits | 2,796 | 2,709 | 3,740 | 3,852 | +3.2% |
+| vault | withdraws | 2,801 | 2,712 | 3,749 | 3,884 | +3.3% |
+| escrow | settles | 5,290 | 5,037 | 8,922 | 13,177 | +5.0% |
+| amm | small swap | 4,038 | 3,895 | 7,003 | 10,836 | +3.7% |
+| amm | large reserves | 4,229 | 4,059 | 7,381 | 11,214 | +4.2% |
+| lending | a day below the kink | 910 | 748 | 3,051 | 3,288 | +21.7% |
+| lending | a week above the kink | 920 | 752 | 3,216 | 3,454 | +22.3% |
 
-<!-- summary -->
+Against hand-tuned Pinocchio, Blood ties on the no-op and costs more everywhere else: 2 to 14% in most
+rows and 22% in lending. Its programs are also larger, and they take longer to rebuild than Pinocchio's
+or native Rust's. Against ordinary native Rust and Anchor it costs less in every row, from a fifth less
+for a PDA, where the runtime's own price dominates, to many times less for a counter.
 
 ## Try it
 
