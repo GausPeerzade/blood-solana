@@ -245,10 +245,25 @@ programs add the instructions that create and end that state, dispatch on one by
 |---|---|---|---|
 | `escrow_app` | make, take, cancel | `declared_escrow.settle`, which moves the money and closes the accounts | Several escrows for one maker |
 | `amm_app` | create, add liquidity, swap, remove liquidity | `amm.swap_output`, the price | Fees for others than the holders of shares, closing a pool |
-| `lending_app` | init reserve, assess, update, close | `lending.assess`, the interest and the loan's check | Tokens: it keeps books on amounts and a price that the authority reports |
+| `lending_app` | create market, set price, open and close position, deposit, withdraw, add and remove collateral, borrow, repay, liquidate | `lending.borrow_rate`, the rate | A price from Pyth or Switchboard: one key that the market names reports it. Fees for others than the lenders, several collaterals for a loan, closing a market |
 
 None of them supports Token-2022. The package of a benchmark program is used as a library, and its own
 entrypoint is not emitted, because nothing the application's `main` reaches calls it.
+
+What the instructions of `lending_app` cost in LiteSVM, calls of the token and system programs included. The market is in use,
+a day after interest was last added, unless there is none to add:
+
+| Instruction | CU | Instruction | CU |
+|---|---:|---|---:|
+| create market | 16,451 | add collateral | 1,258 |
+| set price | 210 | remove collateral | 2,100 |
+| open position | 4,519 | borrow | 2,413 |
+| deposit | 2,328 | repay | 2,112 |
+| withdraw | 2,181 | liquidate | 3,487 |
+| | | close position | 104 |
+
+Creating an account searches for its address, so those two depend on the keys. There is no such program in Pinocchio to
+compare with, so these are not benchmarks; the program is 42,088 bytes.
 
 What they do about hostile input, each with a case that fails without it:
 
@@ -266,13 +281,17 @@ What they do about hostile input, each with a case that fails without it:
   so nearly all of it would go to them. Sent before anyone has a share, they set no price: the first
   deposit pays what it offers, for `sqrt(a * b) - 1,000` shares, and what was there becomes the pool's.
 - **Numbers that would stop a pool for good.** A deposit is refused when the shares would no longer fit in 64 bits.
-- **Interest skipped by an update.** The authority of a reserve can only report new amounts in the second in
-  which interest was brought up to date.
-- **Interest asked for every second.** `lending_app` grows the last reported amount with the index, so that it is rounded
-  up once. Adding to the amount each time, as `lending` does, rounds up each time: on 1,000,000 units that
-  was 0.36% an hour for whoever wanted to do it.
-- **Numbers that would stop a reserve for good.** Once an index no longer fits in 64 bits nothing but `Close` works,
-  and it works in any state. A new reserve at the same address starts from an index of 1.
+- **Tokens sent to a market's vaults** change nothing: a market counts its own cash. A deposit takes only what its whole
+  shares cost, so rounding never costs a lender more than one unit.
+- **Interest asked for every second.** A loan is a number of shares of one index, so its amount is never rounded and
+  stored again. Only the index is, by at most two parts in 1e12 each time. Adding to the amount each time, as `lending`
+  does, was 0.36% an hour on 1,000,000 units for whoever wanted to do it.
+- **Numbers that would stop a market for good.** No market owes its lenders more than 2^63 units: a deposit beyond that is
+  refused, and interest stops there, or where the index no longer fits. Everyone can still repay and leave.
+- **A price that is too old** stops loans, liquidations, and taking out collateral while something is owed. Lenders can
+  still leave, and loans can still be repaid. Nothing protects a market from its own oracle.
+- **A loan that is worth more than its collateral.** Whoever liquidates it pays for all the collateral, and the rest of the
+  debt goes off the books in the same instruction. So no debt without collateral is ever counted as the lenders'.
 
 ## Checks on every build
 
@@ -289,7 +308,7 @@ tools were identical in every comparison made, also from another folder.
 `cases.toml` holds one instruction per case, its accounts, and what must be true afterwards. Every
 implementation of a program runs the same file. Where an answer needs arithmetic, `gen_cases.py`
 computes it from the specification with Python's unbounded integers, never from a program's output. For
-`amm_app` and `escrow_app` it also writes stories: long random uses in which each case starts from what the one
+the three applications it also writes stories: long random uses in which each case starts from what the one
 before it must have left, while the script checks that nothing is made, lost or taken from someone else.
 Blood's own `test` blocks check pure functions with random inputs. `programs/blood/guards` holds misuse
 and hostile accounts, and `probe` the operations the pipeline must translate.

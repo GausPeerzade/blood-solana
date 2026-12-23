@@ -29,10 +29,12 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 
 ## Applications
 
-- [x] `escrow_app` (make, take, cancel), `amm_app` (create, add and remove liquidity with a mint of shares, swap)
-      and `lending_app` (init reserve, assess, update and close by its authority), with declared accounts. 355 on-chain
-      cases, 78 of them steps of long random uses. `lending_app` holds no tokens; docs/architecture.md says what else is
-      left out
+- [x] `escrow_app` (make, take, cancel), `amm_app` (create, add and remove liquidity with a mint of shares, swap),
+      with declared accounts. docs/architecture.md says what is left out
+- [x] `lending_app` with real tokens: markets, positions, deposits, withdrawals, collateral, loans, repayments and liquidations
+      that take a loss off the books. It replaces the version that only kept books. 583 on-chain cases, of which 297 are
+      steps of six long random uses, and two random tests of who gains and loses. Its price is
+      reported by one key that the market names, not read from Pyth or Switchboard
 - [x] The three used from start to finish on a local validator (Solana 4.3.2 with mainnet's active features),
       again after the changes of the second review below (`scripts/clients.sh`)
 
@@ -100,8 +102,8 @@ Each fix has a case that fails without it, except where the table says "document
 | Two seeds without a comma became one | Low | Refused |
 | `authority` of a token account says nothing of a delegate or a close authority | Low | Documented, and `exclusive` requires that there is neither |
 | The README's escrow and `declared_escrow` took a look-alike vault | Low | The README stores the vault's address. `declared_escrow` mirrors the benchmark, and says so |
-| Reserve: whoever added interest often inflated the borrowed amount by rounding | Low | Fixed in `lending_app`. In `lending`, the benchmark, it stays |
-| Reserve: stopped for good once its index no longer fits | Low | The authority can close it in any state |
+| Reserve: whoever added interest often inflated the borrowed amount by rounding | Low | Fixed in `lending_app`, which counts loans in shares of an index. In `lending`, the benchmark, it stays |
+| Reserve: stopped for good once its index no longer fits | Low | Interest now stops before that, and everything else goes on |
 | Errors and limits that the documentation left out or got wrong | Low | Corrected |
 
 ### Third review: the tools in Blood, and the SDK's faster paths

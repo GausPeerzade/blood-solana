@@ -29,7 +29,8 @@ the order it should happen in.
 
 ## 4. The applications
 
-- [ ] `lending_app`: deposits, loans, repayments and liquidations with real tokens, and a price from an oracle.
+- [ ] `lending_app`: read the price from Pyth, with its confidence and its time, instead of from one key.
+- [ ] `lending_app`: a protocol fee, and closing a market that nobody uses.
 - [ ] `amm_app`: a protocol fee.
 
 ## 5. Developer experience
