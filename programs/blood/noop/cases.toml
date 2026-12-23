@@ -1,0 +1,5 @@
+[[case]]
+name = "does nothing"
+bench = true
+accounts = [{ name = "any", writable = true, owner = "program", data = ["u64:1"] }]
+after.any = { data = ["u64:1"] }

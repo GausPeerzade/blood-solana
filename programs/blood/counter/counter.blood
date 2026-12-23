@@ -1,0 +1,27 @@
+/// The milestone program: an on-chain counter written entirely in Blood.
+///
+/// Accounts: `[writable, owned by this program, exactly 8 bytes]`. Any instruction adds one.
+namespace counter
+
+@inline
+fn process(c: solana.Context) needs { solana.Vm } fails { solana.ProgramError } {
+    let counter = c.first()?
+    counter.require_writable()?
+    counter.require_owner(c.program())?
+    let data = counter.data_exact(8)?
+    let value = data.u64(0)
+    if value == std.u64.MAX { fail .ArithmeticOverflow }
+    data.set_u64(0, value + 1)
+}
+
+@export("entrypoint")
+pub fn entrypoint(input: u64, ix: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { solana.Vm.Live } {
+            solana.status(try process(solana.Context.new(input, ix)))
+        }
+    }
+}
+
+/// Keeps `entrypoint` reachable: Blood 0.0.19 emits only what `main` reaches.
+pub fn main() -> u8 { entrypoint(0, 0).to_u8() }

@@ -1,0 +1,35 @@
+/// 32-byte addresses.
+namespace solana
+
+/// An address by value, as four little-endian words: four compares, no `memcmp` call.
+@derive(Copy, Eq)
+pub struct Address { a: u64, b: u64, c: u64, d: u64 }
+
+/// An address where the loader or another account stored it. Comparing two reads only the words
+/// it needs; CPI needs the original location, which a copy would lose.
+@derive(Copy)
+pub struct AddressRef { priv at: u64 }
+
+@inline
+@overflow(wrap)
+pub fn AddressRef.get(r: AddressRef) -> Address needs { Vm } {
+    Address { a: Vm.load_u64(r.at), b: Vm.load_u64(r.at + 8), c: Vm.load_u64(r.at + 16), d: Vm.load_u64(r.at + 24) }
+}
+
+/// Whether two stored addresses are equal, stopping at the first word that differs.
+@inline
+@overflow(wrap)
+pub fn AddressRef.same(r: AddressRef, other: AddressRef) -> bool needs { Vm } {
+    Vm.load_u64(r.at) == Vm.load_u64(other.at)
+        && Vm.load_u64(r.at + 8) == Vm.load_u64(other.at + 8)
+        && Vm.load_u64(r.at + 16) == Vm.load_u64(other.at + 16)
+        && Vm.load_u64(r.at + 24) == Vm.load_u64(other.at + 24)
+}
+
+/// Whether the stored address is `value`.
+@inline
+@overflow(wrap)
+pub fn AddressRef.is(r: AddressRef, value: Address) -> bool needs { Vm } {
+    Vm.load_u64(r.at) == value.a && Vm.load_u64(r.at + 8) == value.b
+        && Vm.load_u64(r.at + 16) == value.c && Vm.load_u64(r.at + 24) == value.d
+}

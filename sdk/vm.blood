@@ -1,0 +1,31 @@
+/// The effects a Solana program can have, one service each, so a signature says what a function
+/// may do: a function without `needs { solana.Cpi }` cannot invoke another program, and one
+/// without `needs { solana.Vm }` cannot read or write an account. Services resolve at compile
+/// time, so none of this costs a compute unit.
+///
+/// Every raw address in the SDK comes from the two registers the loader sets at entry, or is a
+/// constant inside the program heap. `Vm`'s ops are `priv`: only this package can hand them one.
+namespace solana
+
+/// Memory the loader mapped for this instruction: the serialized input and the heap.
+pub service Vm {
+    priv fn load_u8(at: u64) -> u8
+    priv fn load_u16(at: u64) -> u16
+    priv fn load_u32(at: u64) -> u32
+    priv fn load_u64(at: u64) -> u64
+    priv fn store_u8(at: u64, value: u8)
+    priv fn store_u16(at: u64, value: u16)
+    priv fn store_u32(at: u64, value: u32)
+    priv fn store_u64(at: u64, value: u64)
+}
+
+pub layer Vm.Live: Vm needs { std.Unsafe } {
+    fn load_u8(at: u64) -> u8 { std.ffi.Ptr.from_raw<u8>(at).read() }
+    fn load_u16(at: u64) -> u16 { std.ffi.Ptr.from_raw<u16>(at).read() }
+    fn load_u32(at: u64) -> u32 { std.ffi.Ptr.from_raw<u32>(at).read() }
+    fn load_u64(at: u64) -> u64 { std.ffi.Ptr.from_raw<u64>(at).read() }
+    fn store_u8(at: u64, value: u8) { std.ffi.MutPtr.from_raw<u8>(at).write(value) }
+    fn store_u16(at: u64, value: u16) { std.ffi.MutPtr.from_raw<u16>(at).write(value) }
+    fn store_u32(at: u64, value: u32) { std.ffi.MutPtr.from_raw<u32>(at).write(value) }
+    fn store_u64(at: u64, value: u64) { std.ffi.MutPtr.from_raw<u64>(at).write(value) }
+}

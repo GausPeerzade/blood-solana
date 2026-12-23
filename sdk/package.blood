@@ -1,0 +1,9 @@
+/// The Blood Solana SDK: zero-copy accounts, typed effects, syscalls, PDAs, CPI and sysvars for
+/// programs compiled to sBPF. It must be a local workspace member: Blood lets only local packages
+/// that declare `ffi` open `std.Unsafe`.
+Package {
+    name: "solana"
+    src: "."
+    caps: []
+    ffi: Ffi { symbols: ["sol_*", "abort"] }
+}

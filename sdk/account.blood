@@ -1,0 +1,110 @@
+/// Zero-copy accounts: an `Account` is one pointer to the 88-byte header the loader serialized.
+namespace solana
+
+@derive(Copy)
+pub struct Account { priv at: u64 }
+
+/// An account's data with its length. Reads and writes outside `len` trap. When `len` came from
+/// `Account.data_exact`, it is a constant and the checks at constant offsets fold away.
+@derive(Copy)
+pub struct Data { priv at: u64, priv len: u64 }
+
+@inline
+@overflow(wrap)
+pub fn Account.is_signer(a: Account) -> bool needs { Vm } { Vm.load_u8(a.at + 1) != 0 }
+
+@inline
+@overflow(wrap)
+pub fn Account.is_writable(a: Account) -> bool needs { Vm } { Vm.load_u8(a.at + 2) != 0 }
+
+@inline
+@overflow(wrap)
+pub fn Account.is_executable(a: Account) -> bool needs { Vm } { Vm.load_u8(a.at + 3) != 0 }
+
+@inline
+@overflow(wrap)
+pub fn Account.address(a: Account) -> AddressRef { AddressRef { at: a.at + 8 } }
+
+@inline
+@overflow(wrap)
+pub fn Account.owner(a: Account) -> AddressRef { AddressRef { at: a.at + 40 } }
+
+@inline
+@overflow(wrap)
+pub fn Account.lamports(a: Account) -> u64 needs { Vm } { Vm.load_u64(a.at + 72) }
+
+@inline
+@overflow(wrap)
+pub fn Account.set_lamports(a: Account, value: u64) needs { Vm } { Vm.store_u64(a.at + 72, value) }
+
+@inline
+@overflow(wrap)
+pub fn Account.data_len(a: Account) -> u64 needs { Vm } { Vm.load_u64(a.at + 80) }
+
+/// All of the account's data.
+@inline
+@overflow(wrap)
+pub fn Account.data(a: Account) -> Data needs { Vm } { Data { at: a.at + 88, len: a.data_len() } }
+
+/// The data of an account that must hold exactly `len` bytes.
+@inline
+@overflow(wrap)
+pub fn Account.data_exact(a: Account, len: u64) -> Data needs { Vm } fails { ProgramError } {
+    if a.data_len() != len { fail .InvalidAccountData }
+    Data { at: a.at + 88, len }
+}
+
+@inline
+pub fn Account.require_signer(a: Account) needs { Vm } fails { ProgramError } {
+    if !a.is_signer() { fail .MissingRequiredSignature }
+}
+
+@inline
+pub fn Account.require_writable(a: Account) needs { Vm } fails { ProgramError } {
+    if !a.is_writable() { fail .InvalidArgument }
+}
+
+@inline
+pub fn Account.require_owner(a: Account, owner: AddressRef) needs { Vm } fails { ProgramError } {
+    if !a.owner().same(owner) { fail .InvalidAccountOwner }
+}
+
+@inline
+pub fn Data.len(d: Data) -> u64 { d.len }
+
+/// The address of `size` bytes at `off`, or a trap when they are not all inside the data.
+@inline
+@overflow(wrap)
+priv fn data_slot(d: Data, off: u64, size: u64) -> u64 {
+    assert size <= d.len && off <= d.len - size
+    d.at + off
+}
+
+@inline
+pub fn Data.u8(d: Data, off: u64) -> u8 needs { Vm } { Vm.load_u8(data_slot(d, off, 1)) }
+@inline
+pub fn Data.u16(d: Data, off: u64) -> u16 needs { Vm } { Vm.load_u16(data_slot(d, off, 2)) }
+@inline
+pub fn Data.u32(d: Data, off: u64) -> u32 needs { Vm } { Vm.load_u32(data_slot(d, off, 4)) }
+@inline
+pub fn Data.u64(d: Data, off: u64) -> u64 needs { Vm } { Vm.load_u64(data_slot(d, off, 8)) }
+@inline
+pub fn Data.address(d: Data, off: u64) -> AddressRef { AddressRef { at: data_slot(d, off, 32) } }
+@inline
+pub fn Data.set_u8(d: Data, off: u64, value: u8) needs { Vm } { Vm.store_u8(data_slot(d, off, 1), value) }
+@inline
+pub fn Data.set_u16(d: Data, off: u64, value: u16) needs { Vm } { Vm.store_u16(data_slot(d, off, 2), value) }
+@inline
+pub fn Data.set_u32(d: Data, off: u64, value: u32) needs { Vm } { Vm.store_u32(data_slot(d, off, 4), value) }
+@inline
+pub fn Data.set_u64(d: Data, off: u64, value: u64) needs { Vm } { Vm.store_u64(data_slot(d, off, 8), value) }
+
+@inline
+@overflow(wrap)
+pub fn Data.set_address(d: Data, off: u64, value: Address) needs { Vm } {
+    let at = data_slot(d, off, 32)
+    Vm.store_u64(at, value.a)
+    Vm.store_u64(at + 8, value.b)
+    Vm.store_u64(at + 16, value.c)
+    Vm.store_u64(at + 24, value.d)
+}

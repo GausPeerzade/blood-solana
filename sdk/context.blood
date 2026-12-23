@@ -1,0 +1,76 @@
+/// What the loader hands an entrypoint: accounts, instruction data and the program's address.
+namespace solana
+
+/// Bytes after an account's data: 10,240 the program may grow into, then the rent epoch word.
+priv const ACCOUNT_TAIL: u64 = 10248
+priv const NOT_DUPLICATE: u8 = 255
+
+/// `input` is `r1`, the serialized input. `ix` is `r2`, the first instruction data byte
+/// (SIMD-0321); the word before it is the data's length and the program address follows it.
+@derive(Copy)
+pub struct Context { priv input: u64, priv ix: u64 }
+
+/// A walk over the accounts in order. Nothing is parsed before it is asked for.
+@derive(Copy)
+pub struct Accounts { priv input: u64, priv at: u64, priv left: u64 }
+
+/// Wraps the two entry registers. Only an entrypoint has real ones to pass.
+@inline
+pub fn Context.new(input: u64, ix: u64) -> Context needs { std.Unsafe } { Context { input, ix } }
+
+@inline
+@overflow(wrap)
+pub fn Context.program(c: Context) -> AddressRef needs { Vm } { AddressRef { at: c.ix + Vm.load_u64(c.ix - 8) } }
+
+@inline
+@overflow(wrap)
+pub fn Context.data(c: Context) -> Data needs { Vm } { Data { at: c.ix, len: Vm.load_u64(c.ix - 8) } }
+
+@inline
+pub fn Context.account_count(c: Context) -> u64 needs { Vm } { Vm.load_u64(c.input) }
+
+/// The first account, which can never be a duplicate.
+@inline
+@overflow(wrap)
+pub fn Context.first(c: Context) -> Account needs { Vm } fails { ProgramError } {
+    if c.account_count() == 0 { fail .NotEnoughAccountKeys }
+    Account { at: c.input + 8 }
+}
+
+@inline
+@overflow(wrap)
+pub fn Context.accounts(c: Context) -> Accounts needs { Vm } {
+    Accounts { input: c.input, at: c.input + 8, left: c.account_count() }
+}
+
+/// The next account. A duplicate entry yields the account it repeats.
+@inline
+@overflow(wrap)
+pub fn Accounts.next(mut w: Accounts) -> Account needs { Vm } fails { ProgramError } {
+    if w.left == 0 { fail .NotEnoughAccountKeys }
+    w.left = w.left - 1
+    let at = w.at
+    let mark = Vm.load_u8(at)
+    if mark == NOT_DUPLICATE {
+        w.at = at + 88 + ((Vm.load_u64(at + 80) + 7) & 0xffff_ffff_ffff_fff8) + ACCOUNT_TAIL
+        Account { at }
+    } else {
+        w.at = at + 8
+        accounts_original(w.input, mark)
+    }
+}
+
+/// Account `index`, found by walking from the start. Only a non-duplicate can be the target of a
+/// duplicate marker, so the walk ends on one.
+@overflow(wrap)
+priv fn accounts_original(input: u64, index: u8) -> Account needs { Vm } {
+    let at = input + 8
+    let i: u8 = 0
+    while i != index {
+        at = if Vm.load_u8(at) == NOT_DUPLICATE {
+            at + 88 + ((Vm.load_u64(at + 80) + 7) & 0xffff_ffff_ffff_fff8) + ACCOUNT_TAIL
+        } else { at + 8 }
+        i = i + 1
+    }
+    Account { at }
+}

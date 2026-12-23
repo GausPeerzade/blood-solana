@@ -1,0 +1,196 @@
+//! The support code a Blood program links on sBPF, as LLVM IR. Blood's own runtime is written for
+//! hosted targets (threads, signals, `mmap`), so none of it is linked: these few functions stand
+//! in for the parts generated code can reach. The allocator is deliberately absent, so a program
+//! that allocates fails to link.
+
+use crate::retarget::{DATALAYOUT, TRIPLE};
+use crate::syscalls::hash;
+use std::collections::BTreeMap;
+use std::fmt::Write;
+
+/// Definitions that must be visible to link-time optimization: they inline to nothing, or are the
+/// cold ends of checks.
+pub fn inlined(traps: &BTreeMap<String, String>) -> String {
+    let mut ir = header();
+    ir.push_str(
+        r#"
+; Host thread state an export wrapper consults. Always zero: there is no host frame to restore.
+@__bls_zero_tls = hidden constant [512 x i8] zeroinitializer, align 16
+define hidden void @__blood_export_enter(ptr %frame, ptr %kind, i64 %n) alwaysinline nounwind { ret void }
+define hidden void @__blood_export_leave(ptr %frame) alwaysinline nounwind { ret void }
+define hidden void @__blood_blame(ptr %who, ptr %fn, i32 %site) alwaysinline nounwind { ret void }
+
+; Checked u64 multiply. The backend would widen to 128 bits and call __multi3; one division
+; decides the same question in 4 to 6 units. The empty asm stops LLVM from recognising the idiom
+; and turning it back. A constant operand divides at compile time.
+declare i1 @llvm.is.constant.i64(i64)
+define hidden { i64, i1 } @__bls_umulo(i64 %a, i64 %b) alwaysinline nounwind memory(none) {
+  %bc = call i1 @llvm.is.constant.i64(i64 %b)
+  br i1 %bc, label %swap, label %go
+swap:
+  br label %go
+go:
+  %x = phi i64 [ %a, %0 ], [ %b, %swap ]
+  %y = phi i64 [ %b, %0 ], [ %a, %swap ]
+  %p = mul i64 %a, %b
+  %z = icmp eq i64 %x, 0
+  br i1 %z, label %none, label %divide
+divide:
+  %max = udiv i64 -1, %x
+  %xc = call i1 @llvm.is.constant.i64(i64 %x)
+  br i1 %xc, label %plain, label %opaque
+opaque:
+  %hidden = call i64 asm "", "=r,0"(i64 %max) nounwind memory(none)
+  br label %plain
+plain:
+  %limit = phi i64 [ %max, %divide ], [ %hidden, %opaque ]
+  %over = icmp ugt i64 %y, %limit
+  br label %none
+none:
+  %o = phi i1 [ false, %go ], [ %over, %plain ]
+  %r0 = insertvalue { i64, i1 } poison, i64 %p, 0
+  %r1 = insertvalue { i64, i1 } %r0, i1 %o, 1
+  ret { i64, i1 } %r1
+}
+
+"#,
+    );
+    for (name, params) in traps {
+        let text = format!("blood trap: {}", name.trim_start_matches("__blood_trap_").replace('_', " "));
+        let args = params
+            .split(", ")
+            .filter(|p| !p.is_empty())
+            .enumerate()
+            .map(|(i, ty)| format!("{ty} %a{i}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        write!(
+            ir,
+            "@.msg.{name} = private unnamed_addr constant [{len} x i8] c\"{text}\", align 1\n\
+             define hidden void @{name}({args}) cold noreturn noinline nounwind {{\n  \
+             call void inttoptr (i64 u0x{log:08X} to ptr)(ptr @.msg.{name}, i64 {len})\n  \
+             call void inttoptr (i64 u0x{abort:08X} to ptr)()\n  unreachable\n}}\n",
+            len = text.len(),
+            log = hash("sol_log_"),
+            abort = hash("abort"),
+        )
+        .unwrap();
+    }
+    ir
+}
+
+/// Functions the backend itself calls. They are compiled apart from the program and linked after
+/// optimization, because calls to them do not exist until instruction selection.
+pub fn libcalls() -> String {
+    let mut ir = header();
+    let call = |name: &str| format!("inttoptr (i64 u0x{:08X} to ptr)", hash(name));
+    write!(
+        ir,
+        r#"
+define hidden ptr @memcpy(ptr %d, ptr %s, i64 %n) nounwind "no-builtins" {{
+  call void {memcpy}(ptr %d, ptr %s, i64 %n)
+  ret ptr %d
+}}
+define hidden ptr @memmove(ptr %d, ptr %s, i64 %n) nounwind "no-builtins" {{
+  call void {memmove}(ptr %d, ptr %s, i64 %n)
+  ret ptr %d
+}}
+define hidden ptr @memset(ptr %d, i32 %c, i64 %n) nounwind "no-builtins" {{
+  %b = trunc i32 %c to i8
+  call void {memset}(ptr %d, i8 zeroext %b, i64 %n)
+  ret ptr %d
+}}
+define hidden signext i32 @memcmp(ptr %a, ptr %b, i64 %n) nounwind "no-builtins" {{
+  %r = alloca i32, align 4
+  store i32 0, ptr %r, align 4
+  call void {memcmp}(ptr %a, ptr %b, i64 %n, ptr %r)
+  %v = load i32, ptr %r, align 4
+  ret i32 %v
+}}
+define hidden void @abort() cold noreturn nounwind "no-builtins" {{
+  call void {abort}()
+  unreachable
+}}
+
+; (al + ah * 2^64) * (bl + bh * 2^64) mod 2^128, from four 32-bit partial products.
+define hidden {{ i64, i64 }} @__multi3(i64 %al, i64 %ah, i64 %bl, i64 %bh) nounwind memory(none) "no-builtins" {{
+  %a0 = and i64 %al, 4294967295
+  %a1 = lshr i64 %al, 32
+  %b0 = and i64 %bl, 4294967295
+  %b1 = lshr i64 %bl, 32
+  %p00 = mul i64 %a0, %b0
+  %p01 = mul i64 %a0, %b1
+  %p10 = mul i64 %a1, %b0
+  %p11 = mul i64 %a1, %b1
+  %c0 = lshr i64 %p00, 32
+  %m0 = add i64 %p10, %c0
+  %m0l = and i64 %m0, 4294967295
+  %m0h = lshr i64 %m0, 32
+  %m1 = add i64 %p01, %m0l
+  %m1h = lshr i64 %m1, 32
+  %lo = mul i64 %al, %bl
+  %h0 = add i64 %p11, %m0h
+  %h1 = add i64 %h0, %m1h
+  %x0 = mul i64 %ah, %bl
+  %x1 = mul i64 %al, %bh
+  %h2 = add i64 %h1, %x0
+  %hi = add i64 %h2, %x1
+  %r0 = insertvalue {{ i64, i64 }} poison, i64 %lo, 0
+  %r1 = insertvalue {{ i64, i64 }} %r0, i64 %hi, 1
+  ret {{ i64, i64 }} %r1
+}}
+
+; Signed division truncates toward zero. Blood checks for a zero divisor and MIN / -1 first.
+define hidden i64 @__divdi3(i64 %a, i64 %b) nounwind memory(none) "no-builtins" {{
+  %sa = ashr i64 %a, 63
+  %sb = ashr i64 %b, 63
+  %xa = xor i64 %a, %sa
+  %ua = sub i64 %xa, %sa
+  %xb = xor i64 %b, %sb
+  %ub = sub i64 %xb, %sb
+  %q = udiv i64 %ua, %ub
+  %s = xor i64 %sa, %sb
+  %xq = xor i64 %q, %s
+  %r = sub i64 %xq, %s
+  ret i64 %r
+}}
+define hidden i64 @__moddi3(i64 %a, i64 %b) nounwind memory(none) "no-builtins" {{
+  %sa = ashr i64 %a, 63
+  %sb = ashr i64 %b, 63
+  %xa = xor i64 %a, %sa
+  %ua = sub i64 %xa, %sa
+  %xb = xor i64 %b, %sb
+  %ub = sub i64 %xb, %sb
+  %q = urem i64 %ua, %ub
+  %xq = xor i64 %q, %sa
+  %r = sub i64 %xq, %sa
+  ret i64 %r
+}}
+"#,
+        memcpy = call("sol_memcpy_"),
+        memmove = call("sol_memmove_"),
+        memset = call("sol_memset_"),
+        memcmp = call("sol_memcmp_"),
+        abort = call("abort"),
+    )
+    .unwrap();
+    ir
+}
+
+fn header() -> String {
+    format!("target datalayout = \"{DATALAYOUT}\"\ntarget triple = \"{TRIPLE}\"\n")
+}
+
+/// The v3 image layout: read-only data at 0, code at 4 GiB, and nothing writable. `BYTE(0)` keeps
+/// real constants off address 0.
+pub const LINKER_SCRIPT: &str = "\
+SECTIONS
+{
+  .rodata 0x000000000 : SUBALIGN(8) { BYTE(0); *(.rodata*) *(.data.rel.ro*) . = ALIGN(8); } :rodata
+  .text 0x100000000 : { *(.text*) } :text
+  /DISCARD/ : { *(.comment*) *(.eh_frame*) *(*hash*) *(.bss*) *(.data*) *(.rel.dyn*) *(.dynamic) *(.dynsym) *(.dynstr) }
+}
+PHDRS { rodata PT_LOAD FLAGS(4); text PT_LOAD FLAGS(1); other PT_NULL FLAGS(0); }
+";
+
+pub const EXPORTS: &str = "{ global: entrypoint; local: *; };\n";

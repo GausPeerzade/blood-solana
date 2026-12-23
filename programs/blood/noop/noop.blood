@@ -1,0 +1,7 @@
+/// Does nothing: the floor for entry and exit cost.
+namespace noop
+
+@export("entrypoint")
+pub fn entrypoint(input: u64, ix: u64) -> u64 { 0 }
+
+pub fn main() -> u8 { entrypoint(0, 0).to_u8() }

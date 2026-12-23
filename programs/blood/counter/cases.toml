@@ -1,0 +1,58 @@
+# The counter's contract. Every implementation in bench/suite.toml runs these same cases.
+
+[[case]]
+name = "adds one"
+bench = true
+accounts = [{ name = "counter", writable = true, owner = "program", data = ["u64:41"] }]
+after.counter = { data = ["u64:42"] }
+
+[[case]]
+name = "counts up to the largest u64"
+accounts = [{ name = "counter", writable = true, owner = "program", data = ["u64:18446744073709551614"] }]
+after.counter = { data = ["u64:18446744073709551615"] }
+
+[[case]]
+name = "refuses to wrap"
+expect = "ArithmeticOverflow"
+accounts = [{ name = "counter", writable = true, owner = "program", data = ["u64:18446744073709551615"] }]
+after.counter = { data = ["u64:18446744073709551615"] }
+
+[[case]]
+name = "refuses an account of another program"
+expect = "InvalidAccountOwner"
+accounts = [{ name = "counter", writable = true, owner = "system", data = ["u64:1"] }]
+after.counter = { data = ["u64:1"] }
+
+[[case]]
+name = "refuses a read-only account"
+expect = "InvalidArgument"
+accounts = [{ name = "counter", owner = "program", data = ["u64:1"] }]
+
+[[case]]
+name = "refuses a short account"
+expect = "InvalidAccountData"
+accounts = [{ name = "counter", writable = true, owner = "program", data = ["zero:7"] }]
+
+[[case]]
+name = "refuses a long account"
+expect = "InvalidAccountData"
+accounts = [{ name = "counter", writable = true, owner = "program", data = ["zero:9"] }]
+
+[[case]]
+name = "refuses an empty account"
+expect = "InvalidAccountData"
+accounts = [{ name = "counter", writable = true, owner = "program" }]
+
+[[case]]
+name = "refuses no accounts"
+expect = "NotEnoughAccountKeys"
+
+[[case]]
+name = "ignores instruction data and later accounts"
+data = ["0xffffff"]
+accounts = [
+  { name = "counter", writable = true, owner = "program", data = ["u64:7"] },
+  { name = "other", owner = "system", data = ["zero:3"] },
+  { name = "counter", again = true, writable = true },
+]
+after.counter = { data = ["u64:8"] }
