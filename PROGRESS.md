@@ -52,7 +52,11 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
       results table cost the same units as in LiteSVM. `accounts`, `escrow`, `amm` and `lending` were deployed
       there but not called. This was before section headers were dropped from the output; programs without
       them were run in LiteSVM and checked by agave's loader, not yet deployed to a validator
-- [ ] An IDL command, clients, formal verification: looked at only (`docs/proposals.md`)
+- [x] An Anchor IDL from a program's declarations (`tools/idl`, in Blood), and TypeScript clients from it with Codama
+      (`clients/`). `scripts/clients.sh` used every instruction of the three applications, as they are after the second review,
+      through its client on a local validator (Solana 4.3.2 with every feature active), and one of them through
+      `@coral-xyz/anchor` too: balances, derived addresses, account data and refusals
+- [ ] Formal verification: looked at only (`docs/proposals.md`)
 
 ## Review
 

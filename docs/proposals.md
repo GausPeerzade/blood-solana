@@ -3,16 +3,11 @@
 **Nothing on this page is built**, unless a line says so. It records what was looked at and what a first
 version should be.
 
-## Interface description (IDL)
+## Interface description (IDL) and TypeScript clients
 
-A program with declared accounts already describes itself as JSON (built; the format is in
-[architecture.md](architecture.md#declared-accounts)). What is missing is a command that runs that
-description and writes it as an Anchor or Codama IDL, with the program's address and its error codes.
-Programs that check by hand have nothing to derive an interface from.
-
-## TypeScript clients
-
-Generate them with Codama from the description above. Writing a generator of our own is not justified.
+Built, as `tools/idl` and `clients/`; [architecture.md](architecture.md#idl-and-clients) says how. Not built: comments on
+fields of a layout and on data in the description, and names for the errors of the example applications, which
+need `ERROR_..` constants. Programs that check by hand have nothing to derive an interface from.
 
 ## Declarative account constraints
 

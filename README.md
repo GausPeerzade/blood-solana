@@ -109,11 +109,48 @@ To deploy to a validator on your own machine, call the programs there and compar
 | `blood-solana verify PROGRAM` | Builds twice and compares bytes, or compares with a file you give |
 | `blood-solana deploy PROGRAM --url URL` | Deploys with the Solana CLI, reads the program back and compares it. Refuses anything but a test network |
 
+## TypeScript clients
+
+A program with declared accounts can say what they are, if it has this in its namespace:
+
+```blood
+/// The price is above the most the taker agreed to.
+pub const ERROR_PRICE_TOO_HIGH: u32 = 1      // optional: `fail .Custom(ERROR_PRICE_TOO_HIGH)` gets a name in clients
+
+pub fn describe() -> str { Instruction.describe() }
+```
+
+`tools/idl` writes that as an Anchor IDL, and [Codama](https://github.com/codama-idl/codama) makes a client for
+[`@solana/kit`](https://github.com/anza-xyz/kit) from it. With `$REPO` as the path of this repository, and Node 22.18 or later:
+
+```sh
+(cd $REPO/tools && ~/.cache/blood-solana/blood/bin/blood build idl.main -o build/idl)  # once
+(cd $REPO/clients && npm ci --ignore-scripts)                                        # once
+$REPO/tools/build/idl PROGRAM --address ADDRESS --out PROGRAM.json                   # anywhere in your workspace
+node $REPO/clients/generate.ts PROGRAM.json src/clients                              # writes src/clients/PROGRAM/
+```
+
+```ts
+import * as escrow from "./clients/escrow_app/index.ts";
+
+const make = await escrow.getMakeInstructionAsync({ maker, offeredMint, wantedMint, makerOffered, offered: 500, wanted: 70 });
+const [place] = await escrow.findEscrowPda({ maker: maker.address });      // the client derives what the program checks
+const { data } = await escrow.fetchEscrow(rpc, place);
+```
+
+The same file works in `@coral-xyz/anchor`'s `Program`. Without `--address`, pass `{ programAddress }` to each call.
+Node runs the generated code as it is; `tsc` needs `allowImportingTsExtensions`.
+`scripts/clients.sh` does all of this for the three applications and uses every instruction through its client on a
+private validator. [docs/architecture.md](docs/architecture.md#idl-and-clients) says how declarations map to an IDL and what
+is lost.
+
 ## Layout
 
 - `sdk/`: the Blood SDK
 - `crates/sbpf-build/`: Blood's LLVM IR to an sBPF v3 program
 - `crates/cli/`: the command-line tool, test runner and benchmark runner
+- `tools/idl/`: writes a program's interface as an Anchor IDL
+- `clients/`: the applications' IDLs, the generator of TypeScript clients, and their tests
 - `programs/blood/`: example programs, with `guards`, `declared` and `probe` as regression tests, and
   `declared_counter` and `declared_escrow` to compare declared accounts with hand-written checks
 - `programs/blood/{escrow_app,amm_app,lending_app}/`: an escrow, a pool and a reserve that can be set up and used

@@ -37,8 +37,9 @@ the order it should happen in.
 
 ## 5. Developer experience
 
-- [ ] A command that writes a program's description as an IDL, and TypeScript clients from it. Programs with
-      declared accounts already describe themselves as JSON.
+- [ ] `blood-solana idl`: the IDL tool works but is a command of its own, `tools/idl`.
+- [ ] `ERROR_..` constants in the applications, so that their clients name the errors.
+- [ ] Comments on data and on fields of layouts in a program's description, for its clients.
 - [ ] Declared accounts: optional accounts, lists of unknown length, and creating accounts by declaration.
 - [ ] Random instruction sequences against the on-chain programs.
 - [ ] An SMT model of the money formulas.

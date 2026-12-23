@@ -19,7 +19,8 @@ priv fn list(path: str) -> Vec<std.sys.DirEntry> needs { std.sys.Fs } fails { Er
 /// Writes a file, and the folders above it.
 priv fn write(path: str, text: str) needs { std.sys.Fs } fails { Error } {
     try {
-        std.sys.Fs.make_dir_all(std.path.parent(path) ?? ".")?
+        let folder = std.path.parent(path) ?? ""
+        if folder != "" { std.sys.Fs.make_dir_all(folder)? }
         std.sys.write_text(path, text)?
     } catch { e => fail io(path, e) }
 }

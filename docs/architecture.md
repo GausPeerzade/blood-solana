@@ -167,6 +167,31 @@ Names, flags, `address`, `relations` and the first four kinds of seed are writte
 them. The last two kinds have no Anchor form: leave out the `pda` there. The same layout can appear under
 several instructions.
 
+### IDL and clients
+
+`tools/idl` does what the last paragraphs describe, and converts the answer to an Anchor IDL, specification 0.1.0. It
+copies the program and the packages it needs to a temporary workspace, because only the compiler knows what the derives
+wrote. `idl.generate(root, program, address)` is the library, and `idl` the command.
+
+- **Discriminators.** An instruction's is its tag, one byte, and nothing for a struct used alone. An account's is the
+  `kind` of its layout, which is then no field of the type. A layout without `kind` has an empty one. Anchor's 8
+  bytes appear nowhere, and readers of specification 0.1.0 do not expect them.
+- **Errors.** `u32` constants named `ERROR_..` in the program's namespace, with their comments as messages. The errors
+  that the runtime names are not listed.
+- **Left out:** `checks`, apart from what `address`, `relations` and `pda` say. A PDA with a seed of kind `program` or `bytes`.
+  Comments on data and on the fields of a layout, which the description does not hold.
+- **No address.** Without `--address` the IDL's address is empty, which no client accepts, and not a placeholder that
+  could be called by mistake.
+
+`clients/generate.ts` has Codama render the client. It adds one fact that the IDL cannot hold: an account has exactly the
+length of its layout, so `identify..Account` checks that and the kind. `decode..` and `fetch..` check neither, as in every
+Codama client. Codama derives no address from stored fields, such as `pool.mint_a`: pass that account, or find it with the client's
+`find..Pda`, which exists when some instruction names the address by accounts and arguments alone.
+
+The IDLs in `clients/idl/` are committed, so a change of an interface shows in review. The clients are not: they are 6,400
+lines that follow from the IDLs and the lockfile. `scripts/clients.sh check` fails when an IDL is not what its program says
+today, and generates the clients anew each time, so neither can be stale.
+
 ### What the SDK does not do for you
 
 - Hand-written checks do not know which kind of account they are given. Give each `Layout` a `kind`, or store and
