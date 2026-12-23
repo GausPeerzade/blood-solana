@@ -45,6 +45,9 @@ pub fn main() -> u8 {
 }
 
 priv fn command(verb: str, args: Vec<str>) needs { Machine, std.os.Libc, std.tasks.Tasks } fails { sbpf.Error } {
+    for a in args {
+        if a == "--help" || a == "-h" { return say(USAGE)? }
+    }
     match verb {
         "init" => init(args)?
         "build" => build(args)?

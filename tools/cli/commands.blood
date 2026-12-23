@@ -122,6 +122,8 @@ pub fn verify(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error 
         fail sbpf.Error { message: "usage: blood-solana verify PROGRAM [--against FILE]" }
     }
     let against: Option<str> = if args.len() == 3 { .Some(absolute(args[2])?) } else { .None }
+    // Before anything is built, because FILE can be a file that a build writes.
+    let held = if against is .Some(file) { sbpf.read(file)? } else { [] }
     let root = root()?
     let (picked, _) = select(root, args.slice(0, 1))?
     let name = picked[0].name
@@ -135,7 +137,7 @@ pub fn verify(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error 
     say("$name: sBPF v3 image that the Solana loader accepts for deployment, no writable data, largest frame ${first.largest_frame} of 4096 bytes\n")?
     say("$name: may use ${if first.image.syscalls.len() == 0 { "no syscalls" } else { std.text.join(first.image.syscalls, ", ") }}\n")?
     if against is .Some(file) {
-        if !same_program(sbpf.read(file)?, first.bytes) { fail sbpf.Error { message: "$file was not built from this source with this toolchain" } }
+        if !same_program(held, first.bytes) { fail sbpf.Error { message: "$file was not built from this source with this toolchain" } }
         say("$name: matches $file\n")?
     }
 }
@@ -149,6 +151,9 @@ priv fn same_program(held: [u8], built: [u8]) -> bool {
     true
 }
 
+/// The hash of mainnet's first block.
+const MAINNET: str = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"
+
 pub fn deploy(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error } {
     if !(args.len() >= 3 && args[1] == "--url" && (args.len() == 3 || args.len() == 5 && args[3] == "--program-id")) {
         fail sbpf.Error { message: "usage: blood-solana deploy PROGRAM --url URL [--program-id KEYPAIR]" }
@@ -158,6 +163,10 @@ pub fn deploy(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error 
     if !is_test_network(url) {
         fail sbpf.Error { message: "`$url` is not localhost, devnet or testnet. This project is pre-alpha and does not deploy to mainnet" }
     }
+    // Even `localhost` can lead elsewhere, through a tunnel for one.
+    let genesis = run_solana([solana(), "genesis-hash", "--url", url.clone()], "; run scripts/setup.sh --with-solana")?
+    if !genesis.ok { fail sbpf.Error { message: "`$url` does not say which network it is:\n${sbpf.text(genesis.stderr)}" } }
+    if sbpf.text(genesis.stdout).contains(MAINNET) { fail sbpf.Error { message: "`$url` is a node of mainnet. This project is pre-alpha and does not deploy to mainnet" } }
     verify([name.clone()])?
     let folder = "${root()?}/build/verify-1"
     let program = "$folder/$name.so"
