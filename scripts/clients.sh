@@ -57,30 +57,37 @@ cd "$root"
 
 bin=$home/solana/bin
 [ -x "$bin/solana-test-validator" ] || { echo "clients: run scripts/setup.sh --with-solana first" >&2; exit 1; }
-cargo build --quiet --bin blood-solana
+scripts/install.sh build/bin
 
-# Three free ports in a row: for requests, for subscriptions, which the validator puts next to it, and for the faucet.
+# Four free ports in a row: for requests, for subscriptions, which the validator puts next to it, for the faucet, and
+# for gossip, whose usual port another validator on this machine would have.
 port=$(node -e '
 const { createServer } = require("node:net");
 const free = (p) => new Promise((done) => { const s = createServer().once("error", () => done(false)).listen(p, "127.0.0.1", () => s.close(() => done(true))); });
 (async () => {
-  for (let p = 20100 + Math.floor(Math.random() * 5000); ; p++) if ((await free(p)) && (await free(p + 1)) && (await free(p + 2))) return console.log(p);
+  for (let p = 20100 + Math.floor(Math.random() * 5000); ; p++) if ((await Promise.all([0, 1, 2, 3].map((n) => free(p + n)))).every(Boolean)) return console.log(p);
 })();')
 url=http://127.0.0.1:$port
+
+# The features that are active on mainnet, by the list LiteSVM carries.
+features=
+for f in $(build/bin/blood-solana-vm --inactive-features); do features="$features --deactivate-feature $f"; done
 
 # A home of its own, so that the user's Solana configuration and keys are neither read nor changed.
 key=$work/home/.config/solana/id.json
 run() { HOME=$work/home BLOOD_SOLANA_HOME=$home "$@"; }
 run "$bin/solana-keygen" new --no-bip39-passphrase --silent --outfile "$key" >/dev/null
+# shellcheck disable=SC2086 # one word for each feature
 HOME=$work/home "$bin/solana-test-validator" --ledger "$work/ledger" --mint "$("$bin/solana-keygen" pubkey "$key")" \
-  --bind-address 127.0.0.1 --rpc-port "$port" --faucet-port $((port + 2)) --quiet >"$work/validator.log" 2>&1 &
+  --bind-address 127.0.0.1 --rpc-port "$port" --faucet-port $((port + 2)) --gossip-port $((port + 3)) --quiet $features \
+  >"$work/validator.log" 2>&1 &
 validator=$!
 tries=0
 until run "$bin/solana" --url "$url" block-height 2>/dev/null | grep -q '[1-9]'; do
   tries=$((tries + 1))
   if [ $tries -gt 60 ] || ! kill -0 "$validator" 2>/dev/null; then
     echo "clients: the validator did not start" >&2
-    tail -n 20 "$work/validator.log" >&2
+    tail -n 20 "$work/validator.log" "$work/ledger/validator.log" >&2 || true
     exit 1
   fi
   sleep 1
@@ -89,7 +96,7 @@ done
 addresses=
 for name in $programs; do
   "$bin/solana-keygen" new --no-bip39-passphrase --silent --outfile "$work/$name.key.json" >/dev/null
-  run target/debug/blood-solana deploy "$name" --url "$url" --program-id "$work/$name.key.json" | grep deployed
+  run build/bin/blood-solana deploy "$name" --url "$url" --program-id "$work/$name.key.json" | grep deployed
   addresses="$addresses $name=$("$bin/solana-keygen" pubkey "$work/$name.key.json")"
 done
 sleep 1 # a program runs from the slot after its deployment
