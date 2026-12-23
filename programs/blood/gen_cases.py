@@ -655,7 +655,7 @@ def escrow_app():
         ("a payment to someone else", "InvalidAccountOwner", {"maker_wanted": bag("wanted", "mallory", 1)}),
         ("a payment in another mint", "InvalidAccountData", {"maker_wanted": bag("offered", "maker", 1)}),
         ("a fake token program", "IncorrectProgramId", {"token": fake}),
-        ("a price above the most to pay", "Custom(1)", ["u8:1", "u64:900", "u64:699"]),
+        ("a price above the most to pay", "Custom(6000)", ["u8:1", "u64:900", "u64:699"]),
         ("less than the least to get", "InsufficientFunds", ["u8:1", "u64:901", "u64:700"]),
         ("an empty vault", "InsufficientFunds", ["u8:1", "u64:0", "u64:700"], {"vault": bag("offered", "escrow", 0)}),
         ("a taker without the funds", "Custom(1)", {"taker_wanted": bag("wanted", "taker", 699)}),
@@ -700,7 +700,7 @@ def escrow_app():
             given = (cancel | maker if what == "cancel" else take | {"maker0": {"name": "maker", "hidden": True, "lamports": lamports}}) | {
                 "escrow": {**state, "data": record(deal[1]), "lamports": rents[0]}, "vault": {**vault, **bag("offered", "escrow", deal[0]), "lamports": rents[1]}}
             data = ["u8:2"] if what == "cancel" else ["u8:1", *u64s(deal[0] + (what == "take more"), deal[1] - (what == "take for less"))]
-            wrong = {"take for less": {"expect": "Custom(1)"}, "take more": {"expect": "InsufficientFunds"}}.get(what, {})
+            wrong = {"take for less": {"expect": "Custom(6000)"}, "take more": {"expect": "InsufficientFunds"}}.get(what, {})
             if not wrong:
                 (mine if what == "cancel" else theirs)["offered"] += deal[0]
                 if what == "take":
@@ -826,7 +826,7 @@ def amm_app():
         shares, pay_a, pay_b = deposit(ra, rb, supply, a, b)
         common_fields = dict(data=["u8:1"] + u64s(a, b, pay_a, pay_b, max(shares, 0)), accounts=rows(pool(ra, rb, supply, pay_a + 3, pay_b + 4, 5)))
         if shares <= 0:
-            out.append(case(name, expect="Custom(1)", **common_fields))
+            out.append(case(name, expect="Custom(6001)", **common_fields))
             continue
         assert pay_a <= a and pay_b <= b
         out.append(case(name, **common_fields, after={"vault_a": {"tokens": ra + pay_a}, "vault_b": {"tokens": rb + pay_b}, "user_a": {"tokens": 3}, "user_b": {"tokens": 4},
@@ -834,10 +834,10 @@ def amm_app():
     ra, rb, supply = 5_000_000, 20_000_000, 19_999_000
     shares, *_ = deposit(ra, rb, supply, 1000, 4000)
     out += broken("add", ["u8:1"] + u64s(1000, 4000, 1000, 4000, shares), pool(ra, rb, supply, 10**6, 10**6), {}, common(True) + [
-        ("fewer shares than the least", "Custom(1)", ["u8:1"] + u64s(1000, 4000, 0, 0, shares + 1)),
-        ("to pay less A than the least", "Custom(1)", ["u8:1"] + u64s(2000, 4000, 1001, 0, 0)),
-        ("to pay less B than the least", "Custom(1)", ["u8:1"] + u64s(1000, 8000, 0, 4001, 0)),
-        ("a deposit too small for a share", "Custom(1)", ["u8:1"] + u64s(0, 4000, 0, 0, 0)),
+        ("fewer shares than the least", "Custom(6000)", ["u8:1"] + u64s(1000, 4000, 0, 0, shares + 1)),
+        ("to pay less A than the least", "Custom(6000)", ["u8:1"] + u64s(2000, 4000, 1001, 0, 0)),
+        ("to pay less B than the least", "Custom(6000)", ["u8:1"] + u64s(1000, 8000, 0, 4001, 0)),
+        ("a deposit too small for a share", "Custom(6001)", ["u8:1"] + u64s(0, 4000, 0, 0, 0)),
         ("more A than the user has", "Custom(1)", {"user_a": bag("mint_a", "user", 999)}),
         ("more B than the user has", "Custom(1)", {"user_b": bag("mint_b", "user", 3999)}),
         ("someone else's tokens", "Custom(4)", {"user_a": bag("mint_a", "mallory", 10**6)}),
@@ -846,14 +846,14 @@ def amm_app():
         ("short data", "InvalidInstructionData", ["u8:1"] + u64s(1000, 4000, 0, 0)),
         ("long data", "InvalidInstructionData", ["u8:1"] + u64s(1000, 4000, 0, 0, 1) + ["u8:0"]),
     ])
-    out.append(case("add: refuses a first deposit no larger than the locked shares", expect="Custom(1)", data=["u8:1"] + u64s(1000, 1000, 0, 0, 0), accounts=rows(pool(0, 0, 0, 10**6, 10**6))))
-    out.append(case("add: refuses a first deposit of A only", expect="Custom(1)", data=["u8:1"] + u64s(5000, 0, 0, 0, 0), accounts=rows(pool(0, 0, 0, 10**6, 10**6))))
-    out.append(case("add: refuses a first deposit of B only", expect="Custom(1)", data=["u8:1"] + u64s(0, 5000, 0, 0, 0), accounts=rows(pool(0, 0, 0, 10**6, 10**6))))
+    out.append(case("add: refuses a first deposit no larger than the locked shares", expect="Custom(6001)", data=["u8:1"] + u64s(1000, 1000, 0, 0, 0), accounts=rows(pool(0, 0, 0, 10**6, 10**6))))
+    out.append(case("add: refuses a first deposit of A only", expect="Custom(6001)", data=["u8:1"] + u64s(5000, 0, 0, 0, 0), accounts=rows(pool(0, 0, 0, 10**6, 10**6))))
+    out.append(case("add: refuses a first deposit of B only", expect="Custom(6001)", data=["u8:1"] + u64s(0, 5000, 0, 0, 0), accounts=rows(pool(0, 0, 0, 10**6, 10**6))))
     # Someone made the pool just before, at a price of their own: 10^9 A for 1001 B, so 10^6 shares are a bargain.
     first, *_ = deposit(0, 0, 0, 10**9, 1001)
     shares, pay_a, pay_b = deposit(10**9, 1001, first, 10**6, 10**6)
     assert pay_b < 10 and shares > 100
-    out.append(case("add: refuses a price that someone else chose just before", expect="Custom(1)", data=["u8:1"] + u64s(10**6, 10**6, 990_000, 990_000, 0), accounts=rows(pool(10**9, 1001, first, 10**6, 10**6))))
+    out.append(case("add: refuses a price that someone else chose just before", expect="Custom(6000)", data=["u8:1"] + u64s(10**6, 10**6, 990_000, 990_000, 0), accounts=rows(pool(10**9, 1001, first, 10**6, 10**6))))
     # One more share and `supply + 1,000` would not fit any more: nobody could add or remove again.
     supply = TOP - LOCKED - 4
     ra = rb = (supply + LOCKED) // 2
@@ -887,14 +887,14 @@ def amm_app():
         have = (0, amount + 1) if way else (amount + 1, 0)
         common_fields = dict(data=["u8:2"] + u64s(amount, want) + [f"u8:{way}"], accounts=rows(trade(ra, rb, 10**6, *have, fee=fee)))
         if not want:
-            out.append(case(name, expect="Custom(1)", **common_fields))
+            out.append(case(name, expect="Custom(6001)", **common_fields))
             continue
         ends = {"vault_a": ra - want, "vault_b": rb + amount, "user_a": want, "user_b": 1} if way else {"vault_a": ra + amount, "vault_b": rb - want, "user_a": 1, "user_b": want}
         out.append(case(name, **common_fields, after={k: {"tokens": v} for k, v in ends.items()}))
     want = swapped(1_000_000, 2_000_000, 500, 30)
     out += broken("swap", ["u8:2"] + u64s(500, want) + ["u8:0"], trade(1_000_000, 2_000_000, 10**6, 1000, 1000), {}, common(False) + [
-        ("a worse price than asked", "Custom(1)", ["u8:2"] + u64s(500, want + 1) + ["u8:0"]),
-        ("an output of zero", "Custom(1)", ["u8:2"] + u64s(1, 0) + ["u8:1"]),
+        ("a worse price than asked", "Custom(6000)", ["u8:2"] + u64s(500, want + 1) + ["u8:0"]),
+        ("an output of zero", "Custom(6001)", ["u8:2"] + u64s(1, 0) + ["u8:1"]),
         ("a zero input", "InvalidArgument", ["u8:2"] + u64s(0, 0) + ["u8:0"]),
         ("a third direction", "InvalidArgument", ["u8:2"] + u64s(500, 0) + ["u8:2"]),
         ("a pool without liquidity", "InsufficientFunds", {"vault_a": bag("mint_a", "pool", 0)}),
@@ -915,16 +915,16 @@ def amm_app():
         out_a, out_b = ra * amount // (supply + LOCKED), rb * amount // (supply + LOCKED)
         common_fields = dict(data=["u8:3"] + u64s(amount, out_a, out_b), accounts=rows(pool(ra, rb, supply, 1, 2, amount)))
         if not out_a and not out_b:
-            out.append(case(name, expect="Custom(1)", **common_fields))
+            out.append(case(name, expect="Custom(6001)", **common_fields))
             continue
         out.append(case(name, **common_fields, after={"vault_a": {"tokens": ra - out_a}, "vault_b": {"tokens": rb - out_b}, "user_a": {"tokens": 1 + out_a}, "user_b": {"tokens": 2 + out_b},
                                                       "user_shares": {"tokens": 0}, "shares": {"data": share_mint(supply - amount)}}))
     ra, rb, supply, amount = 5_000_000, 20_000_000, 19_999_000, 4000
     out_a, out_b = ra * amount // (supply + LOCKED), rb * amount // (supply + LOCKED)
     out += broken("remove", ["u8:3"] + u64s(amount, out_a, out_b), pool(ra, rb, supply, 0, 0, amount), {}, common(True) + [
-        ("less A than the least", "Custom(1)", ["u8:3"] + u64s(amount, out_a + 1, out_b)),
-        ("less B than the least", "Custom(1)", ["u8:3"] + u64s(amount, out_a, out_b + 1)),
-        ("no shares", "Custom(1)", ["u8:3"] + u64s(0, 0, 0)),
+        ("less A than the least", "Custom(6000)", ["u8:3"] + u64s(amount, out_a + 1, out_b)),
+        ("less B than the least", "Custom(6000)", ["u8:3"] + u64s(amount, out_a, out_b + 1)),
+        ("no shares", "Custom(6001)", ["u8:3"] + u64s(0, 0, 0)),
         ("more shares than the user has", "Custom(1)", {"user_shares": bag("shares", "user", amount - 1)}),
         ("someone else's shares", "Custom(4)", {"user_shares": bag("shares", "mallory", amount)}),
         ("shares of another mint", "Custom(3)", {"user_shares": bag("mint_a", "user", amount)}),
@@ -932,7 +932,7 @@ def amm_app():
         ("short data", "InvalidInstructionData", ["u8:3"] + u64s(amount, 0)),
         ("long data", "InvalidInstructionData", ["u8:3"] + u64s(amount, 0, 0) + ["u8:0"]),
     ])
-    out.append(case("remove: refuses shares too few to be worth anything", expect="Custom(1)", data=["u8:3"] + u64s(5, 0, 0), accounts=rows(pool(10**5, 10**5, 10**6, 0, 0, 5))))
+    out.append(case("remove: refuses shares too few to be worth anything", expect="Custom(6001)", data=["u8:3"] + u64s(5, 0, 0), accounts=rows(pool(10**5, 10**5, 10**6, 0, 0, 5))))
     # Stories: each case starts from what the one before it must have left, so together they are one long use. The
     # owner makes one deposit in between, and the stranger does anything they like with what they have.
     for seed in range(3):
@@ -959,7 +959,7 @@ def amm_app():
                 shares, pay_a, pay_b = deposit(ra, rb, supply, a, b)
                 ask = ["u8:1"] + u64s(a, b, pay_a, pay_b, max(shares, 0))
                 if shares <= 0 or pay_b > has[1]:
-                    wrong = {"expect": "Custom(1)"}
+                    wrong = {"expect": "Custom(6001)" if shares <= 0 else "Custom(1)"}
                 else:
                     ra, rb, supply = ra + pay_a, rb + pay_b, supply + shares
                     who[name] = [has[0] - pay_a, has[1] - pay_b, has[2] + shares]
@@ -971,7 +971,7 @@ def amm_app():
                 ask = ["u8:2"] + u64s(amount, amount_out) + [f"u8:{way}"]
                 before = {k: r for k, r in before.items() if k != "user_shares"} | {"shares": before["shares"] | {"hidden": True}}
                 if not amount_out:
-                    wrong = {"expect": "Custom(1)"} if ra and rb else {"expect": "InsufficientFunds"}
+                    wrong = {"expect": "Custom(6001)"} if ra and rb else {"expect": "InsufficientFunds"}
                 else:
                     moved = (-amount_out, amount) if way else (amount, -amount_out)
                     ra, rb, who[name] = ra + moved[0], rb + moved[1], [has[0] - moved[0], has[1] - moved[1], has[2]]
@@ -980,7 +980,7 @@ def amm_app():
                 out_a, out_b = ra * amount // (supply + LOCKED), rb * amount // (supply + LOCKED)
                 ask = ["u8:3"] + u64s(amount, out_a, out_b)
                 if not out_a and not out_b:
-                    wrong = {"expect": "Custom(1)"}
+                    wrong = {"expect": "Custom(6001)"}
                 else:
                     ra, rb, supply = ra - out_a, rb - out_b, supply - amount
                     who[name] = [has[0] + out_a, has[1] + out_b, has[2] - amount]

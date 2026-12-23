@@ -1371,7 +1371,7 @@ accounts = [
 [[case]]
 name = "add: refuses fewer shares than the least"
 data = ["u8:1", "u64:1000", "u64:4000", "u64:0", "u64:0", "u64:4001"]
-expect = "Custom(1)"
+expect = "Custom(6000)"
 accounts = [
   { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
   { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
@@ -1394,7 +1394,7 @@ accounts = [
 [[case]]
 name = "add: refuses to pay less A than the least"
 data = ["u8:1", "u64:2000", "u64:4000", "u64:1001", "u64:0", "u64:0"]
-expect = "Custom(1)"
+expect = "Custom(6000)"
 accounts = [
   { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
   { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
@@ -1417,7 +1417,7 @@ accounts = [
 [[case]]
 name = "add: refuses to pay less B than the least"
 data = ["u8:1", "u64:1000", "u64:8000", "u64:0", "u64:4001", "u64:0"]
-expect = "Custom(1)"
+expect = "Custom(6000)"
 accounts = [
   { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
   { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
@@ -1440,7 +1440,7 @@ accounts = [
 [[case]]
 name = "add: refuses a deposit too small for a share"
 data = ["u8:1", "u64:0", "u64:4000", "u64:0", "u64:0", "u64:0"]
-expect = "Custom(1)"
+expect = "Custom(6001)"
 accounts = [
   { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
   { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
@@ -1623,7 +1623,7 @@ accounts = [
 
 [[case]]
 name = "add: refuses a first deposit no larger than the locked shares"
-expect = "Custom(1)"
+expect = "Custom(6001)"
 data = ["u8:1", "u64:1000", "u64:1000", "u64:0", "u64:0", "u64:0"]
 accounts = [
   { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
@@ -1646,7 +1646,7 @@ accounts = [
 
 [[case]]
 name = "add: refuses a first deposit of A only"
-expect = "Custom(1)"
+expect = "Custom(6001)"
 data = ["u8:1", "u64:5000", "u64:0", "u64:0", "u64:0", "u64:0"]
 accounts = [
   { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
@@ -1669,7 +1669,7 @@ accounts = [
 
 [[case]]
 name = "add: refuses a first deposit of B only"
-expect = "Custom(1)"
+expect = "Custom(6001)"
 data = ["u8:1", "u64:0", "u64:5000", "u64:0", "u64:0", "u64:0"]
 accounts = [
   { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
@@ -1692,7 +1692,7 @@ accounts = [
 
 [[case]]
 name = "add: refuses a price that someone else chose just before"
-expect = "Custom(1)"
+expect = "Custom(6000)"
 data = ["u8:1", "u64:1000000", "u64:1000000", "u64:990000", "u64:990000", "u64:0"]
 accounts = [
   { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
@@ -2319,7 +2319,7 @@ accounts = [
 [[case]]
 name = "swap: refuses a worse price than asked"
 data = ["u8:2", "u64:500", "u64:996", "u8:0"]
-expect = "Custom(1)"
+expect = "Custom(6000)"
 accounts = [
   { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
   { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
@@ -2341,7 +2341,7 @@ accounts = [
 [[case]]
 name = "swap: refuses an output of zero"
 data = ["u8:2", "u64:1", "u64:0", "u8:1"]
-expect = "Custom(1)"
+expect = "Custom(6001)"
 accounts = [
   { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
   { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
@@ -3237,7 +3237,7 @@ accounts = [
 [[case]]
 name = "remove: refuses less A than the least"
 data = ["u8:3", "u64:4000", "u64:1001", "u64:4000"]
-expect = "Custom(1)"
+expect = "Custom(6000)"
 accounts = [
   { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
   { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
@@ -3260,7 +3260,7 @@ accounts = [
 [[case]]
 name = "remove: refuses less B than the least"
 data = ["u8:3", "u64:4000", "u64:1000", "u64:4001"]
-expect = "Custom(1)"
+expect = "Custom(6000)"
 accounts = [
   { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
   { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
@@ -3283,7 +3283,7 @@ accounts = [
 [[case]]
 name = "remove: refuses no shares"
 data = ["u8:3", "u64:0", "u64:0", "u64:0"]
-expect = "Custom(1)"
+expect = "Custom(6001)"
 accounts = [
   { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },
   { name = "mint_b", owner = "token", data = ["mint:6"], hidden = true },
@@ -3443,7 +3443,7 @@ accounts = [
 
 [[case]]
 name = "remove: refuses shares too few to be worth anything"
-expect = "Custom(1)"
+expect = "Custom(6001)"
 data = ["u8:3", "u64:5", "u64:0", "u64:0"]
 accounts = [
   { name = "mint_a", owner = "token", data = ["mint:6"], hidden = true },

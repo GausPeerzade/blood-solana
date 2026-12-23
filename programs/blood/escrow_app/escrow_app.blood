@@ -5,12 +5,15 @@
 /// the escrow stores that address, so tokens elsewhere never count as its own. Both accounts are closed at
 /// the end, and their lamports go to the maker, who paid for them.
 ///
-/// `Custom(1)` means that the price is above the most the taker agreed to. An error of the token program,
-/// such as `Custom(1)` for too few tokens, passes through as it is.
+/// Its own error is 6,000, above those of the token program, which pass through as they are: there, `Custom(1)`
+/// means too few tokens.
 ///
 /// Not covered: Token-2022, and mints whose issuer can freeze the vault. Such an issuer can stop both `Take`
 /// and `Cancel` for as long as they like.
 namespace escrow_app
+
+/// The price is above the most that the taker agreed to pay.
+pub const ERROR_PRICE_TOO_HIGH: u32 = 6000
 
 /// What an escrow remembers.
 @derive(Copy, solana.Layout)
@@ -100,7 +103,7 @@ priv fn make(c: solana.Context, a: Make) needs { solana.Vm, solana.Cpi, solana.S
 @inline
 priv fn take(a: Take) needs { solana.Vm, solana.Cpi } fails { solana.ProgramError } {
     let wanted = Escrow.read(a.escrow.data()).wanted
-    if wanted > a.most_wanted { fail .Custom(1) }
+    if wanted > a.most_wanted { fail .Custom(ERROR_PRICE_TOO_HIGH) }
     declared_escrow.settle(a.token, a.taker, a.maker, a.escrow.account(), a.vault, a.taker_offered, a.taker_wanted, a.maker_wanted.account(), wanted, a.least_offered, a.seeds)?
 }
 

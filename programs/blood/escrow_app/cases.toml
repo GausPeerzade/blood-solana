@@ -813,7 +813,7 @@ accounts = [
 [[case]]
 name = "take: refuses a price above the most to pay"
 data = ["u8:1", "u64:900", "u64:699"]
-expect = "Custom(1)"
+expect = "Custom(6000)"
 accounts = [
   { name = "offered", owner = "token", data = ["mint:6"], hidden = true },
   { name = "wanted", owner = "token", data = ["mint:6"], hidden = true },
@@ -1362,7 +1362,7 @@ accounts = [
   { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,13101"], writable = true },
   { name = "token" },
 ]
-expect = "Custom(1)"
+expect = "Custom(6000)"
 after.maker_wanted = { tokens = 13101 }
 after.taker_offered = { tokens = 337591 }
 after.taker_wanted = { tokens = 986899 }
@@ -1461,7 +1461,7 @@ accounts = [
   { name = "maker_wanted", owner = "token", lamports = 5000000, data = ["tokens:wanted,maker,13101"], writable = true },
   { name = "token" },
 ]
-expect = "Custom(1)"
+expect = "Custom(6000)"
 after.maker_wanted = { tokens = 13101 }
 after.taker_offered = { tokens = 337591 }
 after.taker_wanted = { tokens = 986899 }

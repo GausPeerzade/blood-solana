@@ -16,8 +16,12 @@
 /// counted in shares of the old one must be settled first.
 ///
 /// Numbers are those of `lending`: rates, kink, loan-to-value and price have 1e9 as 100% or 1.
-/// `Custom(2)` means that the loan is too large, and `Custom(3)` that interest is not up to date.
 namespace lending_app
+
+/// The loan is too large for its collateral. `lending` gives this error.
+pub const ERROR_LOAN_TOO_LARGE: u32 = 2
+/// Interest was not added in this second: call `Assess` first, in the same transaction.
+pub const ERROR_INTEREST_IS_OLD: u32 = 3
 
 const ONE: u64 = 1_000_000_000
 const INDEX_ONE: u64 = 1_000_000_000_000
@@ -128,7 +132,7 @@ priv fn assess(a: Assess, loan: solana.Data) needs { solana.Vm, solana.Sysvar, s
 priv fn update(a: Update) needs { solana.Vm, solana.Sysvar } fails { solana.ProgramError } {
     let data = a.reserve.data()
     let now = Reserve.read(data)
-    if now.updated != solana.Clock.get()?.unix_time { fail .Custom(3) }
+    if now.updated != solana.Clock.get()?.unix_time { fail .Custom(ERROR_INTEREST_IS_OLD) }
     if a.price == 0 { fail .InvalidArgument }
     let _ = a.available.checked_add(a.borrowed) ?? fail .ArithmeticOverflow
     Reserve.write(data, Reserve { available: a.available, borrowed: a.borrowed, price: a.price, reported: a.borrowed, reported_index: now.index, ..now })

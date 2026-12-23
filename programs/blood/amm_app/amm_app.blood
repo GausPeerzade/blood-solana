@@ -22,11 +22,17 @@
 /// no deposit, swap, gift or withdrawal lowers `reserve A * reserve B / (all * all)`. So nobody can take tokens
 /// from the others, in whatever order. `amm_app_tests.blood` tries random ones.
 ///
-/// `Custom(1)` means that the price moved past the caller's limits, or that all of the amounts round to 0.
+/// Its own errors start at 6,000, above those of the token program, which pass through as they are: there, `Custom(1)`
+/// means too few tokens.
 ///
 /// Not covered: Token-2022, fees for anyone but the holders of shares, closing a pool, and mints whose issuer
 /// can freeze a vault.
 namespace amm_app
+
+/// The price moved past the limits the caller gave.
+pub const ERROR_LIMIT_PASSED: u32 = 6000
+/// The amounts are too small to be worth anything.
+pub const ERROR_TOO_SMALL: u32 = 6001
 
 /// The shares that nobody has.
 const LOCKED: u64 = 1000
@@ -130,14 +136,14 @@ pub enum Instruction { Create(Create), AddLiquidity(AddLiquidity), Swap(Swap), R
 pub fn deposit(reserve_a: u64, reserve_b: u64, all: u64, most_a: u64, most_b: u64) -> (u64, u64, u64) fails { solana.ProgramError } {
     if all == LOCKED {
         let root = solana.mul_sqrt(most_a, most_b)
-        if root <= LOCKED { fail .Custom(1) }
+        if root <= LOCKED { fail .Custom(ERROR_TOO_SMALL) }
         return (root - LOCKED, most_a, most_b)
     }
     // A limit so high that its shares do not fit is no limit.
     let by_a = solana.mul_div(most_a, all, reserve_a) ?? std.u64.MAX
     let by_b = solana.mul_div(most_b, all, reserve_b) ?? std.u64.MAX
     let shares = if by_a < by_b { by_a } else { by_b }
-    if shares == 0 { fail .Custom(1) }
+    if shares == 0 { fail .Custom(ERROR_TOO_SMALL) }
     // Past this no instruction could count all shares, and everything in the pool would be stuck.
     let _ = all.checked_add(shares) ?? fail .ArithmeticOverflow
     (shares, solana.mul_div_up(shares, reserve_a, all)?, solana.mul_div_up(shares, reserve_b, all)?)
@@ -147,7 +153,7 @@ pub fn deposit(reserve_a: u64, reserve_b: u64, all: u64, most_a: u64, most_b: u6
 pub fn withdrawal(reserve_a: u64, reserve_b: u64, all: u64, shares: u64) -> (u64, u64) fails { solana.ProgramError } {
     let a = solana.mul_div(reserve_a, shares, all)?
     let b = solana.mul_div(reserve_b, shares, all)?
-    if a == 0 && b == 0 { fail .Custom(1) }
+    if a == 0 && b == 0 { fail .Custom(ERROR_TOO_SMALL) }
     (a, b)
 }
 
@@ -192,7 +198,7 @@ priv fn create(c: solana.Context, a: Create) needs { solana.Vm, solana.Cpi, sola
 @inline
 priv fn add_liquidity(a: AddLiquidity) needs { solana.Vm, solana.Cpi } fails { solana.ProgramError } {
     let (shares, pay_a, pay_b) = deposit(a.vault_a.amount(), a.vault_b.amount(), all_shares(a.shares)?, a.most_a, a.most_b)?
-    if pay_a < a.least_a || pay_b < a.least_b || shares < a.least_shares { fail .Custom(1) }
+    if pay_a < a.least_a || pay_b < a.least_b || shares < a.least_shares { fail .Custom(ERROR_LIMIT_PASSED) }
     a.token.transfer(a.user_a, a.vault_a.account(), a.user, pay_a)
     a.token.transfer(a.user_b, a.vault_b.account(), a.user, pay_b)
     a.token.mint_to_signed(a.shares.account(), a.user_shares, a.pool.account(), shares, a.seeds)
@@ -201,7 +207,7 @@ priv fn add_liquidity(a: AddLiquidity) needs { solana.Vm, solana.Cpi } fails { s
 @inline
 priv fn remove_liquidity(a: RemoveLiquidity) needs { solana.Vm, solana.Cpi } fails { solana.ProgramError } {
     let (out_a, out_b) = withdrawal(a.vault_a.amount(), a.vault_b.amount(), all_shares(a.shares)?, a.amount)?
-    if out_a < a.least_a || out_b < a.least_b { fail .Custom(1) }
+    if out_a < a.least_a || out_b < a.least_b { fail .Custom(ERROR_LIMIT_PASSED) }
     // Burning first proves that the user has the shares, though a failure later would undo it all anyway.
     a.token.burn(a.user_shares, a.shares.account(), a.user, a.amount)
     a.token.transfer_signed(a.vault_a.account(), a.user_a, a.pool.account(), out_a, a.seeds)
@@ -214,7 +220,8 @@ priv fn swap(a: Swap) needs { solana.Vm, solana.Cpi } fails { solana.ProgramErro
     let (vault_in, vault_out, user_in, user_out) = if a.direction == 0 { (a.vault_a, a.vault_b, a.user_a, a.user_b) } else { (a.vault_b, a.vault_a, a.user_b, a.user_a) }
     let fee = Pool.read(a.pool.data()).fee
     let amount_out = amm.swap_output(vault_in.amount(), vault_out.amount(), a.amount_in, fee.to_u64())?
-    if amount_out < a.least_out || amount_out == 0 { fail .Custom(1) }
+    if amount_out < a.least_out { fail .Custom(ERROR_LIMIT_PASSED) }
+    if amount_out == 0 { fail .Custom(ERROR_TOO_SMALL) }
     a.token.transfer(user_in, vault_in.account(), a.user, a.amount_in)
     a.token.transfer_signed(vault_out.account(), user_out, a.pool.account(), amount_out, a.seeds)
 }
