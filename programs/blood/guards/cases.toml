@@ -60,25 +60,25 @@ accounts = [
 ]
 
 [[case]]
-name = "needs the payer's signature when the account holds 1559039"
+name = "needs the payer's signature when the account holds 576799"
 expect = "MissingRequiredSignature"
 data = ["u8:0", "bump:record"]
 accounts = [
   { name = "payer", signer = false, writable = true, lamports = 10000000000 },
   { name = "system" },
-  { name = "record", pda = ["str:record"], writable = true, lamports = 1559039 },
+  { name = "record", pda = ["str:record"], writable = true, lamports = 576799 },
   { name = "note", data = ["0x0000000000000000ff01010000000000adadadadadadadadadadadadadadadadadadadadadadadadadadadadadadadad000000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000"] },
   { name = "stranger", signer = true, lamports = 5000000 },
 ]
 
 [[case]]
-name = "needs the payer's signature when the account holds 1559040"
+name = "needs the payer's signature when the account holds 576800"
 expect = "MissingRequiredSignature"
 data = ["u8:0", "bump:record"]
 accounts = [
   { name = "payer", signer = false, writable = true, lamports = 10000000000 },
   { name = "system" },
-  { name = "record", pda = ["str:record"], writable = true, lamports = 1559040 },
+  { name = "record", pda = ["str:record"], writable = true, lamports = 576800 },
   { name = "note", data = ["0x0000000000000000ff01010000000000adadadadadadadadadadadadadadadadadadadadadadadadadadadadadadadad000000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000"] },
   { name = "stranger", signer = true, lamports = 5000000 },
 ]

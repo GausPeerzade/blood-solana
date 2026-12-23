@@ -92,7 +92,11 @@ def accounts():
 
 TOKEN = {"name": "token"}
 RENT = 5_000_000
-REST = (96 + 128) * 6_960  # what 96 bytes of data need to stay rent-exempt
+
+
+def rent(size):
+    """What an account of `size` bytes needs to be rent-exempt with mainnet's features (SIMD-0437)."""
+    return (size + 128) * 2_575
 
 
 def tokens(name, mint, owner, amount, **more):
@@ -339,7 +343,7 @@ def guards():
         case("creates an account that was sent lamports first", expect="IncorrectAuthority", data=make, accounts=[payer, system, {**record, "lamports": 1_000_000}, note, {"name": "stranger", "signer": True, "lamports": RENT}]),
         case("refuses to create an account that exists", expect="Custom(0)", data=make, accounts=[payer, system, {**record, "lamports": RENT, "data": ["zero:96"], "owner": "program"}, note]),
     ]
-    for held in (1, 1_559_039, 1_559_040, 3_000_000):
+    for held in (1, rent(96) - 1, rent(96), 3_000_000):
         out.append(case(f"needs the payer's signature when the account holds {held}", expect="MissingRequiredSignature", data=make, accounts=[
             {**payer, "signer": False}, system, {**record, "lamports": held}, note, {"name": "stranger", "signer": True, "lamports": RENT}]))
     for size in (42, 4096):
@@ -385,6 +389,156 @@ def guards():
     write("guards", out)
 
 
+def declared():
+    """Every check of `solana.Check`: one case where all hold, then one for each that breaks only it."""
+    plain = {"lamports": RENT}
+    out = []
+
+    def group(title, data, rows, good, bad):
+        """`rows` are the accounts by name. A bad case gives an error, and patches rows or replaces the data."""
+        def accs(patch):
+            merged = {k: (patch[k] if patch.get(k, {}).get("again") or patch.get(k, {}).get("name") else {**r, **patch.get(k, {})}) for k, r in rows.items()}
+            return [{"name": k, **r} for k, r in merged.items() if not r.pop("drop", False)]
+
+        out.append(case(title, data=data, accounts=accs({}), **good))
+        for name, expect, *change in bad:
+            patch = next((c for c in change if isinstance(c, dict)), {})
+            other = next((c for c in change if isinstance(c, list)), data)
+            out.append(case(f"{title}: refuses {name}", data=other, expect=expect, accounts=accs(patch)))
+
+    group("flags", ["u8:0"], {"signs": {"signer": True, **plain}, "changes": {"writable": True, **plain}}, {}, [
+        ("no signature", "MissingRequiredSignature", {"signs": {"signer": False}}),
+        ("a read-only account", "InvalidArgument", {"changes": {"writable": False}}),
+        ("too few accounts", "NotEnoughAccountKeys", {"changes": {"drop": True}}),
+        ("no accounts", "NotEnoughAccountKeys", {"changes": {"drop": True}, "signs": {"drop": True}}),
+    ])
+    group("owners", ["u8:1"], {"nobody": plain | {"hidden": True}, "ours": {"owner": "program", "data": ["u64:1"]}, "theirs": {"owner": "token", "data": ["mint:6"]},
+                               "holder": plain, "by_account": {"owner": "holder", **plain}}, {}, [
+        ("another program's account", "InvalidAccountOwner", {"ours": {"owner": "token"}}),
+        ("a short account", "InvalidAccountData", {"ours": {"data": ["zero:7"]}}),
+        ("a long account", "InvalidAccountData", {"ours": {"data": ["zero:9"]}}),
+        ("an account the token program does not own", "InvalidAccountOwner", {"theirs": {"owner": "program"}}),
+        ("an account the system program does not own", "InvalidAccountOwner", {"holder": {"owner": "program"}}),
+        ("an account that another account does not own", "InvalidAccountOwner", {"by_account": {"owner": "nobody"}}),
+    ])
+    fake = {"name": "fake", **plain}
+    group("programs", ["u8:2"], {"system": {}, "token": {}, "text": {"name": "token"}, "fixed": {"name": "system"}}, {}, [
+        ("a fake system program", "IncorrectProgramId", {"system": fake}),
+        ("a fake token program", "IncorrectProgramId", {"token": fake}),
+        ("another program than the one given as text", "IncorrectProgramId", {"text": fake}),
+        ("another account than the constant one", "InvalidArgument", {"fixed": fake}),
+    ])
+    book = {"owner": "program", "data": ["u64:9", "key:stored"]}
+    named = ["u8:3", "key:given"]
+    group("relations", named, {"stored": plain, "book": book, "other": plain, "same": {"name": "other", "again": True}, "given": plain}, {}, [
+        ("an address that is not the stored one", "InvalidAccountData", {"book": {"data": ["u64:9", "key:other"]}}),
+        ("a forged account that stores the address", "InvalidAccountOwner", {"book": {"owner": "system"}}),
+        ("the first account that must differ", "InvalidArgument", {"other": {"name": "stored", "again": True}, "same": {"name": "stored", "again": True}}),
+        ("the second account that must differ", "InvalidArgument", {"other": {"name": "book", "again": True}, "same": {"name": "book", "again": True}}),
+        ("two accounts that must be the same", "InvalidArgument", {"same": plain | {"name": "stranger"}}),
+        ("an address that is not the given one", "InvalidAccountData", ["u8:3", "key:other"]),
+        ("short data", "InvalidInstructionData", ["u8:3", "zero:31"]),
+        ("long data", "InvalidInstructionData", ["u8:3", "key:given", "u8:0"]),
+    ])
+    def note(holder="holder", kind=7, bump="u8:0"):
+        return [f"u16:{kind}", f"key:{holder}", "u64:5", bump]
+
+    group("states", ["u8:4"], {"note": {"owner": "program", "data": note()}, "holder": plain}, {"return_data": u64s(5)}, [
+        ("another program's account", "InvalidAccountOwner", {"note": {"owner": "token"}}),
+        ("a short account", "InvalidAccountData", {"note": {"data": note()[:3]}}),
+        ("a long account", "InvalidAccountData", {"note": {"data": note() + ["u8:0"]}}),
+        ("another kind of account", "InvalidAccountData", {"note": {"data": note(kind=8)}}),
+        ("a kind whose second byte differs", "InvalidAccountData", {"note": {"data": note(kind=7 + 256)}}),
+        ("an account that was never set up", "InvalidAccountData", {"note": {"data": ["zero:43"]}}),
+        ("another holder", "InvalidAccountData", {"note": {"data": note("note")}}),
+    ])
+
+    def mint(authority="who", some=1, ready=1):
+        return [f"u32:{some}", f"key:{authority}", "u64:1000", "u8:6", f"u8:{ready}", "zero:36"]
+
+    def held(mint="mint", owner="who"):
+        return {"owner": "token", "data": [f"tokens:{mint},{owner},77"]}
+
+    group("tokens", ["u8:5"], {"mallory": plain | {"hidden": True}, "who": plain, "mint": {"owner": "token", "data": mint()}, "held": held(), "more": held(), "again": {"name": "who", "again": True}},
+          {"return_data": u64s(1077)}, [
+        ("a mint the token program does not own", "InvalidAccountOwner", {"mint": {"owner": "program"}}),
+        ("a mint that is too short", "InvalidAccountData", {"mint": {"data": ["zero:81"]}}),
+        ("a mint that was never set up", "UninitializedAccount", {"mint": {"data": mint(ready=0)}}),
+        ("a mint that someone else controls", "InvalidAccountOwner", {"mint": {"data": mint("mallory")}}),
+        ("a mint that nobody controls", "InvalidAccountOwner", {"mint": {"data": mint(some=0)}}),
+        ("tokens the token program does not own", "InvalidAccountOwner", {"held": {"owner": "program"}}),
+        ("a mint in place of tokens", "InvalidAccountData", {"held": {"data": mint()}}),
+        ("tokens that were never set up", "UninitializedAccount", {"held": {"data": ["zero:165"]}}),
+        ("tokens of another mint", "InvalidAccountData", {"held": held("mallory"), "more": held("mallory")}),
+        ("someone else's tokens", "InvalidAccountOwner", {"held": held(owner="mallory"), "more": held(owner="mallory"), "again": {"name": "mallory", "again": True}}),
+        ("tokens of another mint than the first ones", "InvalidAccountData", {"more": held("mallory")}),
+        ("tokens of another holder than the first ones", "InvalidAccountOwner", {"more": held(owner="mallory")}),
+        ("an account that is not the holder", "InvalidAccountData", {"again": plain | {"name": "stranger"}}),
+    ])
+    pda = {"pda": ["str:note", "key:holder", "u64:5"], "owner": "program", "data": note(bump="bump:note")}
+    raw = {"owner": "program", "data": ["u64:5", "bump:note"]}
+    twice = {"name": "note", "again": True}
+    elsewhere = plain | {"name": "stranger"}
+    group("addresses", ["u8:6", "u64:5", "bump:note"], {"holder0": plain | {"name": "holder", "hidden": True}, "note": pda, "holder": {"name": "holder", "again": True}, "given": twice, "raw": raw, "found": twice, "again": twice}, {}, [
+        ("an account at another address", "InvalidSeeds", {"note": {"pda": ["str:note", "key:holder", "u64:6"]}}),
+        ("a stored bump that is not the account's", "InvalidSeeds", {"note": {"data": note(bump="u8:0")}}),
+        ("an address of another holder", "InvalidSeeds", {"holder": elsewhere}),
+        ("another account for the given parts", "InvalidSeeds", {"given": elsewhere}),
+        ("a given part that differs", "InvalidSeeds", ["u8:6", "u64:6", "bump:note"]),
+        ("a given bump that differs", "InvalidSeeds", ["u8:6", "u64:5", "u8:0"]),
+        ("another account than the search finds", "InvalidSeeds", {"found": elsewhere}),
+        ("another account for the stored parts", "InvalidSeeds", {"again": elsewhere}),
+        ("a stored bump at a position that differs", "InvalidSeeds", {"raw": {"data": ["u64:5", "u8:0"]}}),
+    ])
+    payer = {"signer": True, "writable": True, "lamports": 10**10}
+    new = {"pda": ["str:note", "key:payer", "u64:5"], "writable": True, "missing": True}
+    other = {"pda": ["str:other", "key:program"], **plain}
+    cost = rent(43)
+    made = {"data": ["u16:7", "key:payer", "u64:5", "bump:note"], "owner": "program", "lamports": cost}
+    rows = {"payer": payer, "note": new, "other": other, "system": {}}
+    make = ["u8:7", "u64:5"]
+    group("creation", make, rows, {"after": {"note": made, "payer": {"lamports": 10**10 - cost}}}, [
+        ("an unsigned payer", "MissingRequiredSignature", {"payer": {"signer": False}}),
+        ("a read-only payer", "InvalidArgument", {"payer": {"writable": False}}),
+        ("a read-only new account", "InvalidArgument", {"note": {"writable": False}}),
+        ("an account that exists", "AccountAlreadyInitialized", {"note": {"missing": False, "owner": "program", "data": note("payer", bump="bump:note")}}),
+        ("an empty account that this program owns", "AccountAlreadyInitialized", {"note": {"missing": False, "owner": "program", **plain}}),
+        ("a new account at another address", "InvalidSeeds", {"note": {"pda": ["str:note", "key:payer", "u64:6"]}}),
+        ("another number than the address is for", "InvalidSeeds", ["u8:7", "u64:6"]),
+        ("another account at the second address", "InvalidSeeds", {"other": plain | {"name": "stranger"}}),
+        ("a fake system program", "IncorrectProgramId", {"system": fake}),
+    ])
+    for sent in (1, cost - 1, cost, 10**7):
+        sent_rows = rows | {"note": {**new, "missing": False, "lamports": sent}}
+        out.append(case(f"creation: works when someone sent {sent} lamports first", data=make, accounts=[{"name": k, **r} for k, r in sent_rows.items()],
+                        after={"note": {**made, "lamports": max(sent, cost)}, "payer": {"lamports": 10**10 - max(cost - sent, 0)}}))
+    group("vacancy", ["u8:8"], {"new": {"writable": True, "missing": True}}, {}, [
+        ("an account with data", "AccountAlreadyInitialized", {"new": {"missing": False, "data": ["u8:0"]}}),
+        ("another program's account", "AccountAlreadyInitialized", {"new": {"missing": False, "owner": "token", **plain}}),
+        ("a read-only account", "InvalidArgument", {"new": {"writable": False}}),
+    ])
+    fields = ["u8:200", "u8:255", "u16:65535", "u32:4294967295", "u64:9", "i64:-5", "key:token", "key:token"]
+    group("data", fields, {}, {"return_data": u64s(255 + 65535 + 4294967295 + 9)}, [
+        ("a short last field", "InvalidInstructionData", fields[:-1] + ["zero:31"]),
+        ("one byte too many", "InvalidInstructionData", fields + ["u8:0"]),
+        ("fields that differ", "Custom(1)", fields[:-1] + ["key:system"]),
+        ("a wrong sign", "Custom(2)", fields[:5] + ["i64:5"] + fields[6:]),
+    ])
+    out += [
+        case("neither accounts nor data", data=["u8:10"], return_data=u64s(1)),
+        case("an instruction without data fields ignores what follows its tag", data=["u8:10", "u8:9"], return_data=u64s(1)),
+        case("refuses no data", expect="InvalidInstructionData"),
+        case("refuses the place of a variant that has its own tag", expect="InvalidInstructionData", data=["u8:9"]),
+        case("refuses an unknown tag", expect="InvalidInstructionData", data=["u8:11"]),
+        case("allows more accounts than declared", data=["u8:0"], accounts=[{"name": "signs", "signer": True, **plain}, {"name": "changes", "writable": True, **plain}, {"name": "extra", **plain}]),
+        case("allows one account to be two of those declared", data=["u8:0"], accounts=[{"name": "signs", "signer": True, "writable": True, **plain}, {"name": "signs", "again": True, "signer": True, "writable": True}]),
+    ]
+    write("declared", out)
+    # The same programs with declared accounts run the same cases.
+    for name in ("counter", "escrow"):
+        (HERE / f"declared_{name}/cases.toml").write_text((HERE / f"{name}/cases.toml").read_text())
+
+
 if __name__ == "__main__":
-    for make in (arithmetic, accounts, amm, lending, vault, escrow, small, guards):
+    for make in (arithmetic, accounts, amm, lending, vault, escrow, small, guards, declared):
         make()

@@ -1,0 +1,48 @@
+/// `escrow` with declared accounts.
+namespace declared_escrow
+
+@derive(Copy, solana.Layout)
+pub struct Escrow { maker: solana.AddressRef, wanted_mint: solana.AddressRef, offered_mint: solana.AddressRef, wanted: u64, bump: u8, reserved: u64 }
+
+@derive(solana.Check)
+pub struct Take {
+    @solana.Check(signer) taker: solana.Account
+    @solana.Check(writable, address: "escrow.maker") maker: solana.Account
+    @solana.Check(writable, seeds: "'escrow', maker", bump: "escrow.bump") escrow: solana.State<Escrow>
+    @solana.Check(writable, authority: "escrow", mint: "escrow.offered_mint") vault: solana.TokenAccount
+    @solana.Check(writable) taker_offered: solana.Account
+    @solana.Check(writable, distinct: "maker_wanted") taker_wanted: solana.Account
+    @solana.Check(writable, authority: "maker", mint: "escrow.wanted_mint") maker_wanted: solana.TokenAccount
+    token: solana.TokenProgram
+    @solana.Check(of: "escrow") seeds: solana.Seeds
+    least: u64
+}
+
+@inline
+fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi } fails { solana.ProgramError } {
+    let a = Take.load(c, c.data())?
+    let amount = a.vault.amount()
+    if amount == 0 || amount < a.least { fail .InsufficientFunds }
+    let escrow = a.escrow.account()
+    let vault = a.vault.account()
+    let wanted = Escrow.read(a.escrow.data()).wanted
+    a.token.transfer(a.taker_wanted, a.maker_wanted.account(), a.taker, wanted)
+    a.token.transfer_signed(vault, a.taker_offered, escrow, amount, a.seeds)
+    a.token.close_signed(vault, a.maker, escrow, a.seeds)
+
+    let refund = a.maker.lamports().checked_add(escrow.lamports()) ?? fail .ArithmeticOverflow
+    escrow.close()
+    a.maker.set_lamports(refund)
+}
+
+@export("entrypoint")
+pub fn entrypoint(input: u64, ix: u64) -> u64 {
+    provide { solana.Sys, std.Unsafe } {
+        provide { solana.Live } {
+            solana.status(try process(solana.Context.new(input, ix)))
+        }
+    }
+}
+
+/// Keeps `entrypoint` reachable: Blood 0.0.19 emits only what `main` reaches.
+pub fn main() -> u8 { entrypoint(0, 0).to_u8() }

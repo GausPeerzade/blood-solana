@@ -1,0 +1,8 @@
+Package {
+    name: "declared_counter"
+    src: "."
+    entry: "declared_counter.main"
+    caps: []
+    deps: [Dep { name: "solana", allow_ffi: true }]
+    ffi: Ffi { symbols: ["entrypoint"] }
+}

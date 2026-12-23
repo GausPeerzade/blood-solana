@@ -1,0 +1,127 @@
+/// Every check that `solana.Check` can declare, one group per instruction, so that `cases.toml` can break
+/// each of them. Not an example to copy: `escrow_app` is one.
+namespace declared
+
+/// A record with a kind, so that another record of the same length is refused.
+@derive(Copy, solana.Layout)
+pub struct Note { @solana.Layout(kind: 7) kind: u16, holder: solana.AddressRef, id: u64, bump: u8 }
+
+@derive(Copy, solana.Check)
+pub struct Flags {
+    @solana.Check(signer) signs: solana.Account
+    @solana.Check(writable) changes: solana.Account
+}
+
+@derive(Copy, solana.Check)
+pub struct Owned {
+    @solana.Check(owner: "THIS_PROGRAM", len: 8) ours: solana.Account
+    @solana.Check(owner: "TOKEN_PROGRAM") theirs: solana.Account
+    @solana.Check(owner: "11111111111111111111111111111111") nobody: solana.Account
+    @solana.Check(owner: "nobody") by_account: solana.Account
+}
+
+@derive(Copy, solana.Check)
+pub struct Programs {
+    system: solana.SystemProgram
+    token: solana.TokenProgram
+    @solana.Check(program: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA") by_text: solana.Account
+    @solana.Check(address: "11111111111111111111111111111111") fixed: solana.Account
+}
+
+@derive(Copy, solana.Check)
+pub struct Related {
+    @solana.Check(address: "book[8..40]") stored: solana.Account
+    @solana.Check(owner: "THIS_PROGRAM", len: 40) book: solana.Account
+    @solana.Check(distinct: "stored, book") other: solana.Account
+    @solana.Check(address: "other") same: solana.Account
+    @solana.Check(address: "named") given: solana.Account
+    named: solana.AddressRef
+}
+
+@derive(Copy, solana.Check)
+pub struct Read {
+    note: solana.State<Note>
+    @solana.Check(address: "note.holder") holder: solana.Account
+}
+
+@derive(Copy, solana.Check)
+pub struct Tokens {
+    who: solana.Account
+    @solana.Check(authority: "who") mint: solana.Mint
+    @solana.Check(mint: "mint", authority: "who") held: solana.TokenAccount
+    @solana.Check(mint: "held.mint", authority: "held.authority") more: solana.TokenAccount
+    @solana.Check(address: "held.authority") again: solana.Account
+}
+
+/// The same address from stored parts, from given parts, and by search.
+@derive(Copy, solana.Check)
+pub struct Derived {
+    @solana.Check(seeds: "'note', holder, note.id", bump: "note.bump") note: solana.State<Note>
+    holder: solana.Account
+    @solana.Check(seeds: "'note', holder, id", bump: "bump") given: solana.Account
+    @solana.Check(owner: "THIS_PROGRAM", len: 9) raw: solana.Account
+    @solana.Check(seeds: "'note', holder, raw[0..8]") found: solana.Account
+    @solana.Check(seeds: "'note', holder, raw[0..8]", bump: "raw[8]") again: solana.Account
+    id: u64
+    bump: u8
+}
+
+/// Creates a note, and signs for its address again after another address was checked.
+@derive(solana.Check)
+pub struct Create {
+    @solana.Check(signer, writable) payer: solana.Account
+    @solana.Check(writable, seeds: "'note', payer, id") note: solana.New<Note>
+    @solana.Check(seeds: "'other', THIS_PROGRAM") other: solana.Account
+    system: solana.SystemProgram
+    @solana.Check(of: "note") seeds: solana.Seeds
+    id: u64
+}
+
+@derive(Copy, solana.Check)
+pub struct Vacant { @solana.Check(init, writable) new: solana.Account }
+
+/// One of each type that instruction data can hold.
+@derive(Copy, solana.Check)
+pub struct Data { a: u8, b: u16, c: u32, d: u64, e: i64, f: solana.AddressRef, g: solana.Address }
+
+@derive(solana.Check)
+pub enum Instruction {
+    Flags(Flags), Owned(Owned), Programs(Programs), Related(Related), Read(Read), Tokens(Tokens), Derived(Derived), Create(Create), Vacant(Vacant)
+    @solana.Check(tag: 200) Data(Data)
+    /// Neither accounts nor data.
+    Ping
+}
+
+fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi, solana.Sysvar, solana.Output } fails { solana.ProgramError } {
+    match Instruction.load(c)? {
+        .Flags(_) | .Owned(_) | .Programs(_) | .Related(_) | .Derived(_) | .Vacant(_) => ()
+        .Read(a) => solana.return_u64(Note.read(a.note.data()).id)
+        .Tokens(a) => solana.return_u64(a.held.amount() + a.mint.supply())
+        .Create(a) => {
+            let bump = a.seeds.bump()
+            let note = a.note.create(a.system, a.payer, c.program(), a.seeds)?
+            Note.write(note.data(), Note { kind: 0, holder: a.payer.address(), id: a.id, bump })
+        }
+        .Data(a) => {
+            if !a.f.is(a.g) { fail .Custom(1) }
+            if a.e != -5 { fail .Custom(2) }
+            solana.return_u64(a.a.to_u64() + a.b.to_u64() + a.c.to_u64() + a.d)
+        }
+        .Ping => solana.return_u64(1)
+    }
+}
+
+@export("entrypoint")
+pub fn entrypoint(input: u64, ix: u64) -> u64 {
+    provide { solana.Sys, std.Unsafe } {
+        provide { solana.Live } {
+            solana.status(try process(solana.Context.new(input, ix)))
+        }
+    }
+}
+
+/// Keeps `entrypoint` reachable: Blood 0.0.19 emits only what `main` reaches.
+pub fn main() -> u8 { entrypoint(0, 0).to_u8() }
+
+/// The program's interface, for tools.
+pub fn describe() -> str { Instruction.describe() }
