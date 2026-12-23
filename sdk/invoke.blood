@@ -70,7 +70,7 @@ priv fn invoke_account(mut c: Invoke, a: Account, access: Access) needs { Vm } {
 
 @inline
 @overflow(wrap)
-priv fn invoke_data_slot(mut c: Invoke, size: u64) -> u64 needs { Vm } {
+priv fn invoke_data_slot(mut c: Invoke, size: u64) -> u64 {
     assert c.len <= MAX_DATA - size
     let at = c.base + (AT_DATA - AT_INSTRUCTION) + c.len
     c.len = c.len + size
