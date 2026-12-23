@@ -24,13 +24,17 @@ pub struct Seeds { priv count: u64, priv turn: u64 }
 @derive(Copy)
 pub struct Derived { address: Address, bump: u8 }
 
-@inline
+/// The last seed of an address that was checked, for a field of declared accounts.
+@derive(Copy, Eq)
+pub struct Bump { value: u8 }
+
+@inline(always)
 pub fn Seeds.new() -> Seeds needs { Vm } { Seeds { count: 0, turn: turn_next(AT_SEEDS_TURN) } }
 
-@inline
+@inline(always)
 priv fn seeds_current(s: Seeds) needs { Vm } { assert Vm.slot_load_u64(AT_SEEDS_TURN) == s.turn }
 
-@inline
+@inline(always)
 @overflow(wrap)
 priv fn seeds_add(mut s: Seeds, at: u64, len: u64) needs { Vm } {
     turn_take(AT_SEEDS_TURN, mut s.turn)
@@ -42,7 +46,7 @@ priv fn seeds_add(mut s: Seeds, at: u64, len: u64) needs { Vm } {
 }
 
 /// Adds text or bytes, copied: a constant costs a store for each word.
-@inline
+@inline(always)
 @overflow(wrap)
 pub fn Seeds.bytes(mut s: Seeds, bytes: [u8]) needs { Vm } {
     assert bytes.len() <= 32
@@ -52,10 +56,17 @@ pub fn Seeds.bytes(mut s: Seeds, bytes: [u8]) needs { Vm } {
 }
 
 /// Adds an address where it already is.
-@inline
+@inline(always)
 pub fn Seeds.address(mut s: Seeds, a: AddressRef) needs { Vm } { seeds_add(mut s, a.at, 32) }
 
-@inline
+/// Adds `len` bytes of `data`, at most 32, where they already are.
+@inline(always)
+pub fn Seeds.data(mut s: Seeds, data: Data, off: u64, len: u64) needs { Vm } {
+    assert len <= 32
+    seeds_add(mut s, data_slot(data, off, len), len)
+}
+
+@inline(always)
 @overflow(wrap)
 pub fn Seeds.byte(mut s: Seeds, value: u8) needs { Vm } {
     let at = AT_SEED_BYTES + s.count * 32
@@ -63,7 +74,15 @@ pub fn Seeds.byte(mut s: Seeds, value: u8) needs { Vm } {
     seeds_add(mut s, Vm.slot(at), 1)
 }
 
-@inline
+@inline(always)
+@overflow(wrap)
+pub fn Seeds.u16(mut s: Seeds, value: u16) needs { Vm } {
+    let at = AT_SEED_BYTES + s.count * 32
+    Vm.slot_store_u16(at, value)
+    seeds_add(mut s, Vm.slot(at), 2)
+}
+
+@inline(always)
 @overflow(wrap)
 pub fn Seeds.u64(mut s: Seeds, value: u64) needs { Vm } {
     let at = AT_SEED_BYTES + s.count * 32
@@ -80,7 +99,7 @@ priv fn derived_address() -> Address needs { Vm } {
 /// The address these seeds give, when the last one is a bump that was found before. 1,500 units.
 /// Several bumps can give an address, so take the bump from your own account's data, where `find`'s
 /// answer was stored, and never from instruction data that decides which account is the right one.
-@inline
+@inline(always)
 pub fn Seeds.derive(s: Seeds, program: AddressRef) -> Address needs { Vm, Pda } fails { ProgramError } {
     seeds_current(s)
     if Pda.create(s.count, program.at) != 0 { fail .InvalidSeeds }
@@ -89,7 +108,7 @@ pub fn Seeds.derive(s: Seeds, program: AddressRef) -> Address needs { Vm, Pda } 
 
 /// The address and the largest bump that gives one, for at most 15 seeds: the bump is the sixteenth.
 /// 1,500 units for each bump tried.
-@inline
+@inline(always)
 pub fn Seeds.find(s: Seeds, program: AddressRef) -> Derived needs { Vm, Pda } fails { ProgramError } {
     seeds_current(s)
     assert s.count < MAX_SEEDS
@@ -98,7 +117,7 @@ pub fn Seeds.find(s: Seeds, program: AddressRef) -> Derived needs { Vm, Pda } fa
 }
 
 /// Fails unless `account` is the address these seeds give; the last seed is its bump.
-@inline
+@inline(always)
 pub fn Seeds.require(s: Seeds, program: AddressRef, account: Account) needs { Vm, Pda } fails { ProgramError } {
     seeds_current(s)
     if Pda.create(s.count, program.at) != 0 { fail .InvalidSeeds }
@@ -116,7 +135,7 @@ pub fn Seeds.require(s: Seeds, program: AddressRef, account: Account) needs { Vm
 /// Never use it to accept an address that only receives something, such as a deposit to an account the
 /// system program owns. About half of all bumps give an address on the curve, which this program can
 /// never sign for: what is sent there is lost. Use `require`.
-@inline
+@inline(always)
 @overflow(wrap)
 pub fn Seeds.require_owned_or_signed(s: Seeds, program: AddressRef, account: Account) needs { Vm, Pda } fails { ProgramError } {
     seeds_current(s)
@@ -127,4 +146,27 @@ pub fn Seeds.require_owned_or_signed(s: Seeds, program: AddressRef, account: Acc
     Vm.slot_store_u64(end + 24, 21)
     Pda.hash(s.count + 2)
     if !account.address().is(derived_address()) { fail .InvalidSeeds }
+}
+
+/// Fails unless `account` is the address these seeds give with the largest bump that gives one, then
+/// adds that bump, so that the seeds can sign. 1,500 units for each bump tried. Use it to create an
+/// account, store `bump()`, and check the account with `require` from then on.
+@inline(always)
+pub fn Seeds.require_found(mut s: Seeds, program: AddressRef, account: Account) needs { Vm, Pda } fails { ProgramError } {
+    seeds_current(s)
+    assert s.count < MAX_SEEDS
+    if Pda.find(s.count, program.at) != 0 { fail .InvalidSeeds }
+    if !account.address().is(derived_address()) { fail .InvalidSeeds }
+    s.byte(Vm.slot_load_u8(AT_BUMP))
+}
+
+/// The last seed, which must be a single byte: the bump, once these seeds were checked.
+@inline(always)
+@overflow(wrap)
+pub fn Seeds.bump(s: Seeds) -> u8 needs { Vm } {
+    seeds_current(s)
+    assert s.count > 0
+    let slot = AT_SEEDS + (s.count - 1) * 16
+    assert Vm.slot_load_u64(slot + 8) == 1
+    Vm.load_u8(Vm.slot_load_u64(slot))
 }

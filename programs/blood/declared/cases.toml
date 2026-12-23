@@ -1,0 +1,945 @@
+# Written by programs/blood/gen_cases.py. Do not edit.
+
+[[case]]
+name = "flags"
+data = ["u8:0"]
+accounts = [
+  { name = "signs", signer = true, lamports = 5000000 },
+  { name = "changes", writable = true, lamports = 5000000 },
+]
+
+[[case]]
+name = "flags: refuses no signature"
+data = ["u8:0"]
+expect = "MissingRequiredSignature"
+accounts = [
+  { name = "signs", signer = false, lamports = 5000000 },
+  { name = "changes", writable = true, lamports = 5000000 },
+]
+
+[[case]]
+name = "flags: refuses a read-only account"
+data = ["u8:0"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "signs", signer = true, lamports = 5000000 },
+  { name = "changes", writable = false, lamports = 5000000 },
+]
+
+[[case]]
+name = "flags: refuses too few accounts"
+data = ["u8:0"]
+expect = "NotEnoughAccountKeys"
+accounts = [
+  { name = "signs", signer = true, lamports = 5000000 },
+]
+
+[[case]]
+name = "flags: refuses no accounts"
+data = ["u8:0"]
+expect = "NotEnoughAccountKeys"
+accounts = [
+]
+
+[[case]]
+name = "owners"
+data = ["u8:1"]
+accounts = [
+  { name = "nobody", lamports = 5000000, hidden = true },
+  { name = "ours", owner = "program", data = ["u64:1"] },
+  { name = "theirs", owner = "token", data = ["mint:6"] },
+  { name = "holder", lamports = 5000000 },
+  { name = "by_account", owner = "holder", lamports = 5000000 },
+]
+
+[[case]]
+name = "owners: refuses another program's account"
+data = ["u8:1"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "nobody", lamports = 5000000, hidden = true },
+  { name = "ours", owner = "token", data = ["u64:1"] },
+  { name = "theirs", owner = "token", data = ["mint:6"] },
+  { name = "holder", lamports = 5000000 },
+  { name = "by_account", owner = "holder", lamports = 5000000 },
+]
+
+[[case]]
+name = "owners: refuses a short account"
+data = ["u8:1"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "nobody", lamports = 5000000, hidden = true },
+  { name = "ours", owner = "program", data = ["zero:7"] },
+  { name = "theirs", owner = "token", data = ["mint:6"] },
+  { name = "holder", lamports = 5000000 },
+  { name = "by_account", owner = "holder", lamports = 5000000 },
+]
+
+[[case]]
+name = "owners: refuses a long account"
+data = ["u8:1"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "nobody", lamports = 5000000, hidden = true },
+  { name = "ours", owner = "program", data = ["zero:9"] },
+  { name = "theirs", owner = "token", data = ["mint:6"] },
+  { name = "holder", lamports = 5000000 },
+  { name = "by_account", owner = "holder", lamports = 5000000 },
+]
+
+[[case]]
+name = "owners: refuses an account the token program does not own"
+data = ["u8:1"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "nobody", lamports = 5000000, hidden = true },
+  { name = "ours", owner = "program", data = ["u64:1"] },
+  { name = "theirs", owner = "program", data = ["mint:6"] },
+  { name = "holder", lamports = 5000000 },
+  { name = "by_account", owner = "holder", lamports = 5000000 },
+]
+
+[[case]]
+name = "owners: refuses an account the system program does not own"
+data = ["u8:1"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "nobody", lamports = 5000000, hidden = true },
+  { name = "ours", owner = "program", data = ["u64:1"] },
+  { name = "theirs", owner = "token", data = ["mint:6"] },
+  { name = "holder", lamports = 5000000, owner = "program" },
+  { name = "by_account", owner = "holder", lamports = 5000000 },
+]
+
+[[case]]
+name = "owners: refuses an account that another account does not own"
+data = ["u8:1"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "nobody", lamports = 5000000, hidden = true },
+  { name = "ours", owner = "program", data = ["u64:1"] },
+  { name = "theirs", owner = "token", data = ["mint:6"] },
+  { name = "holder", lamports = 5000000 },
+  { name = "by_account", owner = "nobody", lamports = 5000000 },
+]
+
+[[case]]
+name = "programs"
+data = ["u8:2"]
+accounts = [
+  { name = "system" },
+  { name = "token" },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "programs: refuses a fake system program"
+data = ["u8:2"]
+expect = "IncorrectProgramId"
+accounts = [
+  { name = "fake", lamports = 5000000 },
+  { name = "token" },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "programs: refuses a fake token program"
+data = ["u8:2"]
+expect = "IncorrectProgramId"
+accounts = [
+  { name = "system" },
+  { name = "fake", lamports = 5000000 },
+  { name = "token" },
+  { name = "system" },
+]
+
+[[case]]
+name = "programs: refuses another program than the one given as text"
+data = ["u8:2"]
+expect = "IncorrectProgramId"
+accounts = [
+  { name = "system" },
+  { name = "token" },
+  { name = "fake", lamports = 5000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "programs: refuses another account than the constant one"
+data = ["u8:2"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "system" },
+  { name = "token" },
+  { name = "token" },
+  { name = "fake", lamports = 5000000 },
+]
+
+[[case]]
+name = "relations"
+data = ["u8:3", "key:given"]
+accounts = [
+  { name = "stored", lamports = 5000000 },
+  { name = "book", owner = "program", data = ["u64:9", "key:stored"] },
+  { name = "other", lamports = 5000000 },
+  { name = "other", again = true },
+  { name = "given", lamports = 5000000 },
+]
+
+[[case]]
+name = "relations: refuses an address that is not the stored one"
+data = ["u8:3", "key:given"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "stored", lamports = 5000000 },
+  { name = "book", owner = "program", data = ["u64:9", "key:other"] },
+  { name = "other", lamports = 5000000 },
+  { name = "other", again = true },
+  { name = "given", lamports = 5000000 },
+]
+
+[[case]]
+name = "relations: refuses a forged account that stores the address"
+data = ["u8:3", "key:given"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "stored", lamports = 5000000 },
+  { name = "book", owner = "system", data = ["u64:9", "key:stored"] },
+  { name = "other", lamports = 5000000 },
+  { name = "other", again = true },
+  { name = "given", lamports = 5000000 },
+]
+
+[[case]]
+name = "relations: refuses the first account that must differ"
+data = ["u8:3", "key:given"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "stored", lamports = 5000000 },
+  { name = "book", owner = "program", data = ["u64:9", "key:stored"] },
+  { name = "stored", again = true },
+  { name = "stored", again = true },
+  { name = "given", lamports = 5000000 },
+]
+
+[[case]]
+name = "relations: refuses the second account that must differ"
+data = ["u8:3", "key:given"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "stored", lamports = 5000000 },
+  { name = "book", owner = "program", data = ["u64:9", "key:stored"] },
+  { name = "book", again = true },
+  { name = "book", again = true },
+  { name = "given", lamports = 5000000 },
+]
+
+[[case]]
+name = "relations: refuses two accounts that must be the same"
+data = ["u8:3", "key:given"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "stored", lamports = 5000000 },
+  { name = "book", owner = "program", data = ["u64:9", "key:stored"] },
+  { name = "other", lamports = 5000000 },
+  { name = "stranger", lamports = 5000000 },
+  { name = "given", lamports = 5000000 },
+]
+
+[[case]]
+name = "relations: refuses an address that is not the given one"
+data = ["u8:3", "key:other"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "stored", lamports = 5000000 },
+  { name = "book", owner = "program", data = ["u64:9", "key:stored"] },
+  { name = "other", lamports = 5000000 },
+  { name = "other", again = true },
+  { name = "given", lamports = 5000000 },
+]
+
+[[case]]
+name = "relations: refuses short data"
+data = ["u8:3", "zero:31"]
+expect = "InvalidInstructionData"
+accounts = [
+  { name = "stored", lamports = 5000000 },
+  { name = "book", owner = "program", data = ["u64:9", "key:stored"] },
+  { name = "other", lamports = 5000000 },
+  { name = "other", again = true },
+  { name = "given", lamports = 5000000 },
+]
+
+[[case]]
+name = "relations: refuses long data"
+data = ["u8:3", "key:given", "u8:0"]
+expect = "InvalidInstructionData"
+accounts = [
+  { name = "stored", lamports = 5000000 },
+  { name = "book", owner = "program", data = ["u64:9", "key:stored"] },
+  { name = "other", lamports = 5000000 },
+  { name = "other", again = true },
+  { name = "given", lamports = 5000000 },
+]
+
+[[case]]
+name = "states"
+data = ["u8:4"]
+accounts = [
+  { name = "note", owner = "program", data = ["u16:7", "key:holder", "u64:5", "u8:0"] },
+  { name = "holder", lamports = 5000000 },
+]
+return_data = ["u64:5"]
+
+[[case]]
+name = "states: refuses another program's account"
+data = ["u8:4"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "note", owner = "token", data = ["u16:7", "key:holder", "u64:5", "u8:0"] },
+  { name = "holder", lamports = 5000000 },
+]
+
+[[case]]
+name = "states: refuses a short account"
+data = ["u8:4"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "note", owner = "program", data = ["u16:7", "key:holder", "u64:5"] },
+  { name = "holder", lamports = 5000000 },
+]
+
+[[case]]
+name = "states: refuses a long account"
+data = ["u8:4"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "note", owner = "program", data = ["u16:7", "key:holder", "u64:5", "u8:0", "u8:0"] },
+  { name = "holder", lamports = 5000000 },
+]
+
+[[case]]
+name = "states: refuses another kind of account"
+data = ["u8:4"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "note", owner = "program", data = ["u16:8", "key:holder", "u64:5", "u8:0"] },
+  { name = "holder", lamports = 5000000 },
+]
+
+[[case]]
+name = "states: refuses a kind whose second byte differs"
+data = ["u8:4"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "note", owner = "program", data = ["u16:263", "key:holder", "u64:5", "u8:0"] },
+  { name = "holder", lamports = 5000000 },
+]
+
+[[case]]
+name = "states: refuses an account that was never set up"
+data = ["u8:4"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "note", owner = "program", data = ["zero:43"] },
+  { name = "holder", lamports = 5000000 },
+]
+
+[[case]]
+name = "states: refuses another holder"
+data = ["u8:4"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "note", owner = "program", data = ["u16:7", "key:note", "u64:5", "u8:0"] },
+  { name = "holder", lamports = 5000000 },
+]
+
+[[case]]
+name = "tokens"
+data = ["u8:5"]
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "who", lamports = 5000000 },
+  { name = "mint", owner = "token", data = ["u32:1", "key:who", "u64:1000", "u8:6", "u8:1", "zero:36"] },
+  { name = "held", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "more", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "who", again = true },
+]
+return_data = ["u64:1077"]
+
+[[case]]
+name = "tokens: refuses a mint the token program does not own"
+data = ["u8:5"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "who", lamports = 5000000 },
+  { name = "mint", owner = "program", data = ["u32:1", "key:who", "u64:1000", "u8:6", "u8:1", "zero:36"] },
+  { name = "held", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "more", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "who", again = true },
+]
+
+[[case]]
+name = "tokens: refuses a mint that is too short"
+data = ["u8:5"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "who", lamports = 5000000 },
+  { name = "mint", owner = "token", data = ["zero:81"] },
+  { name = "held", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "more", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "who", again = true },
+]
+
+[[case]]
+name = "tokens: refuses a mint that was never set up"
+data = ["u8:5"]
+expect = "UninitializedAccount"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "who", lamports = 5000000 },
+  { name = "mint", owner = "token", data = ["u32:1", "key:who", "u64:1000", "u8:6", "u8:0", "zero:36"] },
+  { name = "held", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "more", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "who", again = true },
+]
+
+[[case]]
+name = "tokens: refuses a mint that someone else controls"
+data = ["u8:5"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "who", lamports = 5000000 },
+  { name = "mint", owner = "token", data = ["u32:1", "key:mallory", "u64:1000", "u8:6", "u8:1", "zero:36"] },
+  { name = "held", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "more", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "who", again = true },
+]
+
+[[case]]
+name = "tokens: refuses a mint that nobody controls"
+data = ["u8:5"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "who", lamports = 5000000 },
+  { name = "mint", owner = "token", data = ["u32:0", "key:who", "u64:1000", "u8:6", "u8:1", "zero:36"] },
+  { name = "held", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "more", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "who", again = true },
+]
+
+[[case]]
+name = "tokens: refuses tokens the token program does not own"
+data = ["u8:5"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "who", lamports = 5000000 },
+  { name = "mint", owner = "token", data = ["u32:1", "key:who", "u64:1000", "u8:6", "u8:1", "zero:36"] },
+  { name = "held", owner = "program", data = ["tokens:mint,who,77"] },
+  { name = "more", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "who", again = true },
+]
+
+[[case]]
+name = "tokens: refuses a mint in place of tokens"
+data = ["u8:5"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "who", lamports = 5000000 },
+  { name = "mint", owner = "token", data = ["u32:1", "key:who", "u64:1000", "u8:6", "u8:1", "zero:36"] },
+  { name = "held", owner = "token", data = ["u32:1", "key:who", "u64:1000", "u8:6", "u8:1", "zero:36"] },
+  { name = "more", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "who", again = true },
+]
+
+[[case]]
+name = "tokens: refuses tokens that were never set up"
+data = ["u8:5"]
+expect = "UninitializedAccount"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "who", lamports = 5000000 },
+  { name = "mint", owner = "token", data = ["u32:1", "key:who", "u64:1000", "u8:6", "u8:1", "zero:36"] },
+  { name = "held", owner = "token", data = ["zero:165"] },
+  { name = "more", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "who", again = true },
+]
+
+[[case]]
+name = "tokens: refuses tokens of another mint"
+data = ["u8:5"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "who", lamports = 5000000 },
+  { name = "mint", owner = "token", data = ["u32:1", "key:who", "u64:1000", "u8:6", "u8:1", "zero:36"] },
+  { name = "held", owner = "token", data = ["tokens:mallory,who,77"] },
+  { name = "more", owner = "token", data = ["tokens:mallory,who,77"] },
+  { name = "who", again = true },
+]
+
+[[case]]
+name = "tokens: refuses someone else's tokens"
+data = ["u8:5"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "who", lamports = 5000000 },
+  { name = "mint", owner = "token", data = ["u32:1", "key:who", "u64:1000", "u8:6", "u8:1", "zero:36"] },
+  { name = "held", owner = "token", data = ["tokens:mint,mallory,77"] },
+  { name = "more", owner = "token", data = ["tokens:mint,mallory,77"] },
+  { name = "mallory", again = true },
+]
+
+[[case]]
+name = "tokens: refuses tokens of another mint than the first ones"
+data = ["u8:5"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "who", lamports = 5000000 },
+  { name = "mint", owner = "token", data = ["u32:1", "key:who", "u64:1000", "u8:6", "u8:1", "zero:36"] },
+  { name = "held", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "more", owner = "token", data = ["tokens:mallory,who,77"] },
+  { name = "who", again = true },
+]
+
+[[case]]
+name = "tokens: refuses tokens of another holder than the first ones"
+data = ["u8:5"]
+expect = "InvalidAccountOwner"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "who", lamports = 5000000 },
+  { name = "mint", owner = "token", data = ["u32:1", "key:who", "u64:1000", "u8:6", "u8:1", "zero:36"] },
+  { name = "held", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "more", owner = "token", data = ["tokens:mint,mallory,77"] },
+  { name = "who", again = true },
+]
+
+[[case]]
+name = "tokens: refuses an account that is not the holder"
+data = ["u8:5"]
+expect = "InvalidAccountData"
+accounts = [
+  { name = "mallory", lamports = 5000000, hidden = true },
+  { name = "who", lamports = 5000000 },
+  { name = "mint", owner = "token", data = ["u32:1", "key:who", "u64:1000", "u8:6", "u8:1", "zero:36"] },
+  { name = "held", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "more", owner = "token", data = ["tokens:mint,who,77"] },
+  { name = "stranger", lamports = 5000000 },
+]
+
+[[case]]
+name = "addresses"
+data = ["u8:6", "u64:5", "bump:note"]
+accounts = [
+  { name = "holder", lamports = 5000000, hidden = true },
+  { name = "note", pda = ["str:note", "key:holder", "u64:5"], owner = "program", data = ["u16:7", "key:holder", "u64:5", "bump:note"] },
+  { name = "holder", again = true },
+  { name = "note", again = true },
+  { name = "raw", owner = "program", data = ["u64:5", "bump:note"] },
+  { name = "note", again = true },
+  { name = "note", again = true },
+]
+
+[[case]]
+name = "addresses: refuses an account at another address"
+data = ["u8:6", "u64:5", "bump:note"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "holder", lamports = 5000000, hidden = true },
+  { name = "note", pda = ["str:note", "key:holder", "u64:6"], owner = "program", data = ["u16:7", "key:holder", "u64:5", "bump:note"] },
+  { name = "holder", again = true },
+  { name = "note", again = true },
+  { name = "raw", owner = "program", data = ["u64:5", "bump:note"] },
+  { name = "note", again = true },
+  { name = "note", again = true },
+]
+
+[[case]]
+name = "addresses: refuses a stored bump that is not the account's"
+data = ["u8:6", "u64:5", "bump:note"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "holder", lamports = 5000000, hidden = true },
+  { name = "note", pda = ["str:note", "key:holder", "u64:5"], owner = "program", data = ["u16:7", "key:holder", "u64:5", "u8:0"] },
+  { name = "holder", again = true },
+  { name = "note", again = true },
+  { name = "raw", owner = "program", data = ["u64:5", "bump:note"] },
+  { name = "note", again = true },
+  { name = "note", again = true },
+]
+
+[[case]]
+name = "addresses: refuses an address of another holder"
+data = ["u8:6", "u64:5", "bump:note"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "holder", lamports = 5000000, hidden = true },
+  { name = "note", pda = ["str:note", "key:holder", "u64:5"], owner = "program", data = ["u16:7", "key:holder", "u64:5", "bump:note"] },
+  { name = "stranger", lamports = 5000000 },
+  { name = "note", again = true },
+  { name = "raw", owner = "program", data = ["u64:5", "bump:note"] },
+  { name = "note", again = true },
+  { name = "note", again = true },
+]
+
+[[case]]
+name = "addresses: refuses another account for the given parts"
+data = ["u8:6", "u64:5", "bump:note"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "holder", lamports = 5000000, hidden = true },
+  { name = "note", pda = ["str:note", "key:holder", "u64:5"], owner = "program", data = ["u16:7", "key:holder", "u64:5", "bump:note"] },
+  { name = "holder", again = true },
+  { name = "stranger", lamports = 5000000 },
+  { name = "raw", owner = "program", data = ["u64:5", "bump:note"] },
+  { name = "note", again = true },
+  { name = "note", again = true },
+]
+
+[[case]]
+name = "addresses: refuses a given part that differs"
+data = ["u8:6", "u64:6", "bump:note"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "holder", lamports = 5000000, hidden = true },
+  { name = "note", pda = ["str:note", "key:holder", "u64:5"], owner = "program", data = ["u16:7", "key:holder", "u64:5", "bump:note"] },
+  { name = "holder", again = true },
+  { name = "note", again = true },
+  { name = "raw", owner = "program", data = ["u64:5", "bump:note"] },
+  { name = "note", again = true },
+  { name = "note", again = true },
+]
+
+[[case]]
+name = "addresses: refuses a given bump that differs"
+data = ["u8:6", "u64:5", "u8:0"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "holder", lamports = 5000000, hidden = true },
+  { name = "note", pda = ["str:note", "key:holder", "u64:5"], owner = "program", data = ["u16:7", "key:holder", "u64:5", "bump:note"] },
+  { name = "holder", again = true },
+  { name = "note", again = true },
+  { name = "raw", owner = "program", data = ["u64:5", "bump:note"] },
+  { name = "note", again = true },
+  { name = "note", again = true },
+]
+
+[[case]]
+name = "addresses: refuses another account than the search finds"
+data = ["u8:6", "u64:5", "bump:note"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "holder", lamports = 5000000, hidden = true },
+  { name = "note", pda = ["str:note", "key:holder", "u64:5"], owner = "program", data = ["u16:7", "key:holder", "u64:5", "bump:note"] },
+  { name = "holder", again = true },
+  { name = "note", again = true },
+  { name = "raw", owner = "program", data = ["u64:5", "bump:note"] },
+  { name = "stranger", lamports = 5000000 },
+  { name = "note", again = true },
+]
+
+[[case]]
+name = "addresses: refuses another account for the stored parts"
+data = ["u8:6", "u64:5", "bump:note"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "holder", lamports = 5000000, hidden = true },
+  { name = "note", pda = ["str:note", "key:holder", "u64:5"], owner = "program", data = ["u16:7", "key:holder", "u64:5", "bump:note"] },
+  { name = "holder", again = true },
+  { name = "note", again = true },
+  { name = "raw", owner = "program", data = ["u64:5", "bump:note"] },
+  { name = "note", again = true },
+  { name = "stranger", lamports = 5000000 },
+]
+
+[[case]]
+name = "addresses: refuses a stored bump at a position that differs"
+data = ["u8:6", "u64:5", "bump:note"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "holder", lamports = 5000000, hidden = true },
+  { name = "note", pda = ["str:note", "key:holder", "u64:5"], owner = "program", data = ["u16:7", "key:holder", "u64:5", "bump:note"] },
+  { name = "holder", again = true },
+  { name = "note", again = true },
+  { name = "raw", owner = "program", data = ["u64:5", "u8:0"] },
+  { name = "note", again = true },
+  { name = "note", again = true },
+]
+
+[[case]]
+name = "creation"
+data = ["u8:7", "u64:5"]
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "note", pda = ["str:note", "key:payer", "u64:5"], writable = true, missing = true },
+  { name = "other", pda = ["str:other", "key:program"], lamports = 5000000 },
+  { name = "system" },
+]
+after.note = { data = ["u16:7", "key:payer", "u64:5", "bump:note"], owner = "program", lamports = 440325 }
+after.payer = { lamports = 9999559675 }
+
+[[case]]
+name = "creation: refuses an unsigned payer"
+data = ["u8:7", "u64:5"]
+expect = "MissingRequiredSignature"
+accounts = [
+  { name = "payer", signer = false, writable = true, lamports = 10000000000 },
+  { name = "note", pda = ["str:note", "key:payer", "u64:5"], writable = true, missing = true },
+  { name = "other", pda = ["str:other", "key:program"], lamports = 5000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "creation: refuses a read-only payer"
+data = ["u8:7", "u64:5"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "payer", signer = true, writable = false, lamports = 10000000000 },
+  { name = "note", pda = ["str:note", "key:payer", "u64:5"], writable = true, missing = true },
+  { name = "other", pda = ["str:other", "key:program"], lamports = 5000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "creation: refuses a read-only new account"
+data = ["u8:7", "u64:5"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "note", pda = ["str:note", "key:payer", "u64:5"], writable = false, missing = true },
+  { name = "other", pda = ["str:other", "key:program"], lamports = 5000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "creation: refuses an account that exists"
+data = ["u8:7", "u64:5"]
+expect = "AccountAlreadyInitialized"
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "note", pda = ["str:note", "key:payer", "u64:5"], writable = true, missing = false, owner = "program", data = ["u16:7", "key:payer", "u64:5", "bump:note"] },
+  { name = "other", pda = ["str:other", "key:program"], lamports = 5000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "creation: refuses an empty account that this program owns"
+data = ["u8:7", "u64:5"]
+expect = "AccountAlreadyInitialized"
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "note", pda = ["str:note", "key:payer", "u64:5"], writable = true, missing = false, owner = "program", lamports = 5000000 },
+  { name = "other", pda = ["str:other", "key:program"], lamports = 5000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "creation: refuses a new account at another address"
+data = ["u8:7", "u64:5"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "note", pda = ["str:note", "key:payer", "u64:6"], writable = true, missing = true },
+  { name = "other", pda = ["str:other", "key:program"], lamports = 5000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "creation: refuses another number than the address is for"
+data = ["u8:7", "u64:6"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "note", pda = ["str:note", "key:payer", "u64:5"], writable = true, missing = true },
+  { name = "other", pda = ["str:other", "key:program"], lamports = 5000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "creation: refuses another account at the second address"
+data = ["u8:7", "u64:5"]
+expect = "InvalidSeeds"
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "note", pda = ["str:note", "key:payer", "u64:5"], writable = true, missing = true },
+  { name = "stranger", lamports = 5000000 },
+  { name = "system" },
+]
+
+[[case]]
+name = "creation: refuses a fake system program"
+data = ["u8:7", "u64:5"]
+expect = "IncorrectProgramId"
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "note", pda = ["str:note", "key:payer", "u64:5"], writable = true, missing = true },
+  { name = "other", pda = ["str:other", "key:program"], lamports = 5000000 },
+  { name = "fake", lamports = 5000000 },
+]
+
+[[case]]
+name = "creation: works when someone sent 1 lamports first"
+data = ["u8:7", "u64:5"]
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "note", pda = ["str:note", "key:payer", "u64:5"], writable = true, missing = false, lamports = 1 },
+  { name = "other", pda = ["str:other", "key:program"], lamports = 5000000 },
+  { name = "system" },
+]
+after.note = { data = ["u16:7", "key:payer", "u64:5", "bump:note"], owner = "program", lamports = 440325 }
+after.payer = { lamports = 9999559676 }
+
+[[case]]
+name = "creation: works when someone sent 440324 lamports first"
+data = ["u8:7", "u64:5"]
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "note", pda = ["str:note", "key:payer", "u64:5"], writable = true, missing = false, lamports = 440324 },
+  { name = "other", pda = ["str:other", "key:program"], lamports = 5000000 },
+  { name = "system" },
+]
+after.note = { data = ["u16:7", "key:payer", "u64:5", "bump:note"], owner = "program", lamports = 440325 }
+after.payer = { lamports = 9999999999 }
+
+[[case]]
+name = "creation: works when someone sent 440325 lamports first"
+data = ["u8:7", "u64:5"]
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "note", pda = ["str:note", "key:payer", "u64:5"], writable = true, missing = false, lamports = 440325 },
+  { name = "other", pda = ["str:other", "key:program"], lamports = 5000000 },
+  { name = "system" },
+]
+after.note = { data = ["u16:7", "key:payer", "u64:5", "bump:note"], owner = "program", lamports = 440325 }
+after.payer = { lamports = 10000000000 }
+
+[[case]]
+name = "creation: works when someone sent 10000000 lamports first"
+data = ["u8:7", "u64:5"]
+accounts = [
+  { name = "payer", signer = true, writable = true, lamports = 10000000000 },
+  { name = "note", pda = ["str:note", "key:payer", "u64:5"], writable = true, missing = false, lamports = 10000000 },
+  { name = "other", pda = ["str:other", "key:program"], lamports = 5000000 },
+  { name = "system" },
+]
+after.note = { data = ["u16:7", "key:payer", "u64:5", "bump:note"], owner = "program", lamports = 10000000 }
+after.payer = { lamports = 10000000000 }
+
+[[case]]
+name = "vacancy"
+data = ["u8:8"]
+accounts = [
+  { name = "new", writable = true, missing = true },
+]
+
+[[case]]
+name = "vacancy: refuses an account with data"
+data = ["u8:8"]
+expect = "AccountAlreadyInitialized"
+accounts = [
+  { name = "new", writable = true, missing = false, data = ["u8:0"] },
+]
+
+[[case]]
+name = "vacancy: refuses another program's account"
+data = ["u8:8"]
+expect = "AccountAlreadyInitialized"
+accounts = [
+  { name = "new", writable = true, missing = false, owner = "token", lamports = 5000000 },
+]
+
+[[case]]
+name = "vacancy: refuses a read-only account"
+data = ["u8:8"]
+expect = "InvalidArgument"
+accounts = [
+  { name = "new", writable = false, missing = true },
+]
+
+[[case]]
+name = "data"
+data = ["u8:200", "u8:255", "u16:65535", "u32:4294967295", "u64:9", "i64:-5", "key:token", "key:token"]
+accounts = [
+]
+return_data = ["u64:4295033094"]
+
+[[case]]
+name = "data: refuses a short last field"
+data = ["u8:200", "u8:255", "u16:65535", "u32:4294967295", "u64:9", "i64:-5", "key:token", "zero:31"]
+expect = "InvalidInstructionData"
+accounts = [
+]
+
+[[case]]
+name = "data: refuses one byte too many"
+data = ["u8:200", "u8:255", "u16:65535", "u32:4294967295", "u64:9", "i64:-5", "key:token", "key:token", "u8:0"]
+expect = "InvalidInstructionData"
+accounts = [
+]
+
+[[case]]
+name = "data: refuses fields that differ"
+data = ["u8:200", "u8:255", "u16:65535", "u32:4294967295", "u64:9", "i64:-5", "key:token", "key:system"]
+expect = "Custom(1)"
+accounts = [
+]
+
+[[case]]
+name = "data: refuses a wrong sign"
+data = ["u8:200", "u8:255", "u16:65535", "u32:4294967295", "u64:9", "i64:5", "key:token", "key:token"]
+expect = "Custom(2)"
+accounts = [
+]
+
+[[case]]
+name = "neither accounts nor data"
+data = ["u8:10"]
+return_data = ["u64:1"]
+
+[[case]]
+name = "an instruction without data fields ignores what follows its tag"
+data = ["u8:10", "u8:9"]
+return_data = ["u64:1"]
+
+[[case]]
+name = "refuses no data"
+expect = "InvalidInstructionData"
+
+[[case]]
+name = "refuses the place of a variant that has its own tag"
+expect = "InvalidInstructionData"
+data = ["u8:9"]
+
+[[case]]
+name = "refuses an unknown tag"
+expect = "InvalidInstructionData"
+data = ["u8:11"]
+
+[[case]]
+name = "allows more accounts than declared"
+data = ["u8:0"]
+accounts = [
+  { name = "signs", signer = true, lamports = 5000000 },
+  { name = "changes", writable = true, lamports = 5000000 },
+  { name = "extra", lamports = 5000000 },
+]
+
+[[case]]
+name = "allows one account to be two of those declared"
+data = ["u8:0"]
+accounts = [
+  { name = "signs", signer = true, writable = true, lamports = 5000000 },
+  { name = "signs", again = true, signer = true, writable = true },
+]

@@ -92,7 +92,11 @@ def accounts():
 
 TOKEN = {"name": "token"}
 RENT = 5_000_000
-REST = (96 + 128) * 6_960  # what 96 bytes of data need to stay rent-exempt
+
+
+def rent(size):
+    """What an account of `size` bytes needs to be rent-exempt with mainnet's features (SIMD-0437)."""
+    return (size + 128) * 2_575
 
 
 def tokens(name, mint, owner, amount, **more):
@@ -344,7 +348,7 @@ def guards():
         case("creates an account that was sent lamports first", expect="IncorrectAuthority", data=make, accounts=[payer, system, {**record, "lamports": 1_000_000}, note, {"name": "stranger", "signer": True, "lamports": RENT}]),
         case("refuses to create an account that exists", expect="Custom(0)", data=make, accounts=[payer, system, {**record, "lamports": RENT, "data": ["zero:96"], "owner": "program"}, note]),
     ]
-    for held in (1, 1_559_039, 1_559_040, 3_000_000):
+    for held in (1, rent(96) - 1, rent(96), 3_000_000):
         out.append(case(f"needs the payer's signature when the account holds {held}", expect="MissingRequiredSignature", data=make, accounts=[
             {**payer, "signer": False}, system, {**record, "lamports": held}, note, {"name": "stranger", "signer": True, "lamports": RENT}]))
     for size in (42, 4096):
@@ -395,6 +399,571 @@ def guards():
     write("guards", out)
 
 
+plain = {"lamports": RENT}
+fake = {"name": "fake", **plain}
+
+
+def broken(title, data, rows, good, bad, **always):
+    """One case where all is right, then one for each entry of `bad`: what is wrong, the error, and the
+    change that makes it so. A change patches rows by name, or replaces the data. A patch that has a name
+    or says `again` replaces its row, and `drop` leaves it out. Every case gets the fields in `always`."""
+    def accs(patch):
+        merged = {k: (patch[k] if patch.get(k, {}).get("again") or patch.get(k, {}).get("name") else {**r, **patch.get(k, {})}) for k, r in rows.items()}
+        return [{"name": k, **r} for k, r in merged.items() if not r.pop("drop", False)]
+
+    out = [case(title, data=data, accounts=accs({}), **always, **good)]
+    for name, expect, *change in bad:
+        patch = next((c for c in change if isinstance(c, dict)), {})
+        other = next((c for c in change if isinstance(c, list)), data)
+        out.append(case(f"{title}: refuses {name}", data=other, expect=expect, accounts=accs(patch), **always))
+    return out
+
+
+def declared():
+    """Every check of `solana.Check`: one case where all hold, then one for each that breaks only it."""
+    out = []
+
+    def group(*args):
+        out.extend(broken(*args))
+
+    group("flags", ["u8:0"], {"signs": {"signer": True, **plain}, "changes": {"writable": True, **plain}}, {}, [
+        ("no signature", "MissingRequiredSignature", {"signs": {"signer": False}}),
+        ("a read-only account", "InvalidArgument", {"changes": {"writable": False}}),
+        ("too few accounts", "NotEnoughAccountKeys", {"changes": {"drop": True}}),
+        ("no accounts", "NotEnoughAccountKeys", {"changes": {"drop": True}, "signs": {"drop": True}}),
+    ])
+    group("owners", ["u8:1"], {"nobody": plain | {"hidden": True}, "ours": {"owner": "program", "data": ["u64:1"]}, "theirs": {"owner": "token", "data": ["mint:6"]},
+                               "holder": plain, "by_account": {"owner": "holder", **plain}}, {}, [
+        ("another program's account", "InvalidAccountOwner", {"ours": {"owner": "token"}}),
+        ("a short account", "InvalidAccountData", {"ours": {"data": ["zero:7"]}}),
+        ("a long account", "InvalidAccountData", {"ours": {"data": ["zero:9"]}}),
+        ("an account the token program does not own", "InvalidAccountOwner", {"theirs": {"owner": "program"}}),
+        ("an account the system program does not own", "InvalidAccountOwner", {"holder": {"owner": "program"}}),
+        ("an account that another account does not own", "InvalidAccountOwner", {"by_account": {"owner": "nobody"}}),
+    ])
+    group("programs", ["u8:2"], {"system": {}, "token": {}, "text": {"name": "token"}, "fixed": {"name": "system"}}, {}, [
+        ("a fake system program", "IncorrectProgramId", {"system": fake}),
+        ("a fake token program", "IncorrectProgramId", {"token": fake}),
+        ("another program than the one given as text", "IncorrectProgramId", {"text": fake}),
+        ("another account than the constant one", "InvalidArgument", {"fixed": fake}),
+    ])
+    book = {"owner": "program", "data": ["u64:9", "key:stored"]}
+    named = ["u8:3", "key:given"]
+    group("relations", named, {"stored": plain, "book": book, "other": plain, "same": {"name": "other", "again": True}, "given": plain}, {}, [
+        ("an address that is not the stored one", "InvalidAccountData", {"book": {"data": ["u64:9", "key:other"]}}),
+        ("a forged account that stores the address", "InvalidAccountOwner", {"book": {"owner": "system"}}),
+        ("the first account that must differ", "InvalidArgument", {"other": {"name": "stored", "again": True}, "same": {"name": "stored", "again": True}}),
+        ("the second account that must differ", "InvalidArgument", {"other": {"name": "book", "again": True}, "same": {"name": "book", "again": True}}),
+        ("two accounts that must be the same", "InvalidArgument", {"same": plain | {"name": "stranger"}}),
+        ("an address that is not the given one", "InvalidAccountData", ["u8:3", "key:other"]),
+        ("short data", "InvalidInstructionData", ["u8:3", "zero:31"]),
+        ("long data", "InvalidInstructionData", ["u8:3", "key:given", "u8:0"]),
+    ])
+    def note(holder="holder", kind=7, bump="u8:0"):
+        return [f"u16:{kind}", f"key:{holder}", "u64:5", bump]
+
+    group("states", ["u8:4"], {"note": {"owner": "program", "data": note()}, "holder": plain}, {"return_data": u64s(5)}, [
+        ("another program's account", "InvalidAccountOwner", {"note": {"owner": "token"}}),
+        ("a short account", "InvalidAccountData", {"note": {"data": note()[:3]}}),
+        ("a long account", "InvalidAccountData", {"note": {"data": note() + ["u8:0"]}}),
+        ("another kind of account", "InvalidAccountData", {"note": {"data": note(kind=8)}}),
+        ("a kind whose second byte differs", "InvalidAccountData", {"note": {"data": note(kind=7 + 256)}}),
+        ("an account that was never set up", "InvalidAccountData", {"note": {"data": ["zero:43"]}}),
+        ("another holder", "InvalidAccountData", {"note": {"data": note("note")}}),
+    ])
+
+    def mint(authority="who", some=1, ready=1):
+        return [f"u32:{some}", f"key:{authority}", "u64:1000", "u8:6", f"u8:{ready}", "zero:36"]
+
+    def held(mint="mint", owner="who"):
+        return {"owner": "token", "data": [f"tokens:{mint},{owner},77"]}
+
+    group("tokens", ["u8:5"], {"mallory": plain | {"hidden": True}, "who": plain, "mint": {"owner": "token", "data": mint()}, "held": held(), "more": held(), "again": {"name": "who", "again": True}},
+          {"return_data": u64s(1077)}, [
+        ("a mint the token program does not own", "InvalidAccountOwner", {"mint": {"owner": "program"}}),
+        ("a mint that is too short", "InvalidAccountData", {"mint": {"data": ["zero:81"]}}),
+        ("a mint that was never set up", "UninitializedAccount", {"mint": {"data": mint(ready=0)}}),
+        ("a mint that someone else controls", "InvalidAccountOwner", {"mint": {"data": mint("mallory")}}),
+        ("a mint that nobody controls", "InvalidAccountOwner", {"mint": {"data": mint(some=0)}}),
+        ("tokens the token program does not own", "InvalidAccountOwner", {"held": {"owner": "program"}}),
+        ("a mint in place of tokens", "InvalidAccountData", {"held": {"data": mint()}}),
+        ("tokens that were never set up", "UninitializedAccount", {"held": {"data": ["zero:165"]}}),
+        ("tokens of another mint", "InvalidAccountData", {"held": held("mallory"), "more": held("mallory")}),
+        ("someone else's tokens", "InvalidAccountOwner", {"held": held(owner="mallory"), "more": held(owner="mallory"), "again": {"name": "mallory", "again": True}}),
+        ("tokens of another mint than the first ones", "InvalidAccountData", {"more": held("mallory")}),
+        ("tokens of another holder than the first ones", "InvalidAccountOwner", {"more": held(owner="mallory")}),
+        ("an account that is not the holder", "InvalidAccountData", {"again": plain | {"name": "stranger"}}),
+    ])
+    pda = {"pda": ["str:note", "key:holder", "u64:5"], "owner": "program", "data": note(bump="bump:note")}
+    raw = {"owner": "program", "data": ["u64:5", "bump:note"]}
+    twice = {"name": "note", "again": True}
+    elsewhere = plain | {"name": "stranger"}
+    group("addresses", ["u8:6", "u64:5", "bump:note"], {"holder0": plain | {"name": "holder", "hidden": True}, "note": pda, "holder": {"name": "holder", "again": True}, "given": twice, "raw": raw, "found": twice, "again": twice}, {}, [
+        ("an account at another address", "InvalidSeeds", {"note": {"pda": ["str:note", "key:holder", "u64:6"]}}),
+        ("a stored bump that is not the account's", "InvalidSeeds", {"note": {"data": note(bump="u8:0")}}),
+        ("an address of another holder", "InvalidSeeds", {"holder": elsewhere}),
+        ("another account for the given parts", "InvalidSeeds", {"given": elsewhere}),
+        ("a given part that differs", "InvalidSeeds", ["u8:6", "u64:6", "bump:note"]),
+        ("a given bump that differs", "InvalidSeeds", ["u8:6", "u64:5", "u8:0"]),
+        ("another account than the search finds", "InvalidSeeds", {"found": elsewhere}),
+        ("another account for the stored parts", "InvalidSeeds", {"again": elsewhere}),
+        ("a stored bump at a position that differs", "InvalidSeeds", {"raw": {"data": ["u64:5", "u8:0"]}}),
+    ])
+    payer = {"signer": True, "writable": True, "lamports": 10**10}
+    new = {"pda": ["str:note", "key:payer", "u64:5"], "writable": True, "missing": True}
+    other = {"pda": ["str:other", "key:program"], **plain}
+    cost = rent(43)
+    made = {"data": ["u16:7", "key:payer", "u64:5", "bump:note"], "owner": "program", "lamports": cost}
+    rows = {"payer": payer, "note": new, "other": other, "system": {}}
+    make = ["u8:7", "u64:5"]
+    group("creation", make, rows, {"after": {"note": made, "payer": {"lamports": 10**10 - cost}}}, [
+        ("an unsigned payer", "MissingRequiredSignature", {"payer": {"signer": False}}),
+        ("a read-only payer", "InvalidArgument", {"payer": {"writable": False}}),
+        ("a read-only new account", "InvalidArgument", {"note": {"writable": False}}),
+        ("an account that exists", "AccountAlreadyInitialized", {"note": {"missing": False, "owner": "program", "data": note("payer", bump="bump:note")}}),
+        ("an empty account that this program owns", "AccountAlreadyInitialized", {"note": {"missing": False, "owner": "program", **plain}}),
+        ("a new account at another address", "InvalidSeeds", {"note": {"pda": ["str:note", "key:payer", "u64:6"]}}),
+        ("another number than the address is for", "InvalidSeeds", ["u8:7", "u64:6"]),
+        ("another account at the second address", "InvalidSeeds", {"other": plain | {"name": "stranger"}}),
+        ("a fake system program", "IncorrectProgramId", {"system": fake}),
+    ])
+    for sent in (1, cost - 1, cost, 10**7):
+        sent_rows = rows | {"note": {**new, "missing": False, "lamports": sent}}
+        out.append(case(f"creation: works when someone sent {sent} lamports first", data=make, accounts=[{"name": k, **r} for k, r in sent_rows.items()],
+                        after={"note": {**made, "lamports": max(sent, cost)}, "payer": {"lamports": 10**10 - max(cost - sent, 0)}}))
+    group("vacancy", ["u8:8"], {"new": {"writable": True, "missing": True}}, {}, [
+        ("an account with data", "AccountAlreadyInitialized", {"new": {"missing": False, "data": ["u8:0"]}}),
+        ("another program's account", "AccountAlreadyInitialized", {"new": {"missing": False, "owner": "token", **plain}}),
+        ("a read-only account", "InvalidArgument", {"new": {"writable": False}}),
+    ])
+    fields = ["u8:200", "u8:255", "u16:65535", "u32:4294967295", "u64:9", "i64:-5", "key:token", "key:token"]
+    group("data", fields, {}, {"return_data": u64s(255 + 65535 + 4294967295 + 9)}, [
+        ("a short last field", "InvalidInstructionData", fields[:-1] + ["zero:31"]),
+        ("one byte too many", "InvalidInstructionData", fields + ["u8:0"]),
+        ("fields that differ", "Custom(1)", fields[:-1] + ["key:system"]),
+        ("a wrong sign", "Custom(2)", fields[:5] + ["i64:5"] + fields[6:]),
+    ])
+    out += [
+        case("neither accounts nor data", data=["u8:10"], return_data=u64s(1)),
+        case("an instruction without data fields ignores what follows its tag", data=["u8:10", "u8:9"], return_data=u64s(1)),
+        case("refuses no data", expect="InvalidInstructionData"),
+        case("refuses the place of a variant that has its own tag", expect="InvalidInstructionData", data=["u8:9"]),
+        case("refuses an unknown tag", expect="InvalidInstructionData", data=["u8:11"]),
+        case("allows more accounts than declared", data=["u8:0"], accounts=[{"name": "signs", "signer": True, **plain}, {"name": "changes", "writable": True, **plain}, {"name": "extra", **plain}]),
+        case("allows one account to be two of those declared", data=["u8:0"], accounts=[{"name": "signs", "signer": True, "writable": True, **plain}, {"name": "signs", "again": True, "signer": True, "writable": True}]),
+    ]
+    write("declared", out)
+    # The same programs with declared accounts run the same cases.
+    for name in ("counter", "escrow"):
+        (HERE / f"declared_{name}/cases.toml").write_text((HERE / f"{name}/cases.toml").read_text())
+
+
+def bag(mint, owner, amount, **more):
+    """A token account without its name, for a row."""
+    return {k: v for k, v in tokens("", mint, owner, amount, **more).items() if k != "name"}
+
+
+NEW = {"writable": True, "missing": True}
+
+
+def escrow_app():
+    hidden = {m: {"owner": "token", "data": ["mint:6"], "hidden": True} for m in ("offered", "wanted")} | {"mallory": plain | {"hidden": True}}
+    listed = {m: {"owner": "token", "data": ["mint:6"]} for m in ("offered", "wanted")}
+    signer = {"signer": True, "writable": True, "lamports": 10**10}
+    paid = rent(138) + rent(165)  # the escrow and its vault
+
+    def record(price=700, maker="maker", vault="vault", kind=1, bump="bump:escrow"):
+        return [f"u8:{kind}", bump, f"key:{maker}", "key:wanted", "key:offered", f"key:{vault}", f"u64:{price}"]
+
+    program = {"token": {}}
+    make = {"mallory": hidden["mallory"], "maker": signer, "escrow": {"pda": ["str:escrow", "key:maker"], **NEW}, "vault": {"pda": ["str:vault", "key:escrow"], **NEW},
+            **listed, "maker_offered": bag("offered", "maker", 1000), **program, "system": {}}
+    made = {"escrow": {"data": record(), "owner": "program", "lamports": rent(138)}, "vault": {"data": ["tokens:offered,escrow,900"], "owner": "token", "lamports": rent(165)},
+            "maker_offered": {"tokens": 100}, "maker": {"lamports": 10**10 - paid}}
+    ask = ["u8:0", "u64:900", "u64:700"]
+    out = broken("make", ask, make, {"after": made}, [
+        ("an unsigned maker", "MissingRequiredSignature", {"maker": {"signer": False}}),
+        ("a read-only maker", "InvalidArgument", {"maker": {"writable": False}}),
+        ("a read-only escrow", "InvalidArgument", {"escrow": {"writable": False}}),
+        ("a read-only vault", "InvalidArgument", {"vault": {"writable": False}}),
+        ("a read-only source", "InvalidArgument", {"maker_offered": {"writable": False}}),
+        ("a second escrow of the same maker", "AccountAlreadyInitialized", {"escrow": {"missing": False, "owner": "program", "data": record()}}),
+        ("a vault that exists", "AccountAlreadyInitialized", {"vault": {"missing": False, **bag("offered", "escrow", 5)}}),
+        ("another maker's escrow", "InvalidSeeds", {"escrow": {"pda": ["str:escrow", "key:mallory"]}}),
+        ("a vault at another address", "InvalidSeeds", {"vault": {"pda": ["str:vault", "key:maker"]}}),
+        ("an offered mint that is none", "InvalidAccountOwner", {"offered": {"owner": "system"}}),
+        ("a wanted mint that is none", "InvalidAccountData", {"wanted": {"data": ["zero:165"]}}),
+        ("a mint that was never set up", "UninitializedAccount", {"wanted": {"data": ["zero:82"]}}),
+        ("one mint for both sides", "InvalidArgument", {"wanted": {"name": "offered", "again": True}}),
+        ("a fake token program", "IncorrectProgramId", {"token": fake}),
+        ("a fake system program", "IncorrectProgramId", {"system": fake}),
+        ("to offer nothing", "InvalidArgument", ["u8:0", "u64:0", "u64:700"]),
+        ("a price of nothing", "InvalidArgument", ["u8:0", "u64:900", "u64:0"]),
+        ("more than the maker has", "Custom(1)", ["u8:0", "u64:1001", "u64:700"]),
+        ("someone else's tokens", "Custom(4)", {"maker_offered": bag("offered", "mallory", 1000)}),
+        ("tokens of another mint", "Custom(3)", {"maker_offered": bag("wanted", "maker", 1000)}),
+        ("short data", "InvalidInstructionData", ask[:2]),
+        ("long data", "InvalidInstructionData", ask + ["u8:0"]),
+        ("too few accounts", "NotEnoughAccountKeys", {"system": {"drop": True}}),
+    ])
+    early = {**make, "escrow": {**make["escrow"], "missing": False, "lamports": 1}, "vault": {**make["vault"], "missing": False, "lamports": 10**7}}
+    out.append(case("make: works when a stranger sent lamports to both addresses first", data=ask, accounts=[{"name": k, **r} for k, r in early.items()],
+                    after=made | {"vault": {**made["vault"], "lamports": 10**7}, "maker": {"lamports": 10**10 - rent(138) + 1}}))
+
+    held = 5 * 10**6
+    state = {"pda": ["str:escrow", "key:maker"], "owner": "program", "writable": True, "lamports": held, "data": record()}
+    vault = {"pda": ["str:vault", "key:escrow"], **bag("offered", "escrow", 900)}
+    # Anyone can make another token account that belongs to the escrow, and put it in the vault's place.
+    dust = {"hidden": True, **bag("offered", "escrow", 900)}
+    swapped = {"vault": {"hidden": True}, "dust": {"hidden": False}}
+    base = {**hidden, "maker0": {"name": "maker", "hidden": True, **plain}}
+    take = {**base, "taker": {"signer": True, **plain}, "maker": {"name": "maker", "again": True, "writable": True}, "escrow": state, "vault": vault, "dust": dust,
+            "taker_offered": bag("offered", "taker", 5), "taker_wanted": bag("wanted", "taker", 1000), "maker_wanted": bag("wanted", "maker", 1), **program}
+    pay = ["u8:1", "u64:900", "u64:700"]
+    stranger = {"name": "stranger", "writable": True, **plain}
+    gone = {"escrow": {"exists": False}, "vault": {"exists": False}}
+    out += broken("take", pay, take, {"after": gone | {
+        "taker_offered": {"tokens": 905}, "taker_wanted": {"tokens": 300}, "maker_wanted": {"tokens": 701}, "maker": {"lamports": RENT + held + RENT}}}, [
+        ("an unsigned taker", "MissingRequiredSignature", {"taker": {"signer": False}}),
+        ("a read-only maker", "InvalidArgument", {"maker": {"name": "maker", "again": True}}),
+        ("a read-only escrow", "InvalidArgument", {"escrow": {"writable": False}}),
+        ("a read-only vault", "InvalidArgument", {"vault": {"writable": False}}),
+        ("a read-only target", "InvalidArgument", {"taker_offered": {"writable": False}}),
+        ("a read-only source", "InvalidArgument", {"taker_wanted": {"writable": False}}),
+        ("a read-only account of the maker", "InvalidArgument", {"maker_wanted": {"writable": False}}),
+        ("to refund someone else", "InvalidAccountData", {"maker": stranger}),
+        ("a forged escrow", "InvalidAccountOwner", {"escrow": {"owner": "system"}}),
+        ("a record of another length", "InvalidAccountData", {"escrow": {"data": record() + ["u8:0"]}}),
+        ("a record of another kind", "InvalidAccountData", {"escrow": {"data": record(kind=2)}}),
+        ("an escrow at another address", "InvalidSeeds", {"escrow": {"pda": ["str:escrow", "key:mallory"]}}),
+        ("a bump that is not the escrow's", "InvalidSeeds", {"escrow": {"data": record(bump="u8:0")}}),
+        ("another account of the escrow in place of its vault", "InvalidAccountData", swapped),
+        ("a vault the token program does not own", "InvalidAccountOwner", {"vault": {"owner": "program"}}),
+        ("to pay from the maker's account", "InvalidArgument", {"taker_wanted": {**bag("wanted", "maker", 1000), "name": "maker_wanted"}, "maker_wanted": {"name": "maker_wanted", "again": True, "writable": True}}),
+        ("a payment to someone else", "InvalidAccountOwner", {"maker_wanted": bag("wanted", "mallory", 1)}),
+        ("a payment in another mint", "InvalidAccountData", {"maker_wanted": bag("offered", "maker", 1)}),
+        ("a fake token program", "IncorrectProgramId", {"token": fake}),
+        ("a price above the most to pay", "Custom(1)", ["u8:1", "u64:900", "u64:699"]),
+        ("less than the least to get", "InsufficientFunds", ["u8:1", "u64:901", "u64:700"]),
+        ("an empty vault", "InsufficientFunds", ["u8:1", "u64:0", "u64:700"], {"vault": bag("offered", "escrow", 0)}),
+        ("a taker without the funds", "Custom(1)", {"taker_wanted": bag("wanted", "taker", 699)}),
+        ("to pay with someone else's tokens", "Custom(4)", {"taker_wanted": bag("wanted", "mallory", 1000)}),
+        ("a payment from another mint", "Custom(3)", {"taker_wanted": bag("offered", "taker", 1000)}),
+        ("a target of another mint", "Custom(3)", {"taker_offered": bag("wanted", "taker", 5)}),
+        ("short data", "InvalidInstructionData", pay[:2]),
+        ("long data", "InvalidInstructionData", pay + ["u8:0"]),
+    ])
+    cancel = {**hidden, "maker": {"signer": True, "writable": True, **plain}, "escrow": state, "vault": vault, "dust": dust, "maker_offered": bag("offered", "maker", 100), **program}
+    out += broken("cancel", ["u8:2"], cancel, {"after": gone | {"maker_offered": {"tokens": 1000}, "maker": {"lamports": RENT + held + RENT}}}, [
+        ("an unsigned maker", "MissingRequiredSignature", {"maker": {"signer": False}}),
+        ("a read-only maker", "InvalidArgument", {"maker": {"writable": False}}),
+        ("a read-only escrow", "InvalidArgument", {"escrow": {"writable": False}}),
+        ("a read-only vault", "InvalidArgument", {"vault": {"writable": False}}),
+        ("a read-only target", "InvalidArgument", {"maker_offered": {"writable": False}}),
+        ("someone else's escrow", "InvalidAccountData", {"escrow": {"data": record(maker="mallory")}}),
+        ("a forged escrow", "InvalidAccountOwner", {"escrow": {"owner": "system"}}),
+        ("a bump that is not the escrow's", "InvalidSeeds", {"escrow": {"data": record(bump="u8:0")}}),
+        ("another account of the escrow in place of its vault", "InvalidAccountData", swapped),
+        ("a fake token program", "IncorrectProgramId", {"token": fake}),
+        ("a target of another mint", "Custom(3)", {"maker_offered": bag("wanted", "maker", 1)}),
+    ])
+    out.append(case("cancel: gives back an empty vault", data=["u8:2"], accounts=[{"name": k, **r} for k, r in (cancel | {"vault": {**vault, **bag("offered", "escrow", 0)}}).items()], after=gone | {"maker_offered": {"tokens": 100}}))
+    out.append(case("refuses an unknown instruction", expect="InvalidInstructionData", data=["u8:3"]))
+    out.append(case("refuses no data", expect="InvalidInstructionData"))
+    write("escrow_app", out)
+
+
+def amm_app():
+    LOCKED = 1000
+
+    def deposit(ra, rb, supply, a, b):
+        every = supply + LOCKED
+        if not ra or not rb:
+            return max(a, b) - LOCKED, a, b
+        shares = min(a * every // ra, b * every // rb)
+        return shares, ceil_div(shares * ra, every), ceil_div(shares * rb, every)
+
+    hidden = {"mallory": plain | {"hidden": True}, "user0": plain | {"name": "user", "hidden": True}}
+    mints = {m: {"owner": "token", "data": ["mint:6"]} for m in ("mint_a", "mint_b")}
+    quiet = {m: r | {"hidden": True} for m, r in mints.items()}
+
+    def seeds(fee):
+        return ["str:pool", "key:mint_a", "key:mint_b", f"u16:{fee}"]
+
+    def record(fee, kind=1, bump="bump:pool", a="vault_a", b="vault_b", shares="shares"):
+        return [f"u8:{kind}", bump, f"u16:{fee}", "key:mint_a", "key:mint_b", f"key:{a}", f"key:{b}", f"key:{shares}"]
+
+    def share_mint(supply, authority="pool"):
+        return ["u32:1", f"key:{authority}", f"u64:{supply}", "u8:6", "u8:1", "zero:36"]
+
+    parts = {n: {"pda": [f"str:{n}", "key:pool"]} for n in ("vault_a", "vault_b", "shares")}
+    paid = rent(164) + 2 * rent(165) + rent(82)
+    create = {**quiet, "mallory": hidden["mallory"], "payer": {"signer": True, "writable": True, "lamports": 10**10}, "pool": {"pda": seeds(30), **NEW},
+              "a": {"name": "mint_a", "again": True}, "b": {"name": "mint_b", "again": True}, **{n: {**p, **NEW} for n, p in parts.items()}, "token": {}, "system": {}}
+    after = {"pool": {"data": record(30), "owner": "program", "lamports": rent(164)}, "vault_a": {"data": ["tokens:mint_a,pool,0"], "owner": "token", "lamports": rent(165)},
+             "vault_b": {"data": ["tokens:mint_b,pool,0"], "owner": "token", "lamports": rent(165)}, "shares": {"data": share_mint(0), "owner": "token", "lamports": rent(82)},
+             "payer": {"lamports": 10**10 - paid}}
+    exists = {"missing": False, "lamports": RENT}
+    out = broken("create", ["u8:0", "u16:30"], create, {"after": after}, [
+        ("an unsigned payer", "MissingRequiredSignature", {"payer": {"signer": False}}),
+        ("a read-only payer", "InvalidArgument", {"payer": {"writable": False}}),
+        ("a read-only pool", "InvalidArgument", {"pool": {"writable": False}}),
+        ("a read-only first vault", "InvalidArgument", {"vault_a": {"writable": False}}),
+        ("a read-only second vault", "InvalidArgument", {"vault_b": {"writable": False}}),
+        ("a read-only mint of shares", "InvalidArgument", {"shares": {"writable": False}}),
+        ("a pool that exists", "AccountAlreadyInitialized", {"pool": {**exists, "owner": "program", "data": record(30)}}),
+        ("a first vault that exists", "AccountAlreadyInitialized", {"vault_a": {"missing": False, **bag("mint_a", "pool", 0)}}),
+        ("a second vault that exists", "AccountAlreadyInitialized", {"vault_b": {"missing": False, **bag("mint_b", "pool", 0)}}),
+        ("a mint of shares that exists", "AccountAlreadyInitialized", {"shares": {**exists, "owner": "token", "data": share_mint(0)}}),
+        ("the address for another fee", "InvalidSeeds", {"pool": {"pda": seeds(31)}}),
+        ("another fee than the address is for", "InvalidSeeds", ["u8:0", "u16:31"]),
+        ("a first vault at another address", "InvalidSeeds", {"vault_a": {"pda": ["str:vault_x", "key:pool"]}}),
+        ("a second vault at another address", "InvalidSeeds", {"vault_b": {"pda": ["str:vault_x", "key:pool"]}}),
+        ("a mint of shares at another address", "InvalidSeeds", {"shares": {"pda": ["str:vault_x", "key:pool"]}}),
+        ("a first mint that is none", "InvalidAccountOwner", {"mint_a": {"owner": "system"}}),
+        ("a second mint that is none", "InvalidAccountData", {"mint_b": {"data": ["zero:81"]}}),
+        ("a pool of one mint", "InvalidArgument", {"b": {"name": "mint_a", "again": True}}),
+        ("a fake token program", "IncorrectProgramId", {"token": fake}),
+        ("a fake system program", "IncorrectProgramId", {"system": fake}),
+        ("a fee of 100%", "InvalidArgument", ["u8:0", "u16:10000"], {"pool": {"pda": seeds(10000)}}),
+        ("short data", "InvalidInstructionData", ["u8:0", "u8:30"]),
+        ("long data", "InvalidInstructionData", ["u8:0", "u16:30", "u8:0"]),
+    ])
+    early = {k: (r | {"missing": False, "lamports": 7} if r.get("missing") else r) for k, r in create.items()}
+    out.append(case("create: works when a stranger sent lamports to every address first", data=["u8:0", "u16:30"], accounts=[{"name": k, **r} for k, r in early.items()],
+                    after=after | {"payer": {"lamports": 10**10 - paid + 28}}))
+    out.append(case("create: allows a fee of 99.99%", data=["u8:0", "u16:9999"], accounts=[{"name": k, **r} for k, r in (create | {"pool": {"pda": seeds(9999), **NEW}}).items()], after={"pool": {"data": record(9999)}}))
+
+    def pool(ra, rb, supply, have_a, have_b, have_shares=0, fee=30):
+        return {**quiet, **hidden, "user": {"name": "user", "again": True, "signer": True}, "pool": {"pda": seeds(fee), "owner": "program", "data": record(fee)},
+                # Another account that the pool owns stands right after each of its own, so that it can take its place.
+                "vault_a": {**parts["vault_a"], **bag("mint_a", "pool", ra)}, "other_a": bag("mint_a", "pool", ra, hidden=True),
+                "vault_b": {**parts["vault_b"], **bag("mint_b", "pool", rb)}, "other_b": bag("mint_b", "pool", rb, hidden=True),
+                "shares": {**parts["shares"], "owner": "token", "writable": True, "data": share_mint(supply)},
+                "other_shares": {"owner": "token", "writable": True, "data": share_mint(supply), "hidden": True},
+                "user_a": bag("mint_a", "user", have_a), "user_b": bag("mint_b", "user", have_b), "user_shares": bag("shares", "user", have_shares), "token": {}}
+
+    def rows(r):
+        return [{"name": k, **v} for k, v in r.items()]
+
+    def instead(name):
+        """Another account that belongs to the pool, in the place of its own."""
+        return {name: {"hidden": True}, {"vault_a": "other_a", "vault_b": "other_b", "shares": "other_shares"}[name]: {"hidden": False}}
+
+    def common(with_shares):
+        named = [("a first vault that is not the pool's", instead("vault_a")), ("a second vault that is not the pool's", instead("vault_b"))]
+        read_only = ["vault_a", "vault_b", "user_a", "user_b"]
+        if with_shares:
+            named.append(("a mint of shares that is not the pool's", instead("shares")))
+            read_only += ["shares", "user_shares"]
+        return [("an unsigned user", "MissingRequiredSignature", {"user": {"name": "user", "again": True}})] + \
+            [(f"a read-only {n}", "InvalidArgument", {n: {"writable": False}}) for n in read_only] + \
+            [(what, "InvalidAccountData", patch) for what, patch in named] + [
+            ("a forged pool", "InvalidAccountOwner", {"pool": {"owner": "system"}}),
+            ("a record of another kind", "InvalidAccountData", {"pool": {"data": record(30, kind=2)}}),
+            ("a record of another length", "InvalidAccountData", {"pool": {"data": record(30) + ["u8:0"]}}),
+            ("a pool at another address", "InvalidSeeds", {"pool": {"pda": seeds(31)}}),
+            ("a bump that is not the pool's", "InvalidSeeds", {"pool": {"data": record(30, bump="u8:0")}}),
+            ("a fake token program", "IncorrectProgramId", {"token": fake}),
+        ]
+
+    grid = [("add: the first deposit", 0, 0, 0, 5_000_000, 20_000_000), ("add: in proportion", 5_000_000, 20_000_000, 19_999_000, 1_000_000, 4_000_000),
+            ("add: more of A than fits", 5_000_000, 20_000_000, 19_999_000, 3_000_000, 4_000_001), ("add: more of B than fits", 5_000_000, 20_000_000, 19_999_000, 1_000_001, 9_000_000),
+            ("add: a limit without end", 5_000_000, 20_000_000, 19_999_000, 1_000_001, TOP), ("add: a stranger filled one side of an unused pool", 7, 0, 0, 5000, 4000),
+            ("add: only locked shares are left", 777, 999, 0, 10_000, 10_000)]
+    rng = random.Random(13)
+    for i in range(8):
+        grid.append((f"add: random {i}", *(rng.getrandbits(rng.randint(20, 60)) + 1000 for _ in range(5))))
+    for name, ra, rb, supply, a, b in grid:
+        shares, pay_a, pay_b = deposit(ra, rb, supply, a, b)
+        common_fields = dict(data=["u8:1"] + u64s(a, b, shares), accounts=rows(pool(ra, rb, supply, pay_a + 3, pay_b + 4, 5)))
+        if shares <= 0:
+            out.append(case(name, expect="Custom(1)", **common_fields))
+            continue
+        assert pay_a <= a and pay_b <= b
+        out.append(case(name, **common_fields, after={"vault_a": {"tokens": ra + pay_a}, "vault_b": {"tokens": rb + pay_b}, "user_a": {"tokens": 3}, "user_b": {"tokens": 4},
+                                                      "user_shares": {"tokens": 5 + shares}, "shares": {"data": share_mint(supply + shares)}}))
+    ra, rb, supply = 5_000_000, 20_000_000, 19_999_000
+    shares, *_ = deposit(ra, rb, supply, 1000, 4000)
+    out += broken("add", ["u8:1"] + u64s(1000, 4000, shares), pool(ra, rb, supply, 10**6, 10**6), {}, common(True) + [
+        ("fewer shares than the least", "Custom(1)", ["u8:1"] + u64s(1000, 4000, shares + 1)),
+        ("a deposit too small for a share", "Custom(1)", ["u8:1"] + u64s(0, 4000, 0)),
+        ("more A than the user has", "Custom(1)", {"user_a": bag("mint_a", "user", 999)}),
+        ("more B than the user has", "Custom(1)", {"user_b": bag("mint_b", "user", 3999)}),
+        ("someone else's tokens", "Custom(4)", {"user_a": bag("mint_a", "mallory", 10**6)}),
+        ("tokens of another mint", "Custom(3)", {"user_a": bag("mint_b", "user", 10**6)}),
+        ("shares of another mint", "Custom(3)", {"user_shares": bag("mint_a", "user", 0)}),
+        ("short data", "InvalidInstructionData", ["u8:1"] + u64s(1000, 4000)),
+        ("long data", "InvalidInstructionData", ["u8:1"] + u64s(1000, 4000, 1) + ["u8:0"]),
+    ])
+    out.append(case("add: refuses a first deposit no larger than the locked shares", expect="Custom(1)", data=["u8:1"] + u64s(1000, 1000, 0), accounts=rows(pool(0, 0, 0, 10**6, 10**6))))
+    out.append(case("add: refuses a first deposit of A only", expect="Custom(1)", data=["u8:1"] + u64s(5000, 0, 0), accounts=rows(pool(0, 0, 0, 10**6, 10**6))))
+    out.append(case("add: refuses a first deposit of B only", expect="Custom(1)", data=["u8:1"] + u64s(0, 5000, 0), accounts=rows(pool(0, 0, 0, 10**6, 10**6))))
+    # Someone owns the only share and sent 10^9 of each token to make the next deposit round to nothing.
+    ra = rb = 1001 + 10**9
+    shares, pay_a, pay_b = deposit(ra, rb, 1, 10**9, 10**9)
+    lost = pay_a - (ra + pay_a) * shares // (1 + LOCKED + shares)
+    assert shares > 0 and lost <= 1
+    out.append(case("add: tokens sent to the vaults do not take a later deposit", data=["u8:1"] + u64s(10**9, 10**9, shares), accounts=rows(pool(ra, rb, 1, 10**9, 10**9)),
+                    after={"user_shares": {"tokens": shares}, "user_a": {"tokens": 10**9 - pay_a}}))
+
+    def swapped(rin, rout, paid_in, fee):
+        kept = paid_in * (10_000 - fee) // 10_000
+        return rout * kept // (rin + kept)
+
+    def trade(*args, **more):
+        """What `Swap` lists: no shares."""
+        r = pool(*args, **more)
+        del r["user_shares"]
+        r["shares"] = r["shares"] | {"hidden": True}
+        return r
+
+    grid = [("swap: A for B", 1_000_000, 2_000_000, 10_000, 0, 30), ("swap: B for A", 1_000_000, 2_000_000, 10_000, 1, 30), ("swap: without a fee", 10**12, 10**12, 10**9, 0, 0)]
+    for i in range(6):
+        grid.append((f"swap: random {i}", rng.getrandbits(rng.randint(24, 62)) + 10**6, rng.getrandbits(rng.randint(24, 62)) + 10**6, rng.getrandbits(rng.randint(12, 50)) + 5000, i % 2, rng.randint(0, 9999)))
+    for name, ra, rb, amount, way, fee in grid:
+        want = swapped(*((rb, ra) if way else (ra, rb)), amount, fee)
+        have = (0, amount + 1) if way else (amount + 1, 0)
+        common_fields = dict(data=["u8:2"] + u64s(amount, want) + [f"u8:{way}"], accounts=rows(trade(ra, rb, 10**6, *have, fee=fee)))
+        if not want:
+            out.append(case(name, expect="Custom(1)", **common_fields))
+            continue
+        ends = {"vault_a": ra - want, "vault_b": rb + amount, "user_a": want, "user_b": 1} if way else {"vault_a": ra + amount, "vault_b": rb - want, "user_a": 1, "user_b": want}
+        out.append(case(name, **common_fields, after={k: {"tokens": v} for k, v in ends.items()}))
+    want = swapped(1_000_000, 2_000_000, 500, 30)
+    out += broken("swap", ["u8:2"] + u64s(500, want) + ["u8:0"], trade(1_000_000, 2_000_000, 10**6, 1000, 1000), {}, common(False) + [
+        ("a worse price than asked", "Custom(1)", ["u8:2"] + u64s(500, want + 1) + ["u8:0"]),
+        ("an output of zero", "Custom(1)", ["u8:2"] + u64s(1, 0) + ["u8:1"]),
+        ("a zero input", "InvalidArgument", ["u8:2"] + u64s(0, 0) + ["u8:0"]),
+        ("a third direction", "InvalidArgument", ["u8:2"] + u64s(500, 0) + ["u8:2"]),
+        ("a pool without liquidity", "InsufficientFunds", {"vault_a": bag("mint_a", "pool", 0)}),
+        ("more than the user has", "Custom(1)", ["u8:2"] + u64s(1001, 0) + ["u8:0"]),
+        ("someone else's tokens", "Custom(4)", {"user_a": bag("mint_a", "mallory", 1000)}),
+        ("a target of another mint", "Custom(3)", {"user_b": bag("mint_a", "user", 0)}),
+        ("short data", "InvalidInstructionData", ["u8:2"] + u64s(500, 0)),
+        ("long data", "InvalidInstructionData", ["u8:2"] + u64s(500, 0, 0)),
+    ])
+
+    grid = [("remove: a part", 5_000_000, 20_000_000, 19_999_000, 1_000_000), ("remove: every share there is", 5_000_000, 20_000_000, 19_999_000, 19_999_000), ("remove: rounds down", 1_000_003, 7_000_001, 5_000, 777)]
+    for i in range(5):
+        supply = rng.getrandbits(rng.randint(20, 60)) + 1000
+        grid.append((f"remove: random {i}", rng.getrandbits(rng.randint(30, 62)) + 1000, rng.getrandbits(rng.randint(30, 62)) + 1000, supply, rng.randint(1, supply)))
+    for name, ra, rb, supply, amount in grid:
+        out_a, out_b = ra * amount // (supply + LOCKED), rb * amount // (supply + LOCKED)
+        common_fields = dict(data=["u8:3"] + u64s(amount, out_a, out_b), accounts=rows(pool(ra, rb, supply, 1, 2, amount)))
+        if not out_a or not out_b:
+            out.append(case(name, expect="Custom(1)", **common_fields))
+            continue
+        out.append(case(name, **common_fields, after={"vault_a": {"tokens": ra - out_a}, "vault_b": {"tokens": rb - out_b}, "user_a": {"tokens": 1 + out_a}, "user_b": {"tokens": 2 + out_b},
+                                                      "user_shares": {"tokens": 0}, "shares": {"data": share_mint(supply - amount)}}))
+    ra, rb, supply, amount = 5_000_000, 20_000_000, 19_999_000, 4000
+    out_a, out_b = ra * amount // (supply + LOCKED), rb * amount // (supply + LOCKED)
+    out += broken("remove", ["u8:3"] + u64s(amount, out_a, out_b), pool(ra, rb, supply, 0, 0, amount), {}, common(True) + [
+        ("less A than the least", "Custom(1)", ["u8:3"] + u64s(amount, out_a + 1, out_b)),
+        ("less B than the least", "Custom(1)", ["u8:3"] + u64s(amount, out_a, out_b + 1)),
+        ("shares too few to be worth any A", "Custom(1)", ["u8:3"] + u64s(3, 0, 0)),
+        ("no shares", "Custom(1)", ["u8:3"] + u64s(0, 0, 0)),
+        ("more shares than the user has", "Custom(1)", {"user_shares": bag("shares", "user", amount - 1)}),
+        ("someone else's shares", "Custom(4)", {"user_shares": bag("shares", "mallory", amount)}),
+        ("shares of another mint", "Custom(3)", {"user_shares": bag("mint_a", "user", amount)}),
+        ("a target of another mint", "Custom(3)", {"user_a": bag("mint_b", "user", 0)}),
+        ("short data", "InvalidInstructionData", ["u8:3"] + u64s(amount, 0)),
+        ("long data", "InvalidInstructionData", ["u8:3"] + u64s(amount, 0, 0) + ["u8:0"]),
+    ])
+    out.append(case("remove: refuses when there is too little B for the shares", expect="Custom(1)", data=["u8:3"] + u64s(5, 0, 0), accounts=rows(pool(10**9, 100, 10**6, 0, 0, 5))))
+    out.append(case("refuses an unknown instruction", expect="InvalidInstructionData", data=["u8:4"]))
+    write("amm_app", out)
+
+
+def lending_app():
+    rates = (20_000_000, 80_000_000, 1_000_000_000, 800_000_000)
+    start = 1_700_000_000
+    size = 10 * 8 + 1 + 1 + 32 + 8
+
+    def record(available, borrowed, index, updated, rates=rates, ltv=750_000_000, price=25 * ONE, kind=1, bump="bump:reserve", authority="authority"):
+        return u64s(available, borrowed, index, updated, *rates, ltv, price) + [f"u8:{kind}", bump, f"key:{authority}", "u64:7"]
+
+    def interest(available, borrowed, index, seconds):
+        base, below, above, kink = rates
+        if seconds and borrowed:
+            use = borrowed * ONE // (available + borrowed)
+            rate = base + (below * use // kink if use <= kink else below + above * (use - kink) // (ONE - kink))
+            growth = ceil_div(rate * 1000 * seconds, YEAR)
+            borrowed += ceil_div(borrowed * growth, INDEX_ONE)
+            index += ceil_div(index * growth, INDEX_ONE)
+        return borrowed, index
+
+    def terms(id=7, available=600, borrowed=400, base=rates[0], below=rates[1], above=rates[2], kink=rates[3], ltv=750_000_000, price=25 * ONE):
+        return ["u8:0"] + u64s(id, available, borrowed, base, below, above, kink, ltv, price)
+
+    seeds = ["str:reserve", "key:authority", "u64:7"]
+    init = {"mallory": plain | {"hidden": True}, "authority": {"signer": True, "writable": True, "lamports": 10**10}, "reserve": {"pda": seeds, **NEW}, "system": {}}
+    after = {"reserve": {"data": record(600, 400, INDEX_ONE, start), "owner": "program", "lamports": rent(size)}, "authority": {"lamports": 10**10 - rent(size)}}
+    out = broken("init", terms(), init, {"after": after}, [
+        ("an unsigned authority", "MissingRequiredSignature", {"authority": {"signer": False}}),
+        ("a read-only authority", "InvalidArgument", {"authority": {"writable": False}}),
+        ("a read-only reserve", "InvalidArgument", {"reserve": {"writable": False}}),
+        ("a reserve that exists", "AccountAlreadyInitialized", {"reserve": {"missing": False, "owner": "program", "data": record(1, 1, INDEX_ONE, start)}}),
+        ("another authority's address", "InvalidSeeds", {"reserve": {"pda": ["str:reserve", "key:mallory", "u64:7"]}}),
+        ("another number than the address is for", "InvalidSeeds", terms(id=8)),
+        ("a fake system program", "IncorrectProgramId", {"system": fake}),
+        ("a kink of 0", "InvalidArgument", terms(kink=0)),
+        ("a kink of 100%", "InvalidArgument", terms(kink=ONE)),
+        ("a rate above 1,000%", "InvalidArgument", terms(above=10 * ONE - rates[0] - rates[1] + 1)),
+        ("rates that overflow", "InvalidArgument", terms(base=TOP)),
+        ("to lend more than the collateral", "InvalidArgument", terms(ltv=ONE + 1)),
+        ("a price of 0", "InvalidArgument", terms(price=0)),
+        ("amounts that overflow", "ArithmeticOverflow", terms(available=TOP, borrowed=1)),
+        ("short data", "InvalidInstructionData", terms()[:-1]),
+        ("long data", "InvalidInstructionData", terms() + ["u8:0"]),
+        ("too few accounts", "NotEnoughAccountKeys", {"system": {"drop": True}}),
+    ], now=start)
+    limits = dict(above=10 * ONE - rates[0] - rates[1], ltv=ONE, price=1, available=TOP - 1, borrowed=1)
+    out.append(case("init: allows every limit", now=start, data=terms(**limits), accounts=[{"name": k, **r} for k, r in init.items()], after={"reserve": {
+        "data": record(TOP - 1, 1, INDEX_ONE, start, rates=(*rates[:2], limits["above"], rates[3]), ltv=ONE, price=1)}}))
+    sent = init | {"reserve": {"pda": seeds, "writable": True, "lamports": 5}}
+    out.append(case("init: works when a stranger sent lamports first", now=start, data=terms(), accounts=[{"name": k, **r} for k, r in sent.items()],
+                    after=after | {"authority": {"lamports": 10**10 - rent(size) + 5}}))
+
+    names = {"mallory": plain | {"hidden": True}, "authority0": plain | {"name": "authority", "hidden": True}}
+
+    def reserve(*args, **more):
+        return {"pda": seeds, "owner": "program", "writable": True, "data": record(*args, **more)}
+
+    wrong_reserve = [
+        ("a read-only reserve", "InvalidArgument", {"reserve": {"writable": False}}),
+        ("a forged reserve", "InvalidAccountOwner", {"reserve": {"owner": "system"}}),
+        ("a record of another kind", "InvalidAccountData", {"reserve": {"data": record(6 * 10**11, 4 * 10**11, INDEX_ONE, start, kind=2)}}),
+        ("a record of another length", "InvalidAccountData", {"reserve": {"data": record(6 * 10**11, 4 * 10**11, INDEX_ONE, start) + ["u8:0"]}}),
+    ]
+    now = start + 86_400
+    borrowed, index = interest(6 * 10**11, 4 * 10**11, INDEX_ONE, 86_400)
+    debt = ceil_div(10**10 * index, INDEX_ONE)
+    loan = {**names, "reserve": reserve(6 * 10**11, 4 * 10**11, INDEX_ONE, start)}
+    later = {"reserve": {"data": record(6 * 10**11, borrowed, index, now)}}
+    out += broken("assess", ["u8:1"] + u64s(10**10, 10**10), loan, {"return_data": u64s(debt), "after": later}, wrong_reserve + [
+        ("a loan that is too large", "Custom(2)", ["u8:1"] + u64s(10, 10**10)),
+        ("short data", "InvalidInstructionData", ["u8:1"] + u64s(1)),
+        ("long data", "InvalidInstructionData", ["u8:1"] + u64s(1, 1) + ["u8:0"]),
+    ], now=now)
+    out.append(case("assess: only adds the interest", now=now, data=["u8:1"] + u64s(0, 0), accounts=[{"name": k, **r} for k, r in loan.items()], return_data=u64s(0), after=later))
+    out.append(case("assess: refuses a clock that went back", now=start - 1, data=["u8:1"] + u64s(0, 0), accounts=[{"name": k, **r} for k, r in loan.items()], expect="InvalidAccountData"))
+
+    fresh = {**names, "authority": {"name": "authority", "again": True, "signer": True}, "reserve": reserve(6 * 10**11, borrowed, index, now)}
+    ask = ["u8:2"] + u64s(5 * 10**11, 5 * 10**11, 26 * ONE)
+    out += broken("update", ask, fresh, {"after": {"reserve": {"data": record(5 * 10**11, 5 * 10**11, index, now, price=26 * ONE)}}}, wrong_reserve + [
+        ("an unsigned authority", "MissingRequiredSignature", {"authority": {"name": "authority", "again": True}}),
+        ("another authority", "InvalidAccountData", {"authority": {"name": "stranger", "signer": True, **plain}}),
+        ("a reserve whose interest is not up to date", "Custom(3)", {"reserve": {"data": record(6 * 10**11, 4 * 10**11, INDEX_ONE, now - 1)}}),
+        ("a price of 0", "InvalidArgument", ["u8:2"] + u64s(1, 1, 0)),
+        ("amounts that overflow", "ArithmeticOverflow", ["u8:2"] + u64s(TOP, 1, 1)),
+        ("short data", "InvalidInstructionData", ask[:-1]),
+        ("long data", "InvalidInstructionData", ask + ["u8:0"]),
+    ], now=now)
+    out.append(case("refuses an unknown instruction", expect="InvalidInstructionData", data=["u8:3"]))
+    write("lending_app", out)
+
+
 if __name__ == "__main__":
-    for make in (arithmetic, accounts, amm, lending, vault, escrow, small, guards):
+    for make in (arithmetic, accounts, amm, lending, vault, escrow, small, guards, declared, escrow_app, amm_app, lending_app):
         make()

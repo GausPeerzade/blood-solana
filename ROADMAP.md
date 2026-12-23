@@ -7,8 +7,6 @@ the order it should happen in.
 
 - [ ] Deploy to devnet. **Needs the owner's yes**, because it is a public network. On a local validator it
       works.
-- [ ] Instructions that set up an escrow, a pool and a reserve, so that a client can use those programs
-      outside the test runner.
 - [ ] A security review by someone who did not work on it, starting with `sdk/` and `retarget.rs`.
 - [ ] Continuous integration: `cargo test`, `blood-solana test`, and a check that compute units did not
       rise without the results file changing.
@@ -25,21 +23,27 @@ the order it should happen in.
 
 ## 3. The SDK
 
-- [ ] Associated Token Accounts, Token-2022, and mint, burn and approve calls.
+- [ ] Associated Token Accounts, Token-2022, and approve calls.
 - [ ] Instruction sysvar, return data from a callee, and sibling instructions.
-- [ ] Separate types for accounts whose writable or signer flag was checked.
+- [ ] Separate types for accounts whose writable or signer flag was checked. State, tokens, mints and programs
+      have them.
 - [ ] Try Blood's `linear` types for `Seeds` and `Invoke`, to refuse stale use at compile time.
-- [ ] Account type tags as a small helper.
-- [ ] Close the rest of the gap to Pinocchio: 39 units in the escrow, 52 in a swap, 45 in lending, one in each round of `arithmetic`.
+- [ ] Close the rest of the gap to Pinocchio: 37 units in the escrow, 52 in a swap, 41 in lending, one in each round of `arithmetic`.
 
-## 4. Developer experience
+## 4. The applications
 
-- [ ] Interface description and TypeScript clients, through Codama.
-- [ ] Declarative account constraints that cost nothing over hand-written checks.
+- [ ] `lending_app`: deposits, loans, repayments and liquidations with real tokens, and a price from an oracle.
+- [ ] `amm_app`: a protocol fee.
+
+## 5. Developer experience
+
+- [ ] A command that writes a program's description as an IDL, and TypeScript clients from it. Programs with
+      declared accounts already describe themselves as JSON.
+- [ ] Declared accounts: optional accounts, lists of unknown length, and creating accounts by declaration.
 - [ ] Random instruction sequences against the on-chain programs.
 - [ ] An SMT model of the money formulas.
 
-[docs/proposals.md](docs/proposals.md) has the reasoning for these four.
+[docs/proposals.md](docs/proposals.md) has the reasoning for most of these.
 
 ## Decisions waiting for the owner
 

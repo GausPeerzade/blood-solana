@@ -1,0 +1,8 @@
+Package {
+    name: "lending_app"
+    src: "."
+    entry: "lending_app.main"
+    caps: []
+    deps: [Dep { name: "solana", allow_ffi: true }, Dep { name: "lending", allow_ffi: true }]
+    ffi: Ffi { symbols: ["entrypoint"] }
+}

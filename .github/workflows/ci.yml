@@ -24,5 +24,7 @@ jobs:
       - run: scripts/setup.sh
       - run: cargo test --locked
       - run: cargo run --locked -- test
+      # Wrong account declarations must stop the build, each with its own message.
+      - run: BLOOD="$HOME/.cache/blood-solana/blood/bin/blood" python3 scripts/refusals.py
       # A program's published compute units and size may not change without the results changing too.
       - run: cargo run --locked -- benchmark --check

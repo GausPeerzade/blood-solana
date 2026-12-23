@@ -22,6 +22,17 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 - [x] Addresses, accounts, instruction data, errors, logs, syscalls, PDAs, CPI, SPL Token transfer and
       close, system calls, clock and rent, zero-copy data, exact 128-bit `mul_div`
 - [x] No allocation anywhere
+- [x] Declared accounts and layouts (`@derive(solana.Check)`, `@derive(solana.Layout)`), dispatch on an enum, and
+      a description of both for tools. The counter costs 29 CU against 28 by hand, and the escrow 3,751
+      against 3,725. 88 on-chain cases: removing any one of the declared checks fails a case or stops the build. 66 wrong
+      declarations are refused (`scripts/refusals.py`)
+
+## Applications
+
+- [x] `escrow_app` (make, take, cancel), `amm_app` (create, add and remove liquidity with a mint of shares, swap)
+      and `lending_app` (init reserve, assess, update by its authority), with declared accounts. 253 on-chain
+      cases. `lending_app` holds no tokens; docs/architecture.md says what else is left out
+- [x] The three used from start to finish on a local validator (Solana 4.3.2 with mainnet's active features)
 
 ## Phase 4: benchmarks
 
@@ -34,12 +45,11 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 - [x] `init`, `build`, `test`, `benchmark`, `verify`
 - [x] `deploy` with the Solana CLI, read back and compared; refuses anything but a test network
 - [x] Local validator test (`scripts/localnet.sh`, Solana 4.3.2 with mainnet's active features): all eleven
-      programs deployed and one upgraded. Seven were called, and every case that is also in the results
-      table cost the same units as in LiteSVM. `accounts`, `escrow`, `amm` and `lending` were deployed there
-      but not called. This was before section headers were dropped from the output; programs without them
+      benchmark programs deployed and one upgraded. Seven were called, and every case that is also in the
+      results table cost the same units as in LiteSVM. `accounts`, `escrow`, `amm` and `lending` were deployed
+      there but not called. This was before section headers were dropped from the output; programs without them
       were run in LiteSVM and checked by agave's loader, not yet deployed to a validator
-- [ ] Interface descriptions, clients, declarative constraints, formal verification: looked at only
-      (`docs/proposals.md`)
+- [ ] An IDL command, clients, formal verification: looked at only (`docs/proposals.md`)
 
 ## Review
 

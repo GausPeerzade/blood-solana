@@ -48,9 +48,9 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi } fails 
     if amount == 0 || amount < data.u64(0) { fail .InsufficientFunds }
 
     let tokens = solana.TokenProgram.load(token)?
-    solana.token_transfer_from(tokens, taker_wanted, maker_wanted, taker, state.u64(96))
-    solana.token_transfer_signed(tokens, vault, taker_offered, escrow, amount, seeds)
-    solana.token_close_signed(tokens, vault, maker, escrow, seeds)
+    tokens.transfer(taker_wanted, maker_wanted, taker, state.u64(96))
+    tokens.transfer_signed(vault, taker_offered, escrow, amount, seeds)
+    tokens.close_signed(vault, maker, escrow, seeds)
 
     let refund = maker.lamports().checked_add(escrow.lamports()) ?? fail .ArithmeticOverflow
     escrow.close()

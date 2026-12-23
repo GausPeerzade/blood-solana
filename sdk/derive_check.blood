@@ -1,0 +1,832 @@
+/// The deriver of `Check`. This runs while a program compiles and is never part of one.
+namespace solana
+
+@derive(Copy, Eq)
+priv enum Role { Plain, State, New, Tokens, Mint, TokenProgram, SystemProgram }
+
+/// One account field, with the text of its attribute.
+priv struct Slot {
+    priv name: str, priv doc: str, priv role: Role, priv ty: std.meta.Ty
+    /// The `T` of a `State<T>` or `New<T>`, its name and its fields.
+    priv layout: Option<std.meta.Ty>, priv layout_name: str, priv wires: Vec<WireField>
+    priv signer: bool, priv writable: bool, priv init: bool, priv len: Option<u64>
+    priv program: str, priv owner: str, priv address: str, priv distinct: Vec<str>
+    priv mint: str, priv authority: str, priv seeds: Vec<str>, priv bump: str
+}
+
+/// Everything a declaration says, before any code is written for it.
+priv struct Declared {
+    priv def: std.meta.Def, priv name: str, priv doc: str
+    priv slots: Vec<Slot>, priv args: Vec<WireField>
+    /// The names of all fields, in order.
+    priv fields: Vec<str>
+    /// The `Seeds` field and the account it is of.
+    priv signer: Option<(str, u64)>
+    /// The `Bump` fields and theirs.
+    priv bumps: Vec<(str, u64)>
+}
+
+/// What a written place turned out to be. `slot` and `arg` are positions in `Declared`.
+priv enum Place {
+    Constant { address: Address, text: str }
+    ThisProgram
+    AddressOf { slot: u64 }
+    Bytes { slot: u64, at: u64, len: u64 }
+    Arg { arg: u64 }
+}
+
+priv const NAMED_PROGRAMS: str = "THIS_PROGRAM, SYSTEM_PROGRAM or TOKEN_PROGRAM"
+
+priv fn is_word(text: str) -> bool {
+    if text.len() == 0 || std.text.is_ascii_digit(text.byte(0)) { return false }
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if !(std.text.is_ascii_alpha(c) || std.text.is_ascii_digit(c) || c == '_') { return false }
+    }
+    true
+}
+
+priv fn is_digits(text: str) -> bool {
+    if text.len() == 0 || text.len() > 9 { return false }
+    for i in 0..text.len() { if !std.text.is_ascii_digit(text.byte(i)) { return false } }
+    true
+}
+
+priv fn digits(text: str) -> u64 {
+    let n: u64 = 0
+    for i in 0..text.len() { n = n * 10 + (text.byte(i) - '0').to_u64() }
+    n
+}
+
+/// Splits at commas outside quotes, and trims.
+priv fn list(field: str, key: str, text: str) -> Vec<str> fails { std.meta.Refused } {
+    let out: Vec<str> = []
+    if text.len() == 0 { return out }
+    let from: u64 = 0
+    let quoted = false
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if c == '\'' { quoted = !quoted }
+        if c == ',' && !quoted {
+            out.push(std.text.trim(text[from..i]))
+            from = i + 1
+        }
+    }
+    if quoted { fail refused(field, "`$key: \"$text\"` opens a quote that it does not close") }
+    out.push(std.text.trim(text[from..text.len()]))
+    for item in out { if item.len() == 0 { fail refused(field, "`$key: \"$text\"` has an empty item") } }
+    out
+}
+
+/// The field, or the closest thing to help.
+priv fn no_such_name(d: Declared, field: str, key: str, name: str) -> std.meta.Refused {
+    refused(field, "`$key` names `$name`, which is no field here (${std.text.join(d.fields, ", ")})")
+}
+
+priv fn slot_named(d: Declared, name: str) -> Option<u64> {
+    for i in 0..d.slots.len() { if d.slots[i].name == name { return .Some(i) } }
+    .None
+}
+
+priv fn place_of(d: Declared, field: str, key: str, text: str) -> Place fails { std.meta.Refused } {
+    if text == "THIS_PROGRAM" { return .ThisProgram }
+    if text == "SYSTEM_PROGRAM" { return .Constant { address: SYSTEM_PROGRAM, text: "11111111111111111111111111111111" } }
+    if text == "TOKEN_PROGRAM" { return .Constant { address: TOKEN_PROGRAM, text: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" } }
+    if is_word(text) {
+        if slot_named(d, text) is .Some(slot) { return .AddressOf { slot } }
+        for arg in 0..d.args.len() { if d.args[arg].name == text { return .Arg { arg } } }
+    }
+    if address_parse(text) is .Some(address) { return .Constant { address, text: text.clone() } }
+    if is_word(text) { fail no_such_name(d, field, key, text) }
+    // `name.field`, `name[at]` or `name[from..to]`.
+    let end: u64 = 0
+    while end < text.len() && text.byte(end) != '.' && text.byte(end) != '[' { end += 1 }
+    let name = text[0..end]
+    if !is_word(name) || end == text.len() { fail refused(field, "`$key` cannot read `$text`: write a field, `account.field`, `account[from..to]`, $NAMED_PROGRAMS, or a base58 address") }
+    let .Some(slot) = slot_named(d, name) else { fail no_such_name(d, field, key, name) }
+    let of = d.slots[slot].clone()
+    if of.init { fail refused(field, "`$key` reads `$text`, but `$name` does not exist yet") }
+    if text.byte(end) == '.' {
+        let member = text[end + 1..text.len()]
+        if of.role == .State {
+            for w in of.wires { if w.name == member { return .Bytes { slot, at: w.at, len: w.size } } }
+            fail refused(field, "`$key` reads `$text`, but ${of.layout_name} has no field `$member`")
+        }
+        if of.role == .Tokens && member == "mint" { return .Bytes { slot, at: 0, len: 32 } }
+        if of.role == .Tokens && member == "authority" { return .Bytes { slot, at: 32, len: 32 } }
+        fail refused(field, "`$key` reads `$text`, but `$name` has no named fields: make it a `solana.State<T>`, or write `$name[from..to]`")
+    }
+    let inside = text[end + 1..text.len()]
+    if inside.len() == 0 || inside.byte(inside.len() - 1) != ']' { fail refused(field, "`$key: \"$text\"` misses a `]`") }
+    let numbers = inside[0..inside.len() - 1].clone()
+    let bounds = std.text.split(numbers, "..")
+    if bounds.len() == 0 || bounds.len() > 2 || !is_digits(bounds[0]) || !is_digits(bounds[bounds.len() - 1]) {
+        fail refused(field, "`$key: \"$text\"` needs numbers, as in `$name[8]` or `$name[8..40]`")
+    }
+    let at = digits(bounds[0])
+    let to = if bounds.len() == 2 { digits(bounds[1]) } else { at + 1 }
+    if to <= at { fail refused(field, "`$key: \"$text\"` is empty or backwards") }
+    if of.role != .Plain { fail refused(field, "`$key` reads `$text` by position, which is for a solana.Account: name the field instead") }
+    let .Some(len) = of.len else { fail refused(field, "`$key` reads `$text`, so `$name` must say its `len`") }
+    if of.owner == "" { fail refused(field, "`$key` reads `$text`, so `$name` must say its `owner`: anyone can write any bytes into an account of their own") }
+    if to > len { fail refused(field, "`$key` reads `$text`, but `$name` has only $len bytes") }
+    .Bytes { slot, at, len: to - at }
+}
+
+/// A place that must be 32 bytes.
+priv fn address_place(d: Declared, field: str, key: str, text: str) -> Place fails { std.meta.Refused } {
+    let place = place_of(d, field, key, text)?
+    match place {
+        .Bytes { len, .. } => if len != 32 { fail refused(field, "`$key` needs an address, and `$text` is $len bytes, not 32") }
+        .Arg { arg } => if d.args[arg].size != 32 { fail refused(field, "`$key` needs an address, and `$text` is a ${wire_spell(d.args[arg])}") }
+        _ => ()
+    }
+    place
+}
+
+/// Reads what the struct's fields and attributes say, and refuses what cannot be meant.
+priv fn declared(s: std.meta.Schema, def: std.meta.Def) -> Declared fails { std.meta.Refused } {
+    let info = std.meta.def_info(s, def)
+    let std.meta.DefShape.Struct { linear: false, fields } = info.shape else { fail refused("", "solana.Check is for a struct, or an enum of such structs") }
+    if info.type_args.len() != 0 || info.generic_path.len() != 0 { fail refused("", "solana.Check cannot be derived for a generic struct") }
+    let d = Declared { def, name: info.name, doc: info.doc, slots: [], args: [], fields: [f.name.clone() for f in fields], signer: .None, bumps: [] }
+    let of: Vec<(str, str, bool)> = []
+    let wires: Vec<std.meta.Field> = []
+    for f in fields {
+        if f.refined is .Some(_) { fail refused(f.name, "a refined type is not supported here") }
+        if std.meta.has_attr(f.attrs, "tag")? { fail refused(f.name, "`tag` is for a variant of an enum of instructions") }
+        if wire_type(s, f.ty) is .Some(_) {
+            if f.attrs.len() != 0 { fail refused(f.name, "this field is instruction data, which has no checks. Use solana.Account for an account") }
+            wires.push(f.clone())
+            continue
+        }
+        let path = match std.meta.ty_node(s, f.ty) {
+            std.meta.TyNode.Named { def: ty, .. } => {
+                let named = std.meta.def_info(s, ty)
+                if named.generic_path.len() != 0 { named.generic_path } else { named.path }
+            }
+            _ => ""
+        }
+        if path == "solana.Seeds" || path == "solana.Bump" {
+            let is_seeds = path == "solana.Seeds"
+            for (_, _, other) in of { if is_seeds && other { fail refused(f.name, "only one field can be solana.Seeds: starting new seeds overwrites the older ones") } }
+            for a in f.attrs { if a.key != "of" { fail refused(f.name, "a $path field takes only `of`, not `${a.key}`") } }
+            let account = std.meta.attr_str(f.attrs, "of", "")?
+            if account == "" { fail refused(f.name, "say which account's this is: `@solana.Check(of: \"account\")`") }
+            of.push((f.name.clone(), account, is_seeds))
+            continue
+        }
+        let role: Role = if path == "solana.Account" { .Plain }
+            else if path == "solana.State" { .State }
+            else if path == "solana.New" { .New }
+            else if path == "solana.TokenAccount" { .Tokens }
+            else if path == "solana.Mint" { .Mint }
+            else if path == "solana.TokenProgram" { .TokenProgram }
+            else if path == "solana.SystemProgram" { .SystemProgram }
+            else { fail refused(f.name, "this type is neither an account nor instruction data. The types that work are listed at solana.Check") }
+        if wires.len() != 0 { fail refused(f.name, "accounts come before instruction data: move this field above `${wires[0].name}`") }
+        d.slots.push(slot_of(s, f, role)?)
+    }
+    d.args = wire_fields(s, wires)?
+    for (name, account, is_seeds) in of {
+        let .Some(slot) = slot_named(d, account) else { fail no_such_name(d, name, "of", account) }
+        if d.slots[slot].seeds.len() == 0 { fail refused(name, "`of` names `$account`, which has no `seeds`") }
+        if is_seeds { d.signer = .Some((name.clone(), slot)) } else { d.bumps.push((name.clone(), slot)) }
+    }
+    d
+}
+
+priv fn slot_of(s: std.meta.Schema, f: std.meta.Field, role: Role) -> Slot fails { std.meta.Refused } {
+    let layout: Option<std.meta.Ty> = match role {
+        .State => std.meta.instance_item(s, f.ty, "solana.State")
+        .New => std.meta.instance_item(s, f.ty, "solana.New")
+        _ => .None
+    }
+    let (layout_name, wires): (str, Vec<WireField>) = match layout {
+        .Some(ty) => {
+            let std.meta.TyNode.Named { def, .. } = std.meta.ty_node(s, ty) else { fail refused(f.name, "this account's layout must be a struct that derives solana.Layout") }
+            let info = std.meta.def_info(s, def)
+            let std.meta.DefShape.Struct { fields, .. } = info.shape else { fail refused(f.name, "this account's layout must be a struct that derives solana.Layout") }
+            (info.name, wire_fields(s, fields)?)
+        }
+        .None => ("", [])
+    }
+    let a = f.attrs
+    let slot = Slot {
+        name: f.name.clone(), doc: f.doc.clone(), role, ty: f.ty, layout, layout_name, wires
+        signer: std.meta.attr_bool(a, "signer")?, writable: std.meta.attr_bool(a, "writable")?
+        init: role == .New || std.meta.attr_bool(a, "init")?
+        len: if std.meta.has_attr(a, "len")? { .Some(std.meta.attr_int(a, "len", 0)?.to_u64()) } else { .None }
+        program: std.meta.attr_str(a, "program", "")?, owner: std.meta.attr_str(a, "owner", "")?, address: std.meta.attr_str(a, "address", "")?
+        distinct: list(f.name, "distinct", std.meta.attr_str(a, "distinct", "")?)?
+        mint: std.meta.attr_str(a, "mint", "")?, authority: std.meta.attr_str(a, "authority", "")?
+        seeds: list(f.name, "seeds", std.meta.attr_str(a, "seeds", "")?)?, bump: std.meta.attr_str(a, "bump", "")?
+    }
+    // An empty string would read as a key that was not written.
+    for arg in a { if arg.value is std.meta.AttrValue.Str { value: "" } { fail refused(f.name, "`${arg.key}` is empty") } }
+
+    let is_program = role == .TokenProgram || role == .SystemProgram
+    for arg in a {
+        let key = arg.key
+        let fits = match role {
+            .Plain => key != "mint" && key != "authority" && key != "of"
+            .State | .New => key != "mint" && key != "authority" && key != "of" && key != "owner" && key != "len" && key != "program" && key != "init"
+            .Tokens => key != "of" && key != "owner" && key != "len" && key != "program" && key != "init"
+            .Mint => key != "mint" && key != "of" && key != "owner" && key != "len" && key != "program" && key != "init"
+            .TokenProgram | .SystemProgram => false
+        }
+        if !fits {
+            fail refused(f.name, if key == "of" { "`of` is for a solana.Seeds or solana.Bump field" }
+                else if role == .Plain { "`$key` is for a solana.TokenAccount${if key == "authority" { " or a solana.Mint" } else { "" }}" }
+                else if is_program { "`$key` has no meaning here: the type already says which program this is" }
+                else { "`$key` contradicts the field's type, which already says it" })
+        }
+    }
+    if slot.program != "" && (slot.signer || slot.writable || slot.owner != "" || slot.len is .Some(_) || slot.init || slot.address != "" || slot.seeds.len() != 0) {
+        fail refused(f.name, "`program` already says the address, and a program neither signs nor changes: leave the rest out")
+    }
+    if slot.init && !slot.writable { fail refused(f.name, "an account that is created must be `writable`") }
+    if slot.init && (slot.owner != "" || slot.len is .Some(_)) { fail refused(f.name, "an account that does not exist yet has no `owner` or `len`") }
+    if slot.seeds.len() == 0 && slot.bump != "" { fail refused(f.name, "`bump` needs `seeds`") }
+    if slot.seeds.len() != 0 && slot.signer { fail refused(f.name, "an address from `seeds` has no key, so it cannot be a `signer`") }
+    if slot.seeds.len() > 15 { fail refused(f.name, "an address has at most 15 seeds and a bump") }
+    if slot.seeds.len() != 0 && slot.address != "" { fail refused(f.name, "`seeds` and `address` both say where the account is: keep one") }
+    slot
+}
+
+/// `path(args)?`, or without the `?`, as the next statement.
+priv fn step(mut b: std.meta.Builder, mut steps: Vec<std.meta.Step>, s: std.meta.Schema, path: str, args: Vec<std.meta.Expr>) fails { std.meta.Refused } {
+    let done = call(mut b, s, path, args)?
+    steps.push(std.meta.Step.Do { expr: quote { $done? } })
+}
+
+/// `if !cond { fail .error }`, or without the `!`.
+priv fn guard(mut b: std.meta.Builder, mut steps: Vec<std.meta.Step>, s: std.meta.Schema, cond: std.meta.Expr, holds: bool, error: str) fails { std.meta.Refused } {
+    let def = std.meta.declared_use(s, "solana.ProgramError")?
+    let stop = std.meta.push_expr(mut b, std.meta.ExprNode.Fail { value: std.meta.enum_unit(mut b, def, error) })
+    let go = std.meta.unit(mut b)
+    let wrong = if holds { std.meta.push_expr(mut b, std.meta.ExprNode.Unary { op: .Not, operand: cond }) } else { cond }
+    steps.push(std.meta.Step.Do { expr: std.meta.if_expr(mut b, wrong, stop, go) })
+}
+
+/// Fails with `error` unless the `AddressRef` `at` holds the constant `address`.
+priv fn guard_constant(mut b: std.meta.Builder, mut steps: Vec<std.meta.Step>, s: std.meta.Schema, at: std.meta.Expr, address: Address, error: str) fails { std.meta.Refused } {
+    let lit = address_lit(mut b, s, address)?
+    let same = call(mut b, s, "solana.AddressRef.is", [at, lit])?
+    guard(mut b, mut steps, s, same, true, error)?
+}
+
+/// Fails with `error` unless two `AddressRef`s hold the same address.
+priv fn guard_same(mut b: std.meta.Builder, mut steps: Vec<std.meta.Step>, s: std.meta.Schema, at: std.meta.Expr, other: std.meta.Expr, error: str) fails { std.meta.Refused } {
+    let same = call(mut b, s, "solana.AddressRef.same", [at, other])?
+    guard(mut b, mut steps, s, same, true, error)?
+}
+
+/// `path(mut seeds, args)`.
+priv fn seed_step(mut b: std.meta.Builder, mut steps: Vec<std.meta.Step>, s: std.meta.Schema, path: str, seeds: std.meta.Expr, args: Vec<std.meta.Expr>) fails { std.meta.Refused } {
+    let all: Vec<std.meta.CallArg> = [std.meta.inout_arg(seeds)]
+    for a in args { all.push(std.meta.read_arg(a)) }
+    let done = std.meta.fn_call(mut b, std.meta.declared_use(s, path)?, all)
+    steps.push(std.meta.Step.Do { expr: if path == "solana.Seeds.require_found" { quote { $done? } } else { done } })
+}
+
+/// `let name: path = value`, and the local it makes.
+priv fn bind(mut b: std.meta.Builder, mut steps: Vec<std.meta.Step>, name: str, ty: std.meta.Ty, value: std.meta.Expr) -> std.meta.Expr {
+    steps.push(std.meta.Step.Let { name: name.clone(), ty, value })
+    std.meta.local(mut b, name)
+}
+
+priv fn used_ty(mut b: std.meta.Builder, s: std.meta.Schema, path: str) -> std.meta.Ty fails { std.meta.Refused } {
+    named_ty(mut b, std.meta.declared_use(s, path)?)
+}
+
+priv fn address_lit(mut b: std.meta.Builder, s: std.meta.Schema, address: Address) -> std.meta.Expr fails { std.meta.Refused } {
+    let def = std.meta.declared_use(s, "solana.Address")?
+    let words: [std.meta.Expr; 4] = [std.meta.u64_lit(mut b, address.a), std.meta.u64_lit(mut b, address.b), std.meta.u64_lit(mut b, address.c), std.meta.u64_lit(mut b, address.d)]
+    quote { $def { a: $(words[0]), b: $(words[1]), c: $(words[2]), d: $(words[3]) } }
+}
+
+priv fn account_of(mut b: std.meta.Builder, slot: Slot) -> std.meta.Expr { std.meta.local(mut b, "account_".concat(slot.name)) }
+
+/// The field's own value, once its type was checked.
+priv fn value_of(mut b: std.meta.Builder, slot: Slot) -> std.meta.Expr {
+    std.meta.local(mut b, (if slot.role == .Plain { "account_" } else { "checked_" }).concat(slot.name))
+}
+
+/// `Data` with the bytes of an account that was checked alone.
+priv fn bytes_of(mut b: std.meta.Builder, s: std.meta.Schema, slot: Slot) -> std.meta.Expr fails { std.meta.Refused } {
+    let .Some(ty) = slot.layout else { return std.meta.local(mut b, "data_".concat(slot.name)) }
+    let f = std.meta.declared_use(s, "solana.State.data")?
+    let state = value_of(mut b, slot)
+    quote { $f::<$(ty)>($state) }
+}
+
+/// An `AddressRef` to a place that is not a constant.
+priv fn place_ref(mut b: std.meta.Builder, s: std.meta.Schema, d: Declared, place: Place, context: std.meta.Expr, args: std.meta.Expr) -> std.meta.Expr fails { std.meta.Refused } {
+    match place {
+        .ThisProgram => call(mut b, s, "solana.Context.program", [context])?
+        .AddressOf { slot } => {
+            let account = account_of(mut b, d.slots[slot])
+            call(mut b, s, "solana.Account.address", [account])?
+        }
+        .Bytes { slot, at, .. } => {
+            let of = d.slots[slot].clone()
+            if of.role == .Tokens {
+                let account = value_of(mut b, of)
+                return call(mut b, s, if at == 0 { "solana.TokenAccount.mint" } else { "solana.TokenAccount.owner" }, [account])?
+            }
+            let data = bytes_of(mut b, s, of)?
+            let off = std.meta.u64_lit(mut b, at)
+            call(mut b, s, "solana.Data.address", [data, off])?
+        }
+        .Arg { arg } => {
+            let off = std.meta.u64_lit(mut b, d.args[arg].at)
+            call(mut b, s, "solana.Data.address", [args, off])?
+        }
+        .Constant { .. } => fail refused("", "a constant has no place in memory")
+    }
+}
+
+priv fn seed_text(item: str) -> Option<str> {
+    if item.len() < 2 || item.byte(0) != '\'' || item.byte(item.len() - 1) != '\'' { return .None }
+    .Some(item[1..item.len() - 1].clone())
+}
+
+/// The seeds of one account in a new local, without the bump.
+priv fn start_seeds(mut b: std.meta.Builder, mut steps: Vec<std.meta.Step>, s: std.meta.Schema, d: Declared, slot: Slot, local: str, context: std.meta.Expr, args: std.meta.Expr) -> std.meta.Expr fails { std.meta.Refused } {
+    let ty = used_ty(mut b, s, "solana.Seeds")?
+    let new = call(mut b, s, "solana.Seeds.new", [])?
+    let seeds = bind(mut b, mut steps, local, ty, new)
+    for item in slot.seeds {
+        if seed_text(item) is .Some(text) {
+            if text.len() == 0 || text.len() > 32 { fail refused(slot.name, "a seed is 1 to 32 bytes, and $item is ${text.len()}") }
+            let lit = std.meta.str_lit(mut b, text)
+            seed_step(mut b, mut steps, s, "solana.Seeds.bytes", seeds, [lit])?
+            continue
+        }
+        let place = place_of(d, slot.name, "seeds", item)?
+        match place {
+            .Constant { .. } => fail refused(slot.name, "`seeds` cannot hold the constant $item. For text, write '$item' in single quotes")
+            .Bytes { len, .. } => {
+                if len > 32 { fail refused(slot.name, "a seed is 1 to 32 bytes, and `$item` is $len") }
+                seed_bytes(mut b, mut steps, s, d, place, seeds, args)?
+            }
+            .Arg { .. } => seed_bytes(mut b, mut steps, s, d, place, seeds, args)?
+            _ => {
+                let address = place_ref(mut b, s, d, place, context, args)?
+                seed_step(mut b, mut steps, s, "solana.Seeds.address", seeds, [address])?
+            }
+        }
+    }
+    seeds
+}
+
+/// Adds stored bytes, or a data field, where they are.
+priv fn seed_bytes(mut b: std.meta.Builder, mut steps: Vec<std.meta.Step>, s: std.meta.Schema, d: Declared, place: Place, seeds: std.meta.Expr, args: std.meta.Expr) fails { std.meta.Refused } {
+    let (data, at, len): (std.meta.Expr, u64, u64) = match place {
+        .Bytes { slot, at, len } => {
+            let of = d.slots[slot].clone()
+            if of.role == .Tokens {
+                let address = place_ref(mut b, s, d, place, args, args)?
+                seed_step(mut b, mut steps, s, "solana.Seeds.address", seeds, [address])?
+                return ()
+            }
+            (bytes_of(mut b, s, of)?, at, len)
+        }
+        .Arg { arg } => (args, d.args[arg].at, d.args[arg].size)
+        _ => fail refused("", "not stored bytes")
+    }
+    let at_lit = std.meta.u64_lit(mut b, at)
+    let len_lit = std.meta.u64_lit(mut b, len)
+    seed_step(mut b, mut steps, s, "solana.Seeds.data", seeds, [data, at_lit, len_lit])?
+}
+
+/// Where the bump is, or `None` to search for it.
+priv fn bump_place(d: Declared, slot: Slot) -> Option<Place> fails { std.meta.Refused } {
+    if slot.bump == "" { return .None }
+    if slot.init { fail refused(slot.name, "an account that is created must be at the address its bump search gives, or the same seeds could make several: leave `bump` out") }
+    let place = place_of(d, slot.name, "bump", slot.bump)?
+    let size: u64 = match place { .Bytes { len, .. } => len, .Arg { arg } => d.args[arg].size, _ => 0 }
+    if size != 1 { fail refused(slot.name, "`bump` needs one stored byte, and `${slot.bump}` is not one") }
+    .Some(place)
+}
+
+/// Every check of `d` in the documented order, then the struct itself.
+priv fn load_body(mut b: std.meta.Builder, s: std.meta.Schema, d: Declared, context: std.meta.Expr, data: std.meta.Expr) -> std.meta.Expr fails { std.meta.Refused } {
+    let steps: Vec<std.meta.Step> = []
+    let account_ty = used_ty(mut b, s, "solana.Account")?
+    let data_ty = used_ty(mut b, s, "solana.Data")?
+
+    // 1. Enough accounts, and the data's length.
+    let n = d.slots.len()
+    if n == 1 {
+        let first = call(mut b, s, "solana.Context.first", [context])?
+        let _ = bind(mut b, mut steps, "account_".concat(d.slots[0].name), account_ty, quote { $first? })
+    } else if n > 1 {
+        let table_ty = used_ty(mut b, s, "solana.AccountTable")?
+        let count = std.meta.u64_lit(mut b, n)
+        let table = call(mut b, s, "solana.Context.table", [context, count])?
+        let table = bind(mut b, mut steps, "accounts", table_ty, quote { $table? })
+        for i in 0..n {
+            let place = std.meta.u64_lit(mut b, i)
+            let get = call(mut b, s, "solana.AccountTable.get", [table, place])?
+            let _ = bind(mut b, mut steps, "account_".concat(d.slots[i].name), account_ty, get)
+        }
+    }
+    let args = data
+    if d.args.len() != 0 {
+        let last = d.args[d.args.len() - 1]
+        let size = std.meta.u64_lit(mut b, last.at + last.size)
+        let exact = call(mut b, s, "solana.Data.exact", [data, size])?
+        args = bind(mut b, mut steps, "arguments", data_ty, quote { $exact? })
+    }
+
+    // 2. Each account alone.
+    for i in 0..n {
+        let slot = d.slots[i].clone()
+        let account = account_of(mut b, slot)
+        if slot.signer {
+            let signed = call(mut b, s, "solana.Account.is_signer", [account])?
+            guard(mut b, mut steps, s, signed, true, "MissingRequiredSignature")?
+        }
+        if slot.writable {
+            let writable = call(mut b, s, "solana.Account.is_writable", [account])?
+            guard(mut b, mut steps, s, writable, true, "InvalidArgument")?
+        }
+        if slot.program != "" {
+            let .Constant { address, .. } = place_of(d, slot.name, "program", slot.program)? else { fail refused(slot.name, "`program` takes SYSTEM_PROGRAM, TOKEN_PROGRAM or a base58 address") }
+            let own = call(mut b, s, "solana.Account.address", [account])?
+            guard_constant(mut b, mut steps, s, own, address, "IncorrectProgramId")?
+        }
+        if slot.init && slot.role == .Plain { step(mut b, mut steps, s, "solana.Account.require_vacant", [account])? }
+        if slot.owner != "" {
+            let held_by = call(mut b, s, "solana.Account.owner", [account])?
+            match address_place(d, slot.name, "owner", slot.owner)? {
+                .Constant { address, .. } => guard_constant(mut b, mut steps, s, held_by, address, "InvalidAccountOwner")?
+                .Bytes { .. } => fail refused(slot.name, "`owner` is checked before stored bytes can be trusted: name a program")
+                place => {
+                    let owner = place_ref(mut b, s, d, place, context, args)?
+                    guard_same(mut b, mut steps, s, held_by, owner, "InvalidAccountOwner")?
+                }
+            }
+        }
+        if slot.len is .Some(len) {
+            let len_lit = std.meta.u64_lit(mut b, len)
+            let exact = call(mut b, s, "solana.Account.data_exact", [account, len_lit])?
+            let _ = bind(mut b, mut steps, "data_".concat(slot.name), data_ty, quote { $exact? })
+        }
+        if slot.role == .Plain { continue }
+        let loaded = if slot.role == .State {
+            let f = std.meta.declared_use(s, "solana.State.load")?
+            let program = call(mut b, s, "solana.Context.program", [context])?
+            let .Some(ty) = slot.layout else { fail refused(slot.name, "a State needs a layout") }
+            quote { $f::<$(ty)>($account, $program) }
+        } else if slot.role == .New {
+            let f = std.meta.declared_use(s, "solana.New.load")?
+            let .Some(ty) = slot.layout else { fail refused(slot.name, "a New needs a layout") }
+            quote { $f::<$(ty)>($account) }
+        } else {
+            call(mut b, s, match slot.role {
+                .Tokens => "solana.TokenAccount.load"
+                .Mint => "solana.Mint.load"
+                .TokenProgram => "solana.TokenProgram.load"
+                _ => "solana.SystemProgram.load"
+            }, [account])?
+        }
+        let _ = bind(mut b, mut steps, "checked_".concat(slot.name), slot.ty, quote { $loaded? })
+    }
+
+    // 3. What relates two accounts.
+    for i in 0..n {
+        let slot = d.slots[i].clone()
+        let account = account_of(mut b, slot)
+        if slot.address != "" {
+            let own = call(mut b, s, "solana.Account.address", [account])?
+            match address_place(d, slot.name, "address", slot.address)? {
+                .Constant { address, .. } => guard_constant(mut b, mut steps, s, own, address, "InvalidArgument")?
+                .ThisProgram => fail refused(slot.name, "`address` cannot be THIS_PROGRAM")
+                .AddressOf { slot: other } => {
+                    if other == i { fail refused(slot.name, "`address` names the field itself") }
+                    for name in slot.distinct { if name == d.slots[other].name { fail refused(slot.name, "`address` and `distinct` both name `$name`") } }
+                    let other = account_of(mut b, d.slots[other])
+                    let same = call(mut b, s, "solana.Account.same", [account, other])?
+                    guard(mut b, mut steps, s, same, true, "InvalidArgument")?
+                }
+                place => {
+                    let stored = place_ref(mut b, s, d, place, context, args)?
+                    guard_same(mut b, mut steps, s, own, stored, "InvalidAccountData")?
+                }
+            }
+        }
+        for name in slot.distinct {
+            let .Some(other) = slot_named(d, name) else { fail no_such_name(d, slot.name, "distinct", name) }
+            if other == i { fail refused(slot.name, "`distinct` names the field itself") }
+            let other = account_of(mut b, d.slots[other])
+            let same = call(mut b, s, "solana.Account.same", [account, other])?
+            guard(mut b, mut steps, s, same, false, "InvalidArgument")?
+        }
+        if slot.mint != "" {
+            let checked = value_of(mut b, slot)
+            let held = call(mut b, s, "solana.TokenAccount.mint", [checked])?
+            match address_place(d, slot.name, "mint", slot.mint)? {
+                .Constant { address, .. } => guard_constant(mut b, mut steps, s, held, address, "InvalidAccountData")?
+                place => {
+                    let mint = place_ref(mut b, s, d, place, context, args)?
+                    guard_same(mut b, mut steps, s, held, mint, "InvalidAccountData")?
+                }
+            }
+        }
+        if slot.authority != "" {
+            let checked = value_of(mut b, slot)
+            let place = address_place(d, slot.name, "authority", slot.authority)?
+            if place is .Constant { .. } { fail refused(slot.name, "`authority` cannot be a constant: name the account that has it, or a stored address") }
+            let who = place_ref(mut b, s, d, place, context, args)?
+            if slot.role == .Mint {
+                step(mut b, mut steps, s, "solana.Mint.require_authority", [checked, who])?
+            } else {
+                let held = call(mut b, s, "solana.TokenAccount.owner", [checked])?
+                guard_same(mut b, mut steps, s, held, who, "InvalidAccountOwner")?
+            }
+        }
+    }
+
+    // 4. Derived addresses. Only the newest `Seeds` can be used, so the ones to sign with are built
+    // again when another account's came after them.
+    let last: Option<u64> = .None
+    for i in 0..n { if d.slots[i].seeds.len() != 0 { last = .Some(i) } }
+    let program = if last is .Some(_) { call(mut b, s, "solana.Context.program", [context])? } else { context }
+    for i in 0..n {
+        let slot = d.slots[i].clone()
+        if slot.seeds.len() == 0 { continue }
+        let account = account_of(mut b, slot)
+        let seeds = start_seeds(mut b, mut steps, s, d, slot, "seeds_".concat(slot.name), context, args)?
+        if bump_place(d, slot)? is .Some(place) {
+            seed_bytes(mut b, mut steps, s, d, place, seeds, args)?
+            // `State.load` ran before and checked that this program owns the account.
+            let check = if slot.role == .State { "solana.Seeds.require_owned_or_signed" } else { "solana.Seeds.require" }
+            step(mut b, mut steps, s, check, [seeds, program, account])?
+        } else {
+            seed_step(mut b, mut steps, s, "solana.Seeds.require_found", seeds, [program, account])?
+        }
+        let wanted = d.signer is .Some((_, of)) && of == i && last != .Some(i)
+        for (_, of) in d.bumps { if of == i { wanted = true } }
+        if wanted {
+            let byte_ty = std.meta.push_ty(mut b, std.meta.TyNode.Scalar { kind: .U8 })
+            let bump = call(mut b, s, "solana.Seeds.bump", [seeds])?
+            let _ = bind(mut b, mut steps, "bump_".concat(slot.name), byte_ty, bump)
+        }
+    }
+
+    let inits: Vec<std.meta.FieldInit> = []
+    for slot in d.slots { inits.push(std.meta.FieldInit { name: slot.name.clone(), value: value_of(mut b, slot) }) }
+    if d.signer is .Some((name, of)) {
+        let slot = d.slots[of].clone()
+        let seeds = std.meta.local(mut b, "seeds_".concat(slot.name))
+        if last != .Some(of) {
+            seeds = start_seeds(mut b, mut steps, s, d, slot, "signer_".concat(slot.name), context, args)?
+            let bump = std.meta.local(mut b, "bump_".concat(slot.name))
+            seed_step(mut b, mut steps, s, "solana.Seeds.byte", seeds, [bump])?
+        }
+        inits.push(std.meta.FieldInit { name: name.clone(), value: std.meta.push_expr(mut b, std.meta.ExprNode.Move { value: seeds }) })
+    }
+    if d.bumps.len() != 0 {
+        let bump_def = std.meta.declared_use(s, "solana.Bump")?
+        for (name, of) in d.bumps {
+            let value = std.meta.local(mut b, "bump_".concat(d.slots[of].name))
+            inits.push(std.meta.FieldInit { name: name.clone(), value: quote { $bump_def { value: $value } } })
+        }
+    }
+    for w in d.args { inits.push(std.meta.FieldInit { name: w.name.clone(), value: wire_read(mut b, s, w, args)? }) }
+    let def = d.def
+    let whole = quote { $def { ..$inits } }
+    std.meta.seq(mut b, steps, whole)
+}
+
+priv fn load_needs(mut b: std.meta.Builder, s: std.meta.Schema, declared: Vec<Declared>) -> Vec<std.meta.Ty> fails { std.meta.Refused } {
+    let vm = used_ty(mut b, s, "solana.Vm")?
+    for d in declared {
+        for slot in d.slots { if slot.seeds.len() != 0 { return [vm, used_ty(mut b, s, "solana.Pda")?] } }
+    }
+    [vm]
+}
+
+/// The texts, one after another. Those in `parts` were written by the deriver; the layouts and structs
+/// add their own, because their comments are known only where they are derived.
+priv fn text_of(mut b: std.meta.Builder, s: std.meta.Schema, parts: Vec<std.meta.Expr>) -> std.meta.Expr fails { std.meta.Refused } {
+    let list = quote { [..$parts] }
+    call(mut b, s, "solana.describe_parts", [list])?
+}
+
+/// `docs`, `accounts`, `args` and `types` of one instruction, as members of a JSON object.
+priv fn members_of(mut b: std.meta.Builder, s: std.meta.Schema, d: Declared) -> std.meta.Expr fails { std.meta.Refused } {
+    let accounts: Vec<str> = [json_slot(d, slot)? for slot in d.slots]
+    let args: Vec<str> = [json_wire(w) for w in d.args]
+    let before = "${json_docs(d.doc)}\"accounts\":[${std.text.join(accounts, ",")}],\"args\":[${std.text.join(args, ",")}],\"types\":["
+    let parts: Vec<std.meta.Expr> = [std.meta.str_lit(mut b, before)]
+    let layout = std.meta.declared_use(s, "solana.Layout")?
+    let named: Vec<str> = []
+    for slot in d.slots {
+        let .Some(ty) = slot.layout else { continue }
+        if named.contains(slot.layout_name) { continue }
+        if named.len() != 0 { parts.push(std.meta.str_lit(mut b, ",")) }
+        named.push(slot.layout_name.clone())
+        parts.push(quote { $layout.describe::<$(ty)>() })
+    }
+    parts.push(std.meta.str_lit(mut b, "]"))
+    text_of(mut b, s, parts)?
+}
+
+priv fn json_slot(d: Declared, slot: Slot) -> str fails { std.meta.Refused } {
+    let out = "{\"name\":${json_text(slot.name)},${json_docs(slot.doc)}\"writable\":${slot.writable},\"signer\":${slot.signer}"
+    let fixed = match slot.role {
+        .TokenProgram => "TOKEN_PROGRAM"
+        .SystemProgram => "SYSTEM_PROGRAM"
+        _ => if slot.program != "" { slot.program } else { slot.address }
+    }
+    if fixed != "" && place_of(d, slot.name, "address", fixed)? is .Constant { text, .. } { out.push(",\"address\":\"$text\"") }
+    if slot.seeds.len() != 0 {
+        let seeds: Vec<str> = []
+        for item in slot.seeds { seeds.push(json_seed(d, slot, item)?) }
+        out.push(",\"pda\":{\"seeds\":[${std.text.join(seeds, ",")}]}")
+    }
+    // Anchor's `has_one`: another account stores this one's address in a field of this one's name.
+    if slot.address != "" && place_of(d, slot.name, "address", slot.address)? is .Bytes { slot: other, .. } && d.slots[other].role == .State {
+        if slot.address == "${d.slots[other].name}.${slot.name}" { out.push(",\"relations\":[${json_text(d.slots[other].name)}]") }
+    }
+    let kind = match slot.role {
+        .Plain => "account"
+        .State | .New => "state"
+        .Tokens => "token_account"
+        .Mint => "mint"
+        .TokenProgram | .SystemProgram => "program"
+    }
+    let checks: Vec<str> = ["\"kind\":\"$kind\""]
+    if slot.layout is .Some(_) { checks.push("\"type\":${json_text(slot.layout_name)}") }
+    if slot.init { checks.push("\"init\":true") }
+    if slot.len is .Some(len) { checks.push("\"len\":$len") }
+    json_member(mut checks, "program", slot.program)
+    json_member(mut checks, "owner", slot.owner)
+    json_member(mut checks, "address", slot.address)
+    json_member(mut checks, "mint", slot.mint)
+    json_member(mut checks, "authority", slot.authority)
+    json_member(mut checks, "bump", slot.bump)
+    if slot.distinct.len() != 0 { checks.push("\"distinct\":[${std.text.join([json_text(x) for x in slot.distinct], ",")}]") }
+    "$out,\"checks\":{${std.text.join(checks, ",")}}}"
+}
+
+/// Adds `"key":"text"`, unless the declaration left it out.
+priv fn json_member(mut members: Vec<str>, key: str, text: str) {
+    if text != "" { members.push("\"$key\":${json_text(text)}") }
+}
+
+priv fn json_seed(d: Declared, slot: Slot, item: str) -> str fails { std.meta.Refused } {
+    if seed_text(item) is .Some(text) {
+        let bytes: Vec<str> = []
+        for i in 0..text.len() { bytes.push("${text.byte(i)}") }
+        return "{\"kind\":\"const\",\"value\":[${std.text.join(bytes, ",")}]}"
+    }
+    match place_of(d, slot.name, "seeds", item)? {
+        .Arg { .. } => "{\"kind\":\"arg\",\"path\":${json_text(item)}}"
+        .ThisProgram => "{\"kind\":\"program\"}"
+        .Bytes { slot: other, at, len } => {
+            let of = d.slots[other].clone()
+            if of.role == .Plain { return "{\"kind\":\"bytes\",\"path\":${json_text(of.name)},\"offset\":$at,\"len\":$len}" }
+            "{\"kind\":\"account\",\"path\":${json_text(item)},\"account\":${json_text(if of.role == .State { of.layout_name } else { "TokenAccount" })}}"
+        }
+        _ => "{\"kind\":\"account\",\"path\":${json_text(item)}}"
+    }
+}
+
+/// `AddLiquidity` as `add_liquidity`.
+priv fn snake(name: str) -> str {
+    let out: str = ""
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if c >= 'A' && c <= 'Z' {
+            if i != 0 { out.push("_") }
+            std.text.push_byte(mut out, c + 32)
+        } else {
+            out.push(name[i..i + 1])
+        }
+    }
+    out
+}
+
+/// One instruction of an enum, and its struct if it has one.
+priv struct Choice { priv name: str, priv doc: str, priv tag: u8, priv takes: Option<Declared>, priv ty: Option<std.meta.Ty> }
+
+priv fn choices(s: std.meta.Schema, variants: Vec<std.meta.Variant>) -> Vec<Choice> fails { std.meta.Refused } {
+    let out: Vec<Choice> = []
+    if variants.len() == 0 { fail refused("", "an enum of instructions needs at least one") }
+    for i in 0..variants.len() {
+        let v = variants[i].clone()
+        for a in v.attrs { if a.key != "tag" { fail refused(v.name, "a variant takes only `tag`, not `${a.key}`: checks belong on the fields of its struct") } }
+        let tag = std.meta.attr_int(v.attrs, "tag", i.to_i64())?.to_u64()
+        if tag > 255 { fail refused(v.name, "`tag` is one byte, and $tag does not fit") }
+        for c in out { if c.tag.to_u64() == tag { fail refused(v.name, "`${c.name}` has the tag $tag too") } }
+        let takes: Option<Declared> = if v.fields.len() == 0 { .None } else {
+            let wrong = "a variant holds one struct that derives solana.Check, as in `Take(Take)`, or nothing"
+            if v.fields.len() != 1 || !v.positional { fail refused(v.name, wrong) }
+            let std.meta.TyNode.Named { def, .. } = std.meta.ty_node(s, v.fields[0].ty) else { fail refused(v.name, wrong) }
+            if !std.meta.has_impl(s, v.fields[0].ty) { fail refused(v.name, wrong) }
+            .Some(declared(s, def)?)
+        }
+        out.push(Choice { name: v.name, doc: v.doc, tag: tag.to_u8(), takes, ty: if v.fields.len() == 0 { .None } else { .Some(v.fields[0].ty) } })
+    }
+    out
+}
+
+/// Reads the tag, then loads the variant's struct from the rest of the data.
+priv fn dispatch_body(mut b: std.meta.Builder, s: std.meta.Schema, all: Vec<Choice>, context: std.meta.Expr) -> std.meta.Expr fails { std.meta.Refused } {
+    let error = std.meta.declared_use(s, "solana.ProgramError")?
+    let data_ty = used_ty(mut b, s, "solana.Data")?
+    let zero = std.meta.u64_lit(mut b, 0)
+    let one = std.meta.u64_lit(mut b, 1)
+    let whole = call(mut b, s, "solana.Context.data", [context])?
+    let steps: Vec<std.meta.Step> = []
+    let whole = bind(mut b, mut steps, "whole", data_ty, whole)
+    let len = call(mut b, s, "solana.Data.len", [whole])?
+    let refuse = std.meta.enum_unit(mut b, error, "InvalidInstructionData")
+    let nothing = std.meta.unit(mut b)
+    let empty = quote { $len == $zero }
+    let stop = std.meta.push_expr(mut b, std.meta.ExprNode.Fail { value: refuse })
+    steps.push(std.meta.Step.Do { expr: std.meta.if_expr(mut b, empty, stop, nothing) })
+    let after = call(mut b, s, "solana.Data.after", [whole, one])?
+    let rest = bind(mut b, mut steps, "rest", data_ty, after)
+    let arms: Vec<std.meta.MatchArm> = []
+    let target = s.target
+    for c in all {
+        let pat = std.meta.push_pat(mut b, std.meta.PatNode.Lit { lit: std.meta.Literal.U8 { value: c.tag } })
+        let value = match c.takes {
+            .Some(d) => {
+                let loaded = load_body(mut b, s, d, context, rest)?
+                std.meta.positional_variant(mut b, target, c.name, [std.meta.FieldInit { name: "0", value: loaded }])
+            }
+            .None => std.meta.enum_unit(mut b, target, c.name)
+        }
+        arms.push(std.meta.arm(mut b, pat, value))
+    }
+    let any = std.meta.wild_pat(mut b)
+    let refuse = std.meta.enum_unit(mut b, error, "InvalidInstructionData")
+    let stop = std.meta.push_expr(mut b, std.meta.ExprNode.Fail { value: refuse })
+    arms.push(std.meta.arm(mut b, any, stop))
+    let tag = call(mut b, s, "solana.Data.u8", [whole, zero])?
+    let chosen = std.meta.match_expr(mut b, tag, arms)
+    std.meta.seq(mut b, steps, chosen)
+}
+
+priv fn check_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let info = std.meta.def_info(s, s.target)
+    let b = std.meta.builder(s)
+    let context_ty = used_ty(mut b, s, "solana.Context")?
+    let data_ty = used_ty(mut b, s, "solana.Data")?
+    let self_ty = named_ty(mut b, s.target)
+    let context = std.meta.param(mut b, 0)
+    let params: Vec<std.meta.ParamSig> = [read_param("context", context_ty)]
+    let all: Vec<Declared> = []
+    let trait_def = s.trait_def
+    let (described, members, body): (Vec<std.meta.Expr>, std.meta.Expr, std.meta.Expr) = match info.shape {
+        std.meta.DefShape.Enum { linear: false, variants } => {
+            if info.type_args.len() != 0 || info.generic_path.len() != 0 { fail refused("", "solana.Check cannot be derived for a generic enum") }
+            let each = choices(s, variants)?
+            let parts: Vec<std.meta.Expr> = [std.meta.str_lit(mut b, "{${json_docs(info.doc)}\"instructions\":[")]
+            for i in 0..each.len() {
+                let c = each[i].clone()
+                let head = "${if i == 0 { "" } else { "," }}{\"name\":${json_text(snake(c.name))},\"discriminator\":[${c.tag}],"
+                if c.ty is .Some(ty) {
+                    parts.push(std.meta.str_lit(mut b, head))
+                    parts.push(quote { $trait_def.members::<$(ty)>() })
+                } else {
+                    parts.push(std.meta.str_lit(mut b, "$head${json_docs(c.doc)}\"accounts\":[],\"args\":[],\"types\":[]"))
+                }
+                parts.push(std.meta.str_lit(mut b, "}"))
+                if c.takes is .Some(d) { all.push(d.clone()) }
+            }
+            parts.push(std.meta.str_lit(mut b, "]}"))
+            (parts, std.meta.str_lit(mut b, ""), dispatch_body(mut b, s, each, context)?)
+        }
+        _ => {
+            let d = declared(s, s.target)?
+            all.push(d.clone())
+            params.push(read_param("data", data_ty))
+            let data = std.meta.param(mut b, 1)
+            let parts: Vec<std.meta.Expr> = [
+                std.meta.str_lit(mut b, "{\"instructions\":[{\"name\":${json_text(snake(info.name))},\"discriminator\":[],")
+                quote { $trait_def.members::<$(self_ty)>() }
+                std.meta.str_lit(mut b, "}]}")
+            ]
+            (parts, members_of(mut b, s, d)?, load_body(mut b, s, d, context, data)?)
+        }
+    }
+    let describe = text_of(mut b, s, described)?
+    let needs = load_needs(mut b, s, all)?
+    std.meta.items(b, [
+        std.meta.Item.Impl { trait_def: s.trait_def, self_type: self_ty, fns: [pure_fn("describe", describe), pure_fn("members", members)] },
+        std.meta.Item.Fn { name: "${info.name}.load", params, return_type: self_ty, needs, overflow: std.meta.OverflowMode.Default, body },
+    ])
+}
+
+@budget(max_steps: 20000000)
+pub fn derive_check(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { check_plan(s)? } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
+}

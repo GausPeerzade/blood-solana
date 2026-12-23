@@ -54,3 +54,23 @@ pub fn Accounts.next(mut w: Accounts) -> Account needs { Vm } fails { ProgramErr
     w.at = w.at + 8
     Account { at }
 }
+
+/// The first `count` accounts, once it is known that there are that many. Asking for one by its
+/// constant place costs one load, and nothing is checked again.
+@derive(Copy)
+pub struct AccountTable { priv at: u64, priv count: u64 }
+
+/// Fails when there are fewer than `count` accounts. More are allowed, and `Context.accounts` finds them.
+@inline
+@overflow(wrap)
+pub fn Context.table(c: Context, count: u64) -> AccountTable needs { Vm } fails { ProgramError } {
+    if c.account_count() < count { fail .NotEnoughAccountKeys }
+    AccountTable { at: c.accounts().at, count }
+}
+
+@inline
+@overflow(wrap)
+pub fn AccountTable.get(t: AccountTable, index: u64) -> Account needs { Vm } {
+    assert index < t.count
+    Account { at: Vm.load_u64(t.at + index * 8) }
+}

@@ -1,0 +1,8 @@
+Package {
+    name: "amm_app"
+    src: "."
+    entry: "amm_app.main"
+    caps: []
+    deps: [Dep { name: "solana", allow_ffi: true }, Dep { name: "amm", allow_ffi: true }]
+    ffi: Ffi { symbols: ["entrypoint"] }
+}

@@ -54,8 +54,8 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi } fails 
     if amount_out < least_out || amount_out == 0 { fail .Custom(1) }
 
     let tokens = solana.TokenProgram.load(token)?
-    solana.token_transfer_from(tokens, user_in, vault_in, user, amount_in)
-    solana.token_transfer_signed(tokens, vault_out, user_out, pool, amount_out, seeds)
+    tokens.transfer(user_in, vault_in, user, amount_in)
+    tokens.transfer_signed(vault_out, user_out, pool, amount_out, seeds)
 }
 
 @export("entrypoint")

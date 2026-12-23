@@ -10,9 +10,10 @@ macro_rules! sdk {
 }
 
 const SDK: &[(&str, &str)] = sdk! {
-    "account.blood" "address.blood" "context.blood" "error.blood" "invoke.blood" "live.blood" "log.blood"
-    "math.blood" "output.blood" "package.blood" "reader.blood" "scratch.blood" "sdk_tests.blood" "seeds.blood"
-    "sys.blood" "system.blood" "sysvar.blood" "token.blood" "vm.blood"
+    "account.blood" "address.blood" "check.blood" "context.blood" "derive_check.blood" "derive_layout.blood"
+    "error.blood" "invoke.blood" "layout.blood" "live.blood" "log.blood" "math.blood" "output.blood" "package.blood"
+    "reader.blood" "scratch.blood" "sdk_tests.blood" "seeds.blood" "sys.blood" "system.blood" "sysvar.blood"
+    "token.blood" "vm.blood"
 };
 const COUNTER: &str = include_str!("../../../programs/blood/counter/counter.blood");
 const PACKAGE: &str = include_str!("../../../programs/blood/counter/package.blood");

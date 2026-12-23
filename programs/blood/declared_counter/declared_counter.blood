@@ -1,0 +1,35 @@
+/// `counter` with its account declared. It runs the same cases, and costs the same.
+namespace declared_counter
+
+/// What the account holds.
+@derive(Copy, solana.Layout)
+pub struct Count { value: u64 }
+
+/// Adds one to the count.
+@derive(Copy, solana.Check)
+pub struct Increment {
+    @solana.Check(writable) counter: solana.State<Count>
+}
+
+@inline
+fn process(c: solana.Context) needs { solana.Vm } fails { solana.ProgramError } {
+    let data = Increment.load(c, c.data())?.counter.data()
+    let value = Count.read(data).value
+    if value == std.u64.MAX { fail .ArithmeticOverflow }
+    Count.write(data, Count { value: value + 1 })
+}
+
+@export("entrypoint")
+pub fn entrypoint(input: u64, ix: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { solana.Vm.Live } {
+            solana.status(try process(solana.Context.new(input, ix)))
+        }
+    }
+}
+
+/// Keeps `entrypoint` reachable: Blood 0.0.19 emits only what `main` reaches.
+pub fn main() -> u8 { entrypoint(0, 0).to_u8() }
+
+/// The program's interface, for tools.
+pub fn describe() -> str { Increment.describe() }

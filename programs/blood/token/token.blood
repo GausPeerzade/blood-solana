@@ -15,7 +15,7 @@ fn process(c: solana.Context) needs { solana.Vm, solana.Cpi } fails { solana.Pro
     if data.len() != 8 { fail .InvalidInstructionData }
     authority.require_signer()?
     let tokens = solana.TokenProgram.load(token)?
-    solana.token_transfer_from(tokens, from, to, authority, data.u64(0))
+    tokens.transfer(from, to, authority, data.u64(0))
 }
 
 @export("entrypoint")

@@ -1,0 +1,8 @@
+Package {
+    name: "escrow_app"
+    src: "."
+    entry: "escrow_app.main"
+    caps: []
+    deps: [Dep { name: "solana", allow_ffi: true }, Dep { name: "declared_escrow", allow_ffi: true }]
+    ffi: Ffi { symbols: ["entrypoint"] }
+}

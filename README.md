@@ -22,6 +22,29 @@ fn process(c: solana.Context) needs { solana.Vm } fails { solana.ProgramError } 
 `needs` lists the effects a function can have. This one can touch account memory, and could not log or
 call another program without saying so.
 
+Accounts and checks can also be declared, as in Anchor:
+
+```blood
+@derive(Copy, solana.Layout)
+pub struct Escrow { maker: solana.AddressRef, mint: solana.AddressRef, amount: u64, bump: u8 }
+
+@derive(Copy, solana.Check)
+pub struct Cancel {
+    @solana.Check(signer, writable) maker: solana.Account
+    @solana.Check(writable, seeds: "'escrow', maker", bump: "escrow.bump") escrow: solana.State<Escrow>
+    @solana.Check(writable, mint: "escrow.mint", authority: "escrow") vault: solana.TokenAccount
+    token: solana.TokenProgram
+}
+
+@derive(Copy, solana.Check)
+pub enum Instruction { Cancel(Cancel) }
+```
+
+`Instruction.load(context)?` then reads the tag and the accounts and runs every check. This costs
+about what writing the checks by hand does: the counter takes 29 units against the hand-written 28, and the
+escrow 3,751 against 3,725, with six more checks in a smaller program. A declaration that is misspelled, contradicts itself or trusts
+unchecked bytes stops the build. [sdk/check.blood](sdk/check.blood) lists what can be declared.
+
 ## Results
 
 Compute units for one successful instruction, measured in LiteSVM 0.18.5 with the same accounts and the
@@ -40,14 +63,14 @@ same test cases for every implementation. All rows, sizes, memory and build time
 | pda | finds the bump | 1,557 | 1,545 | 1,993 | 2,151 | +0.8% | 840 | 912 |
 | pda | checks a known bump | 1,562 | 1,547 | 1,992 | 2,170 | +1.0% | 840 | 912 |
 | cpi | transfers | 1,171 | 1,171 | 2,178 | 2,203 | +0.0% | 992 | 864 |
-| token | transfers | 1,115 | 1,119 | 2,454 | 3,904 | -0.4% | 1,160 | 1,072 |
+| token | transfers | 1,115 | 1,119 | 2,454 | 3,904 | -0.4% | 1,168 | 1,072 |
 | vault | deposits | 2,731 | 2,711 | 3,740 | 3,852 | +0.7% | 2,224 | 1,912 |
 | vault | withdraws | 1,384 | 1,360 | 3,749 | 3,884 | +1.8% | 2,224 | 1,912 |
-| escrow | settles | 3,727 | 3,688 | 8,922 | 13,177 | +1.1% | 4,768 | 4,112 |
+| escrow | settles | 3,725 | 3,688 | 8,922 | 13,177 | +1.0% | 4,768 | 4,112 |
 | amm | small swap | 2,582 | 2,530 | 7,003 | 10,836 | +2.1% | 5,544 | 6,288 |
 | amm | large reserves | 2,757 | 2,694 | 7,381 | 11,214 | +2.3% | 5,544 | 6,288 |
-| lending | a day below the kink | 793 | 748 | 3,051 | 3,288 | +6.0% | 6,416 | 6,768 |
-| lending | a week above the kink | 805 | 752 | 3,216 | 3,454 | +7.0% | 6,416 | 6,768 |
+| lending | a day below the kink | 789 | 748 | 3,051 | 3,288 | +5.5% | 6,376 | 6,768 |
+| lending | a week above the kink | 801 | 752 | 3,216 | 3,454 | +6.5% | 6,376 | 6,768 |
 
 Against hand-tuned Pinocchio, Blood is within 2.5% wherever a program calls another or derives an address,
 level on the plain transfer and slightly ahead on the token transfer. It costs 4 to 14% more where the
@@ -90,7 +113,10 @@ To deploy to a validator on your own machine, call the programs there and compar
 - `sdk/`: the Blood SDK
 - `crates/sbpf-build/`: Blood's LLVM IR to an sBPF v3 program
 - `crates/cli/`: the command-line tool, test runner and benchmark runner
-- `programs/blood/`: example programs, with `guards` and `probe` as regression tests
+- `programs/blood/`: example programs, with `guards`, `declared` and `probe` as regression tests, and
+  `declared_counter` and `declared_escrow` to compare declared accounts with hand-written checks
+- `programs/blood/{escrow_app,amm_app,lending_app}/`: an escrow, a pool and a reserve that can be set up and used
+  from start to finish, built on the programs above
 - `programs/{pinocchio,native,anchor}/`: the same programs for comparison
 - `baseline/`: one scalar Blood function inside a Pinocchio program, kept as a regression test
 - `patches/`: a native sBPF target for the Blood compiler

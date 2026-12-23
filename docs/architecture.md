@@ -100,15 +100,106 @@ An account is one pointer to the header the loader wrote. Nothing is parsed, cop
 - **Money.** `mul_div` keeps the full 128-bit product and says which way it rounds. `mul_div_by` does the same for a
   constant divisor, for less.
 
+### Declared accounts
+
+`@derive(solana.Check)` on a struct writes `T.load(context, data)`: it takes the accounts and data that the
+fields name, runs the checks that the attributes name, and gives the struct. On an enum it dispatches on
+the first data byte. `@derive(solana.Layout)` describes the data of an account, so that checks can name a
+stored field, as in `address: "escrow.maker"`. `sdk/check.blood` lists every check, its error and the fixed
+order.
+
+- **How.** Both are ordinary Blood derivers that run in the compiler and emit calls of the public SDK. A
+  trait's function cannot have effects in Blood, so each writes a free function (`T.load`, `T.read`,
+  `T.write`) next to its trait. The deriver of an enum writes the checks of each struct again, because it
+  cannot name a function that another derive wrote.
+- **Cost.** `declared_counter` and `declared_escrow` are `counter` and `escrow` with declarations, and run the
+  same cases. The counter takes 29 units against 28 and has the same size. The escrow takes 3,751 units
+  against 3,725 and 4,224 bytes against 4,768, and also checks six `writable` flags. All accounts are counted
+  at once, which makes it smaller. A `State` with a `bump` is checked by its hash. The enum disappears: the optimizer jumps from
+  the tag to the code of its variant.
+- **What can still cost.** A `seeds` without `bump` searches, at 1,500 units a try. `of` naming another account
+  than the last one with `seeds` builds the seeds twice. A field that is not used costs nothing, but its
+  checks run.
+- **Refusals.** What contradicts itself or cannot be trusted stops the build: bytes of an account whose owner
+  is not checked, a chosen bump for an account that is created, a name that is no field.
+  `scripts/refusals.py` holds one wrong declaration for each.
+- **Tests.** `programs/blood/declared` has one case for each check that fails when only that check is removed.
+
+`T.describe()` gives the same declaration to tools as JSON. It runs on the host only: nothing on chain calls
+it, so it is not in the image. A program shows its own as `pub fn describe() -> str` in its namespace. To
+read it, a tool needs a small hosted Blood program that depends on the package and prints
+`NAME.describe()`, in a workspace that holds copies of both (Blood refuses symbolic links).
+
+```
+{ "docs"?: [str], "instructions": [ {
+    "name": "take",                      snake case, from the variant, or from a struct used alone
+    "discriminator": [1],                the first data byte; empty for a struct used alone
+    "docs"?: [str],                      the struct's comment, or the variant's when it has no struct
+    "accounts": [ {
+        "name", "docs"?, "writable": bool, "signer": bool,
+        "address"?: base58,              a constant address
+        "pda"?: { "seeds": [ SEED ] },   without the bump
+        "relations"?: [name],            as in Anchor: these accounts store this one's address under its name
+        "checks": {                      everything declared, for tools that want more than Anchor's format has
+            "kind": "account" | "state" | "token_account" | "mint" | "program",
+            "type"?: layout name, "init"?: true, "len"?: int, "distinct"?: [name],
+            "program"?, "owner"?, "address"?, "mint"?, "authority"?, "bump"?: the text as declared
+        } } ],
+    "args": [ { "name", "type": "u8" | "u16" | "u32" | "u64" | "i64" | "pubkey" } ],
+    "types": [ { "name", "docs"?, "fields": [ { "name", "type" } ] } ]   layouts of its state accounts
+} ] }
+
+SEED = { "kind": "const", "value": [bytes] }
+     | { "kind": "account", "path": "maker" }
+     | { "kind": "account", "path": "escrow.maker", "account": "Escrow" }     or "account": "TokenAccount"
+     | { "kind": "arg", "path": "id" }
+     | { "kind": "program" }                                                  this program's address
+     | { "kind": "bytes", "path": "other", "offset": 8, "len": 32 }           bytes of a plain account
+```
+
+Names, flags, `address`, `relations` and the first four kinds of seed are written as an Anchor IDL writes
+them. The last two kinds have no Anchor form: leave out the `pda` there. The same layout can appear under
+several instructions.
+
 ### What the SDK does not do for you
 
-- It does not know which kind of account it is given. Store and check a tag when a program has several
-  kinds of the same length.
-- It accepts one account listed twice. Use `require_distinct` where two writes must not meet.
-- It cannot check that `require_owned_or_signed` is used where it is safe.
+- It does not know which kind of account it is given. Give each `Layout` a `kind`, or store and check a tag,
+  when a program has several kinds of the same length.
+- It accepts one account listed twice. Use `distinct`, or `require_distinct`, where two writes must not meet.
+- It cannot check that `require_owned_or_signed` is used where it is safe. Declared accounts use it only for
+  a `State`, whose owner they check first.
 - A bump from instruction data may be one of several valid ones. Store the one `find` gave.
 - It needs the features above, which mainnet has. On a cluster without the pointer table a program
   faults on its first account.
+
+## From benchmark to application
+
+`escrow`, `amm` and `lending` measure one instruction each, on state that the test runner writes. Three more
+programs add the instructions that create and end that state, dispatch on one byte, and declare every account:
+
+| Program | Instructions | Taken from the benchmark program | Left out |
+|---|---|---|---|
+| `escrow_app` | make, take, cancel | `declared_escrow.settle`, which moves the money and closes the accounts | Several escrows for one maker |
+| `amm_app` | create, add liquidity, swap, remove liquidity | `amm.swap_output`, the price | Fees for others than the holders of shares, closing a pool |
+| `lending_app` | init reserve, assess, update | `lending.assess`, the interest and the loan's check | Tokens: it keeps books on amounts and a price that the authority reports |
+
+None of them supports Token-2022. The package of a benchmark program is used as a library, and its own
+entrypoint is not emitted, because nothing the application's `main` reaches calls it.
+
+What they do about hostile input, each with a case that fails without it:
+
+- **An address that was sent lamports first** is topped up, allocated and assigned, not refused.
+- **Initializing twice** fails with `AccountAlreadyInitialized`, for every account that is created.
+- **Look-alikes.** The state stores the addresses of its vaults and mint of shares. An account of the same mint
+  and owner at another address is refused; in an escrow it would strand what the real vault holds.
+- **Terms that change under way.** The taker of an escrow gives the least to get and the most to pay, because a
+  maker can cancel and make it again at another price. Deposits, withdrawals and swaps have limits too.
+- **Rounding** goes against the caller: deposits pay up, and withdrawals, shares and swaps get down. An
+  amount that rounds to 0 is refused.
+- **Tokens sent to a pool's vaults** to make later deposits round to nothing: 1,000 shares belong to nobody,
+  so nearly all of it would go to them.
+- **Interest skipped by an update.** The authority of a reserve can only report new amounts in the second in
+  which interest was brought up to date.
 
 ## Checks on every build
 
@@ -130,7 +221,8 @@ and hostile accounts, and `probe` the operations the pipeline must translate.
 
 `scripts/localnet.sh` deploys through the real loader to a validator on this machine, with mainnet's
 active features, calls the programs whose accounts a client can create, and requires the same results and
-compute units as LiteSVM.
+compute units as LiteSVM. There `escrow_app`, `amm_app` and `lending_app` run from their first instruction to
+their last, on accounts that only their own instructions made.
 
 ## Known limits
 

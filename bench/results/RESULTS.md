@@ -6,134 +6,134 @@ Written by `blood-solana benchmark`; every number was measured in that run. See 
 
 | Implementation | Case | CU | Own instructions | Memory written (stack + heap) | Program bytes | Instructions | sBPF | Rebuild ms |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| Rust, inline | adds one | 43 | 43 | 8 (8 + 0) | 3528 | 324 | v0 | 145 |
-| Rust, external | adds one | 50 | 50 | 8 (8 + 0) | 3584 | 331 | v0 | 155 |
-| Blood, external | adds one | 50 | 50 | 8 (8 + 0) | 3584 | 331 | v0 | 143 |
+| Rust, inline | adds one | 43 | 43 | 8 (8 + 0) | 3528 | 324 | v0 | 138 |
+| Rust, external | adds one | 50 | 50 | 8 (8 + 0) | 3584 | 331 | v0 | 136 |
+| Blood, external | adds one | 50 | 50 | 8 (8 + 0) | 3584 | 331 | v0 | 135 |
 
 ## noop
 
 | Implementation | Case | CU | Own instructions | Memory written (stack + heap) | Program bytes | Instructions | sBPF | Rebuild ms |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| Blood | does nothing | 2 | 2 | 0 (0 + 0) | 200 | 2 | v3 | 818 |
-| Pinocchio | does nothing | 2 | 2 | 0 (0 + 0) | 200 | 2 | v3 | 118 |
-| Native Rust | does nothing | 236 | 236 | 224 (96 + 128) | 7736 | 771 | v3 | 470 |
-| Anchor | does nothing | 364 | 264 | 232 (104 + 128) | 30712 | 3063 | v3 | 446 |
+| Blood | does nothing | 2 | 2 | 0 (0 + 0) | 200 | 2 | v3 | 924 |
+| Pinocchio | does nothing | 2 | 2 | 0 (0 + 0) | 200 | 2 | v3 | 116 |
+| Native Rust | does nothing | 236 | 236 | 224 (96 + 128) | 7736 | 771 | v3 | 287 |
+| Anchor | does nothing | 364 | 264 | 232 (104 + 128) | 30712 | 3063 | v3 | 435 |
 
 ## counter
 
 | Implementation | Case | CU | Own instructions | Memory written (stack + heap) | Program bytes | Instructions | sBPF | Rebuild ms |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| Blood | adds one | 28 | 28 | 0 (0 + 0) | 496 | 34 | v3 | 821 |
-| Pinocchio | adds one | 27 | 27 | 0 (0 + 0) | 504 | 35 | v3 | 122 |
-| Native Rust | adds one | 283 | 283 | 224 (96 + 128) | 8240 | 828 | v3 | 298 |
-| Anchor | adds one | 1039 | 919 | 520 (344 + 176) | 89808 | 8623 | v3 | 639 |
+| Blood | adds one | 28 | 28 | 0 (0 + 0) | 496 | 34 | v3 | 906 |
+| Pinocchio | adds one | 27 | 27 | 0 (0 + 0) | 504 | 35 | v3 | 121 |
+| Native Rust | adds one | 283 | 283 | 224 (96 + 128) | 8240 | 828 | v3 | 289 |
+| Anchor | adds one | 1039 | 919 | 520 (344 + 176) | 89808 | 8623 | v3 | 610 |
 
 ## arithmetic
 
 | Implementation | Case | CU | Own instructions | Memory written (stack + heap) | Program bytes | Instructions | sBPF | Rebuild ms |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| Blood | ten rounds | 202 | 102 | 8 (0 + 8) | 728 | 62 | v3 | 888 |
-| Blood | a thousand rounds | 8122 | 8022 | 8 (0 + 8) | 728 | 62 | v3 | 888 |
-| Pinocchio | ten rounds | 190 | 90 | 8 (8 + 0) | 1000 | 97 | v3 | 127 |
-| Pinocchio | a thousand rounds | 7120 | 7020 | 8 (8 + 0) | 1000 | 97 | v3 | 127 |
-| Pinocchio, plain checked_mul | ten rounds | 695 | 595 | 16 (16 + 0) | 872 | 82 | v3 | 126 |
-| Pinocchio, plain checked_mul | a thousand rounds | 58115 | 58015 | 16 (16 + 0) | 872 | 82 | v3 | 126 |
-| Native Rust | ten rounds | 718 | 618 | 56 (56 + 0) | 8584 | 874 | v3 | 292 |
-| Native Rust | a thousand rounds | 57148 | 57048 | 56 (56 + 0) | 8584 | 874 | v3 | 292 |
-| Anchor | ten rounds | 860 | 660 | 64 (48 + 16) | 80328 | 7527 | v3 | 509 |
-| Anchor | a thousand rounds | 57290 | 57090 | 64 (48 + 16) | 80328 | 7527 | v3 | 509 |
+| Blood | ten rounds | 202 | 102 | 8 (0 + 8) | 728 | 62 | v3 | 924 |
+| Blood | a thousand rounds | 8122 | 8022 | 8 (0 + 8) | 728 | 62 | v3 | 924 |
+| Pinocchio | ten rounds | 190 | 90 | 8 (8 + 0) | 1000 | 97 | v3 | 126 |
+| Pinocchio | a thousand rounds | 7120 | 7020 | 8 (8 + 0) | 1000 | 97 | v3 | 126 |
+| Pinocchio, plain checked_mul | ten rounds | 695 | 595 | 16 (16 + 0) | 872 | 82 | v3 | 138 |
+| Pinocchio, plain checked_mul | a thousand rounds | 58115 | 58015 | 16 (16 + 0) | 872 | 82 | v3 | 138 |
+| Native Rust | ten rounds | 718 | 618 | 56 (56 + 0) | 8584 | 874 | v3 | 302 |
+| Native Rust | a thousand rounds | 57148 | 57048 | 56 (56 + 0) | 8584 | 874 | v3 | 302 |
+| Anchor | ten rounds | 860 | 660 | 64 (48 + 16) | 80328 | 7527 | v3 | 510 |
+| Anchor | a thousand rounds | 57290 | 57090 | 64 (48 + 16) | 80328 | 7527 | v3 | 510 |
 
 ## accounts
 
 | Implementation | Case | CU | Own instructions | Memory written (stack + heap) | Program bytes | Instructions | sBPF | Rebuild ms |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| Blood | five accounts | 193 | 93 | 8 (0 + 8) | 456 | 33 | v3 | 805 |
-| Blood | eleven accounts | 292 | 192 | 8 (0 + 8) | 456 | 33 | v3 | 805 |
-| Pinocchio | five accounts | 181 | 81 | 8 (8 + 0) | 424 | 30 | v3 | 125 |
-| Pinocchio | eleven accounts | 259 | 159 | 8 (8 + 0) | 424 | 30 | v3 | 125 |
-| Native Rust | five accounts | 1234 | 1134 | 712 (104 + 608) | 11360 | 1184 | v3 | 292 |
-| Native Rust | eleven accounts | 2527 | 2427 | 1432 (104 + 1328) | 11360 | 1184 | v3 | 292 |
-| Anchor | five accounts | 1370 | 1170 | 720 (104 + 616) | 31664 | 3144 | v3 | 436 |
-| Anchor | eleven accounts | 2652 | 2452 | 1440 (104 + 1336) | 31664 | 3144 | v3 | 436 |
+| Blood | five accounts | 193 | 93 | 8 (0 + 8) | 456 | 33 | v3 | 921 |
+| Blood | eleven accounts | 292 | 192 | 8 (0 + 8) | 456 | 33 | v3 | 921 |
+| Pinocchio | five accounts | 181 | 81 | 8 (8 + 0) | 424 | 30 | v3 | 122 |
+| Pinocchio | eleven accounts | 259 | 159 | 8 (8 + 0) | 424 | 30 | v3 | 122 |
+| Native Rust | five accounts | 1234 | 1134 | 712 (104 + 608) | 11360 | 1184 | v3 | 299 |
+| Native Rust | eleven accounts | 2527 | 2427 | 1432 (104 + 1328) | 11360 | 1184 | v3 | 299 |
+| Anchor | five accounts | 1370 | 1170 | 720 (104 + 616) | 31664 | 3144 | v3 | 439 |
+| Anchor | eleven accounts | 2652 | 2452 | 1440 (104 + 1336) | 31664 | 3144 | v3 | 439 |
 
 ## pda
 
 | Implementation | Case | CU | Own instructions | Memory written (stack + heap) | Program bytes | Instructions | sBPF | Rebuild ms |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| Blood | finds the bump | 1557 | 57 | 48 (0 + 48) | 840 | 77 | v3 | 812 |
-| Blood | checks a known bump | 1562 | 62 | 72 (0 + 72) | 840 | 77 | v3 | 812 |
-| Pinocchio | finds the bump | 1545 | 45 | 32 (32 + 0) | 912 | 87 | v3 | 126 |
-| Pinocchio | checks a known bump | 1547 | 47 | 48 (48 + 0) | 912 | 87 | v3 | 126 |
-| Native Rust | finds the bump | 1993 | 493 | 408 (160 + 248) | 8880 | 884 | v3 | 290 |
-| Native Rust | checks a known bump | 1992 | 492 | 392 (144 + 248) | 8880 | 884 | v3 | 290 |
-| Anchor | finds the bump | 2151 | 551 | 488 (240 + 248) | 83696 | 7860 | v3 | 549 |
-| Anchor | checks a known bump | 2170 | 570 | 544 (296 + 248) | 83696 | 7860 | v3 | 549 |
+| Blood | finds the bump | 1557 | 57 | 48 (0 + 48) | 840 | 77 | v3 | 921 |
+| Blood | checks a known bump | 1562 | 62 | 72 (0 + 72) | 840 | 77 | v3 | 921 |
+| Pinocchio | finds the bump | 1545 | 45 | 32 (32 + 0) | 912 | 87 | v3 | 123 |
+| Pinocchio | checks a known bump | 1547 | 47 | 48 (48 + 0) | 912 | 87 | v3 | 123 |
+| Native Rust | finds the bump | 1993 | 493 | 408 (160 + 248) | 8880 | 884 | v3 | 291 |
+| Native Rust | checks a known bump | 1992 | 492 | 392 (144 + 248) | 8880 | 884 | v3 | 291 |
+| Anchor | finds the bump | 2151 | 551 | 488 (240 + 248) | 83696 | 7860 | v3 | 556 |
+| Anchor | checks a known bump | 2170 | 570 | 544 (296 + 248) | 83696 | 7860 | v3 | 556 |
 
 ## cpi
 
 | Implementation | Case | CU | Own instructions | Memory written (stack + heap) | Program bytes | Instructions | sBPF | Rebuild ms |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| Blood | transfers | 1171 | 75 | 176 (0 + 176) | 992 | 83 | v3 | 811 |
-| Pinocchio | transfers | 1171 | 75 | 168 (168 + 0) | 864 | 81 | v3 | 127 |
-| Native Rust | transfers | 2178 | 1072 | 952 (432 + 520) | 48384 | 4898 | v3 | 400 |
-| Anchor | transfers | 2203 | 1007 | 896 (448 + 448) | 100760 | 9642 | v3 | 588 |
+| Blood | transfers | 1171 | 75 | 176 (0 + 176) | 992 | 83 | v3 | 920 |
+| Pinocchio | transfers | 1171 | 75 | 168 (168 + 0) | 864 | 81 | v3 | 130 |
+| Native Rust | transfers | 2178 | 1072 | 952 (432 + 520) | 48384 | 4898 | v3 | 406 |
+| Anchor | transfers | 2203 | 1007 | 896 (448 + 448) | 100760 | 9642 | v3 | 590 |
 
 ## token
 
 | Implementation | Case | CU | Own instructions | Memory written (stack + heap) | Program bytes | Instructions | sBPF | Rebuild ms |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| Blood | transfers | 1115 | 93 | 232 (0 + 232) | 1160 | 100 | v3 | 858 |
-| Pinocchio | transfers | 1119 | 97 | 232 (232 + 0) | 1072 | 103 | v3 | 134 |
-| Native Rust | transfers | 2454 | 1411 | 1136 (424 + 712) | 13176 | 1380 | v3 | 323 |
-| Anchor | transfers | 3904 | 2712 | 2072 (1384 + 688) | 100968 | 9858 | v3 | 714 |
+| Blood | transfers | 1115 | 93 | 232 (0 + 232) | 1168 | 101 | v3 | 1027 |
+| Pinocchio | transfers | 1119 | 97 | 232 (232 + 0) | 1072 | 103 | v3 | 154 |
+| Native Rust | transfers | 2454 | 1411 | 1136 (424 + 712) | 13176 | 1380 | v3 | 398 |
+| Anchor | transfers | 3904 | 2712 | 2072 (1384 + 688) | 100968 | 9858 | v3 | 772 |
 
 ## vault
 
 | Implementation | Case | CU | Own instructions | Memory written (stack + heap) | Program bytes | Instructions | sBPF | Rebuild ms |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| Blood | deposits | 2731 | 135 | 272 (24 + 248) | 2224 | 236 | v3 | 836 |
-| Blood | withdraws | 1384 | 141 | 328 (32 + 296) | 2224 | 236 | v3 | 836 |
-| Pinocchio | deposits | 2711 | 115 | 248 (248 + 0) | 1912 | 209 | v3 | 136 |
-| Pinocchio | withdraws | 1360 | 117 | 264 (264 + 0) | 1912 | 209 | v3 | 136 |
-| Native Rust | deposits | 3740 | 1134 | 1032 (512 + 520) | 50072 | 5083 | v3 | 427 |
-| Native Rust | withdraws | 3749 | 1143 | 1056 (536 + 520) | 50072 | 5083 | v3 | 427 |
-| Anchor | deposits | 3852 | 1136 | 1064 (616 + 448) | 105320 | 10147 | v3 | 605 |
-| Anchor | withdraws | 3884 | 1168 | 1168 (720 + 448) | 105320 | 10147 | v3 | 605 |
+| Blood | deposits | 2731 | 135 | 272 (24 + 248) | 2224 | 236 | v3 | 1148 |
+| Blood | withdraws | 1384 | 141 | 328 (32 + 296) | 2224 | 236 | v3 | 1148 |
+| Pinocchio | deposits | 2711 | 115 | 248 (248 + 0) | 1912 | 209 | v3 | 143 |
+| Pinocchio | withdraws | 1360 | 117 | 264 (264 + 0) | 1912 | 209 | v3 | 143 |
+| Native Rust | deposits | 3740 | 1134 | 1032 (512 + 520) | 50072 | 5083 | v3 | 530 |
+| Native Rust | withdraws | 3749 | 1143 | 1056 (536 + 520) | 50072 | 5083 | v3 | 530 |
+| Anchor | deposits | 3852 | 1136 | 1064 (616 + 448) | 105320 | 10147 | v3 | 647 |
+| Anchor | withdraws | 3884 | 1168 | 1168 (720 + 448) | 105320 | 10147 | v3 | 647 |
 
 ## escrow
 
 | Implementation | Case | CU | Own instructions | Memory written (stack + heap) | Program bytes | Instructions | sBPF | Rebuild ms |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| Blood | settles | 3727 | 472 | 424 (72 + 352) | 4768 | 531 | v3 | 923 |
-| Pinocchio | settles | 3688 | 433 | 432 (432 + 0) | 4112 | 456 | v3 | 153 |
-| Native Rust | settles | 8922 | 4151 | 2640 (1016 + 1624) | 26952 | 2993 | v3 | 399 |
-| Anchor | settles | 13177 | 8239 | 4152 (2544 + 1608) | 120248 | 12093 | v3 | 821 |
+| Blood | settles | 3725 | 470 | 424 (72 + 352) | 4768 | 531 | v3 | 998 |
+| Pinocchio | settles | 3688 | 433 | 432 (432 + 0) | 4112 | 456 | v3 | 154 |
+| Native Rust | settles | 8922 | 4151 | 2640 (1016 + 1624) | 26952 | 2993 | v3 | 397 |
+| Anchor | settles | 13177 | 8239 | 4152 (2544 + 1608) | 120248 | 12093 | v3 | 822 |
 
 ## amm
 
 | Implementation | Case | CU | Own instructions | Memory written (stack + heap) | Program bytes | Instructions | sBPF | Rebuild ms |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| Blood | small swap | 2582 | 407 | 464 (128 + 336) | 5544 | 616 | v3 | 911 |
-| Blood | large reserves | 2757 | 582 | 480 (144 + 336) | 5544 | 616 | v3 | 911 |
-| Pinocchio | small swap | 2530 | 355 | 392 (392 + 0) | 6288 | 677 | v3 | 158 |
-| Pinocchio | large reserves | 2694 | 519 | 400 (400 + 0) | 6288 | 677 | v3 | 158 |
-| Native Rust | small swap | 7003 | 3397 | 2040 (744 + 1296) | 24936 | 2797 | v3 | 360 |
-| Native Rust | large reserves | 7381 | 3775 | 2048 (752 + 1296) | 24936 | 2797 | v3 | 360 |
-| Anchor | small swap | 10836 | 6992 | 3448 (2104 + 1344) | 117584 | 11807 | v3 | 793 |
-| Anchor | large reserves | 11214 | 7370 | 3464 (2120 + 1344) | 117584 | 11807 | v3 | 793 |
+| Blood | small swap | 2582 | 407 | 464 (128 + 336) | 5544 | 616 | v3 | 988 |
+| Blood | large reserves | 2757 | 582 | 480 (144 + 336) | 5544 | 616 | v3 | 988 |
+| Pinocchio | small swap | 2530 | 355 | 392 (392 + 0) | 6288 | 677 | v3 | 157 |
+| Pinocchio | large reserves | 2694 | 519 | 400 (400 + 0) | 6288 | 677 | v3 | 157 |
+| Native Rust | small swap | 7003 | 3397 | 2040 (744 + 1296) | 24936 | 2797 | v3 | 398 |
+| Native Rust | large reserves | 7381 | 3775 | 2048 (752 + 1296) | 24936 | 2797 | v3 | 398 |
+| Anchor | small swap | 10836 | 6992 | 3448 (2104 + 1344) | 117584 | 11807 | v3 | 794 |
+| Anchor | large reserves | 11214 | 7370 | 3464 (2120 + 1344) | 117584 | 11807 | v3 | 794 |
 
 ## lending
 
 | Implementation | Case | CU | Own instructions | Memory written (stack + heap) | Program bytes | Instructions | sBPF | Rebuild ms |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| Blood | a day below the kink | 793 | 583 | 80 (40 + 40) | 6416 | 722 | v3 | 905 |
-| Blood | a week above the kink | 805 | 595 | 80 (40 + 40) | 6416 | 722 | v3 | 905 |
-| Pinocchio | a day below the kink | 748 | 538 | 56 (56 + 0) | 6768 | 738 | v3 | 160 |
-| Pinocchio | a week above the kink | 752 | 542 | 56 (56 + 0) | 6768 | 738 | v3 | 160 |
-| Native Rust | a day below the kink | 3051 | 2841 | 488 (360 + 128) | 19208 | 2106 | v3 | 318 |
-| Native Rust | a week above the kink | 3216 | 3006 | 488 (360 + 128) | 19208 | 2106 | v3 | 318 |
-| Anchor | a day below the kink | 3288 | 2938 | 520 (384 + 136) | 95376 | 9215 | v3 | 582 |
-| Anchor | a week above the kink | 3454 | 3104 | 520 (384 + 136) | 95376 | 9215 | v3 | 582 |
+| Blood | a day below the kink | 789 | 579 | 80 (40 + 40) | 6376 | 717 | v3 | 989 |
+| Blood | a week above the kink | 801 | 591 | 80 (40 + 40) | 6376 | 717 | v3 | 989 |
+| Pinocchio | a day below the kink | 748 | 538 | 56 (56 + 0) | 6768 | 738 | v3 | 150 |
+| Pinocchio | a week above the kink | 752 | 542 | 56 (56 + 0) | 6768 | 738 | v3 | 150 |
+| Native Rust | a day below the kink | 3051 | 2841 | 488 (360 + 128) | 19208 | 2106 | v3 | 325 |
+| Native Rust | a week above the kink | 3216 | 3006 | 488 (360 + 128) | 19208 | 2106 | v3 | 325 |
+| Anchor | a day below the kink | 3288 | 2938 | 520 (384 + 136) | 95376 | 9215 | v3 | 617 |
+| Anchor | a week above the kink | 3454 | 3104 | 520 (384 + 136) | 95376 | 9215 | v3 | 617 |
 
 ## Cases an implementation answers differently
 

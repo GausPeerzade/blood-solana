@@ -94,8 +94,40 @@ pub fn Account.require_distinct(a: Account, b: Account) fails { ProgramError } {
     if a.at == b.at { fail .InvalidArgument }
 }
 
+/// Whether both are the same account, listed twice.
+@inline
+pub fn Account.same(a: Account, b: Account) -> bool { a.at == b.at }
+
+/// Fails unless `a` is the program at `program`.
+@inline
+pub fn Account.require_program(a: Account, program: Address) needs { Vm } fails { ProgramError } {
+    if !a.address().is(program) { fail .IncorrectProgramId }
+}
+
+/// Fails unless nothing was created at the address of `a` yet. It may hold lamports: anyone can send
+/// some to an address before it exists.
+@inline
+pub fn Account.require_vacant(a: Account) needs { Vm } fails { ProgramError } {
+    if a.data_len() != 0 || !a.owner().is(SYSTEM_PROGRAM) { fail .AccountAlreadyInitialized }
+}
+
 @inline
 pub fn Data.len(d: Data) -> u64 { d.len }
+
+/// The same instruction data, once it is known to be exactly `len` bytes.
+@inline
+pub fn Data.exact(d: Data, len: u64) -> Data fails { ProgramError } {
+    if d.len != len { fail .InvalidInstructionData }
+    Data { at: d.at, len }
+}
+
+/// Everything after the first `off` bytes. Traps when there are fewer.
+@inline
+@overflow(wrap)
+pub fn Data.after(d: Data, off: u64) -> Data {
+    assert off <= d.len
+    Data { at: d.at + off, len: d.len - off }
+}
 
 /// The address of `size` bytes at `off`, or a trap when they are not all inside the data.
 @inline
@@ -114,6 +146,8 @@ pub fn Data.u32(d: Data, off: u64) -> u32 needs { Vm } { Vm.load_u32(data_slot(d
 @inline
 pub fn Data.u64(d: Data, off: u64) -> u64 needs { Vm } { Vm.load_u64(data_slot(d, off, 8)) }
 @inline
+pub fn Data.i64(d: Data, off: u64) -> i64 needs { Vm } { d.u64(off).to_i64() }
+@inline
 pub fn Data.address(d: Data, off: u64) -> AddressRef { AddressRef { at: data_slot(d, off, 32) } }
 @inline
 pub fn Data.set_u8(d: Data, off: u64, value: u8) needs { Vm } { Vm.store_u8(data_slot(d, off, 1), value) }
@@ -123,6 +157,8 @@ pub fn Data.set_u16(d: Data, off: u64, value: u16) needs { Vm } { Vm.store_u16(d
 pub fn Data.set_u32(d: Data, off: u64, value: u32) needs { Vm } { Vm.store_u32(data_slot(d, off, 4), value) }
 @inline
 pub fn Data.set_u64(d: Data, off: u64, value: u64) needs { Vm } { Vm.store_u64(data_slot(d, off, 8), value) }
+@inline
+pub fn Data.set_i64(d: Data, off: u64, value: i64) needs { Vm } { d.set_u64(off, value.to_u64()) }
 
 @inline
 @overflow(wrap)

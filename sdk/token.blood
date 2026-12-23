@@ -20,22 +20,48 @@ pub fn TokenAccount.load(a: Account) -> TokenAccount needs { Vm } fails { Progra
 pub fn TokenAccount.mint(t: TokenAccount) -> AddressRef { t.data.address(0) }
 @inline
 pub fn TokenAccount.owner(t: TokenAccount) -> AddressRef { t.data.address(32) }
+/// The balance now: a call that moves tokens changes it.
 @inline
 pub fn TokenAccount.amount(t: TokenAccount) -> u64 needs { Vm } { t.data.u64(64) }
-
-/// The SPL Token program, by an account whose address was checked. Check it once, before the first call.
-@derive(Copy)
-pub struct TokenProgram { priv account: Account }
-
 @inline
-pub fn TokenProgram.load(a: Account) -> TokenProgram needs { Vm } fails { ProgramError } {
-    if !a.address().is(TOKEN_PROGRAM) { fail .IncorrectProgramId }
-    TokenProgram { account: a }
+@overflow(wrap)
+pub fn TokenAccount.account(t: TokenAccount) -> Account { Account { at: t.data.at - 88 } }
+@inline
+pub fn TokenAccount.address(t: TokenAccount) -> AddressRef { t.account().address() }
+
+/// An SPL mint whose owner program, length and state were checked.
+@derive(Copy)
+pub struct Mint { priv data: Data }
+
+/// Reads `a` as a mint. Fails unless the SPL Token program owns it and it is initialized.
+@inline
+pub fn Mint.load(a: Account) -> Mint needs { Vm } fails { ProgramError } {
+    if !a.owner().is(TOKEN_PROGRAM) { fail .InvalidAccountOwner }
+    let data = a.data_exact(82)?
+    if data.u8(45) == 0 { fail .UninitializedAccount }
+    Mint { data }
 }
 
 @inline
-priv fn token_transfer(program: TokenProgram, from: Account, to: Account, authority: Account, amount: u64) -> Invoke needs { Vm } {
-    let c = Invoke.new(program.account)
+@overflow(wrap)
+pub fn Mint.account(m: Mint) -> Account { Account { at: m.data.at - 88 } }
+@inline
+pub fn Mint.address(m: Mint) -> AddressRef { m.account().address() }
+/// The tokens in existence now.
+@inline
+pub fn Mint.supply(m: Mint) -> u64 needs { Vm } { m.data.u64(36) }
+@inline
+pub fn Mint.decimals(m: Mint) -> u8 needs { Vm } { m.data.u8(44) }
+
+/// Fails unless `authority` may mint. A mint whose supply is fixed has none.
+@inline
+pub fn Mint.require_authority(m: Mint, authority: AddressRef) needs { Vm } fails { ProgramError } {
+    if m.data.u32(0) != 1 || !m.data.address(4).same(authority) { fail .InvalidAccountOwner }
+}
+
+@inline
+priv fn token_transfer_call(program: Account, from: Account, to: Account, authority: Account, amount: u64) -> Invoke needs { Vm } {
+    let c = Invoke.new(program)
     invoke_account(mut c, from, .Write)
     invoke_account(mut c, to, .Write)
     invoke_account(mut c, authority, .Sign)
@@ -44,26 +70,136 @@ priv fn token_transfer(program: TokenProgram, from: Account, to: Account, author
     c
 }
 
+@inline
+priv fn token_transfer(program: Account, from: Account, to: Account, authority: Account, amount: u64) -> Invoke needs { Vm } fails { ProgramError } {
+    if !program.address().is(TOKEN_PROGRAM) { fail .IncorrectProgramId }
+    let c = Invoke.new(program)
+    invoke_account(mut c, from, .Write)
+    invoke_account(mut c, to, .Write)
+    invoke_account(mut c, authority, .Sign)
+    invoke_u8(mut c, 3)
+    invoke_u64(mut c, amount)
+    c
+}
+
+@inline
+priv fn token_close(program: Account, account: Account, to: Account, authority: Account) -> Invoke needs { Vm } {
+    let c = Invoke.new(program)
+    invoke_account(mut c, account, .Write)
+    invoke_account(mut c, to, .Write)
+    invoke_account(mut c, authority, .Sign)
+    invoke_u8(mut c, 9)
+    c
+}
+
 /// Moves tokens; `authority` signed the transaction.
 @inline
-pub fn token_transfer_from(program: TokenProgram, from: Account, to: Account, authority: Account, amount: u64) needs { Vm, Cpi } {
-    token_transfer(program, from, to, authority, amount).call()
+pub fn token_transfer_from(program: Account, from: Account, to: Account, authority: Account, amount: u64) needs { Vm, Cpi } fails { ProgramError } {
+    token_transfer(program, from, to, authority, amount)?.call()
 }
 
 /// Moves tokens; `authority` is the address `seeds` give under this program.
 @inline
-pub fn token_transfer_signed(program: TokenProgram, from: Account, to: Account, authority: Account, amount: u64, seeds: Seeds) needs { Vm, Cpi } {
-    token_transfer(program, from, to, authority, amount).call_signed(seeds)
+pub fn token_transfer_signed(program: Account, from: Account, to: Account, authority: Account, amount: u64, seeds: Seeds) needs { Vm, Cpi } fails { ProgramError } {
+    token_transfer(program, from, to, authority, amount)?.call_signed(seeds)
 }
 
 /// Closes an empty token account and sends its lamports to `to`; `authority` is the address
 /// `seeds` give.
 @inline
-pub fn token_close_signed(program: TokenProgram, account: Account, to: Account, authority: Account, seeds: Seeds) needs { Vm, Cpi } {
-    let c = Invoke.new(program.account)
+pub fn token_close_signed(program: Account, account: Account, to: Account, authority: Account, seeds: Seeds) needs { Vm, Cpi } fails { ProgramError } {
+    if !program.address().is(TOKEN_PROGRAM) { fail .IncorrectProgramId }
+    let c = Invoke.new(program)
     invoke_account(mut c, account, .Write)
     invoke_account(mut c, to, .Write)
     invoke_account(mut c, authority, .Sign)
     invoke_u8(mut c, 9)
     c.call_signed(seeds)
+}
+
+/// The SPL Token program, once its address was checked. Its calls do not check it again. If the token
+/// program refuses a call, the transaction fails; there is no error to handle.
+@derive(Copy)
+pub struct TokenProgram { priv account: Account }
+
+@inline
+pub fn TokenProgram.load(a: Account) -> TokenProgram needs { Vm } fails { ProgramError } {
+    a.require_program(TOKEN_PROGRAM)?
+    TokenProgram { account: a }
+}
+
+@inline
+pub fn TokenProgram.account(p: TokenProgram) -> Account { p.account }
+
+/// Moves tokens; `authority` signed the transaction.
+@inline
+pub fn TokenProgram.transfer(p: TokenProgram, from: Account, to: Account, authority: Account, amount: u64) needs { Vm, Cpi } {
+    token_transfer_call(p.account, from, to, authority, amount).call()
+}
+
+/// Moves tokens; `authority` is the address `seeds` give under this program.
+@inline
+pub fn TokenProgram.transfer_signed(p: TokenProgram, from: Account, to: Account, authority: Account, amount: u64, seeds: Seeds) needs { Vm, Cpi } {
+    token_transfer_call(p.account, from, to, authority, amount).call_signed(seeds)
+}
+
+/// Closes an empty token account and sends its lamports to `to`; `authority` is the address
+/// `seeds` give.
+@inline
+pub fn TokenProgram.close_signed(p: TokenProgram, account: Account, to: Account, authority: Account, seeds: Seeds) needs { Vm, Cpi } {
+    token_close(p.account, account, to, authority).call_signed(seeds)
+}
+
+/// Makes new tokens of `mint` in `to`; the mint's `authority` is the address `seeds` give.
+@inline
+pub fn TokenProgram.mint_to_signed(p: TokenProgram, mint: Account, to: Account, authority: Account, amount: u64, seeds: Seeds) needs { Vm, Cpi } {
+    let c = Invoke.new(p.account)
+    invoke_account(mut c, mint, .Write)
+    invoke_account(mut c, to, .Write)
+    invoke_account(mut c, authority, .Sign)
+    invoke_u8(mut c, 7)
+    invoke_u64(mut c, amount)
+    c.call_signed(seeds)
+}
+
+/// Destroys tokens in `from`; `authority` signed the transaction.
+@inline
+pub fn TokenProgram.burn(p: TokenProgram, from: Account, mint: Account, authority: Account, amount: u64) needs { Vm, Cpi } {
+    let c = Invoke.new(p.account)
+    invoke_account(mut c, from, .Write)
+    invoke_account(mut c, mint, .Write)
+    invoke_account(mut c, authority, .Sign)
+    invoke_u8(mut c, 8)
+    invoke_u64(mut c, amount)
+    c.call()
+}
+
+/// The data bytes of a token account and of a mint.
+pub const TOKEN_ACCOUNT_LEN: u64 = 165
+pub const MINT_LEN: u64 = 82
+
+/// Creates the token account at the address `seeds` give, for tokens of `mint` that `authority` may move.
+/// The token program checks that `mint` is a mint.
+@inline
+pub fn TokenProgram.create_account_signed(p: TokenProgram, system: SystemProgram, payer: Account, account: Account, mint: Account, authority: Address, seeds: Seeds) needs { Vm, Cpi, Sysvar } fails { ProgramError } {
+    system.create_signed(payer, account, rent_exempt(TOKEN_ACCOUNT_LEN)?, TOKEN_ACCOUNT_LEN, TOKEN_PROGRAM, seeds)?
+    let c = Invoke.new(p.account)
+    invoke_account(mut c, account, .Write)
+    invoke_account(mut c, mint, .Read)
+    invoke_u8(mut c, 18)
+    invoke_address(mut c, authority)
+    c.call()
+}
+
+/// Creates the mint at the address `seeds` give. `authority` may mint, and nobody may freeze.
+@inline
+pub fn TokenProgram.create_mint_signed(p: TokenProgram, system: SystemProgram, payer: Account, mint: Account, decimals: u8, authority: Address, seeds: Seeds) needs { Vm, Cpi, Sysvar } fails { ProgramError } {
+    system.create_signed(payer, mint, rent_exempt(MINT_LEN)?, MINT_LEN, TOKEN_PROGRAM, seeds)?
+    let c = Invoke.new(p.account)
+    invoke_account(mut c, mint, .Write)
+    invoke_u8(mut c, 20)
+    invoke_u8(mut c, decimals)
+    invoke_address(mut c, authority)
+    invoke_u8(mut c, 0)
+    c.call()
 }
