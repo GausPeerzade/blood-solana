@@ -18,6 +18,10 @@ pub struct Seeds { priv count: u64, priv turn: u64 }
 @derive(Copy)
 pub struct Derived { address: Address, bump: u8 }
 
+/// The last seed of an address that was checked, for a field of declared accounts.
+@derive(Copy, Eq)
+pub struct Bump { value: u8 }
+
 @inline(always)
 pub fn Seeds.new() -> Seeds needs { Vm } { Seeds { count: 0, turn: turn_next(AT_SEEDS_TURN) } }
 
@@ -62,6 +66,14 @@ pub fn Seeds.byte(mut s: Seeds, value: u8) needs { Vm } {
     let at = AT_SEED_BYTES + s.count * 32
     Vm.store_u8(at, value)
     seeds_add(mut s, at, 1)
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn Seeds.u16(mut s: Seeds, value: u16) needs { Vm } {
+    let at = AT_SEED_BYTES + s.count * 32
+    Vm.store_u16(at, value)
+    seeds_add(mut s, at, 2)
 }
 
 @inline(always)

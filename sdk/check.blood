@@ -25,7 +25,7 @@
 /// | `TokenAccount`, `Mint` | An initialized account of the SPL Token program |
 /// | `SystemProgram`, `TokenProgram` | That program, with its calls |
 /// | `u8`, `u16`, `u32`, `u64`, `i64`, `AddressRef`, `Address` | Instruction data, little-endian, without padding |
-/// | `Seeds` | Not from the caller: the seeds of the account that `of` names, ready to sign with |
+/// | `Seeds`, `Bump` | Not from the caller: the seeds of the account that `of` names, ready to sign with, or only their bump |
 ///
 /// Accounts after the declared ones are allowed and ignored. One account can stand for several fields
 /// unless `distinct` forbids it, so say that wherever two fields are written. Data must have exactly the declared length;
@@ -81,7 +81,8 @@ pub struct CheckAttrs {
     /// field works too, but then the caller chooses among all bumps that give an address, so use that
     /// only when another one would do no harm.
     bump: str = ""
-    /// On a `Seeds` field: the account whose seeds these are. Free for the last one with `seeds`.
+    /// On a `Seeds` or `Bump` field: the account they are of. The seeds are free for the last account with
+    /// `seeds`, and are built a second time for another.
     of: str = ""
     /// On a variant: the first byte of the instruction's data. By default the variant's place, from 0.
     tag: u64 = 0
@@ -106,7 +107,7 @@ pub struct CheckAttrs {
         solana.TokenAccount.load, solana.TokenAccount.mint, solana.TokenAccount.owner, solana.Mint.load, solana.Mint.require_authority
         solana.Data, solana.Data.exact, solana.Data.len, solana.Data.after, solana.Data.u8, solana.Data.u16, solana.Data.u32, solana.Data.u64
         solana.Data.i64, solana.Data.address
-        solana.Seeds, solana.Seeds.new, solana.Seeds.bytes, solana.Seeds.address, solana.Seeds.data, solana.Seeds.byte, solana.Seeds.bump
+        solana.Seeds, solana.Seeds.new, solana.Seeds.bytes, solana.Seeds.address, solana.Seeds.data, solana.Seeds.byte, solana.Seeds.bump, solana.Bump
         solana.Seeds.require, solana.Seeds.require_found
         solana.Layout, solana.describe_parts
     ],

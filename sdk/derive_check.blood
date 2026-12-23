@@ -22,6 +22,8 @@ priv struct Declared {
     priv fields: Vec<str>
     /// The `Seeds` field and the account it is of.
     priv signer: Option<(str, u64)>
+    /// The `Bump` fields and theirs.
+    priv bumps: Vec<(str, u64)>
 }
 
 /// What a written place turned out to be. `slot` and `arg` are positions in `Declared`.
@@ -147,8 +149,8 @@ priv fn declared(s: std.meta.Schema, def: std.meta.Def) -> Declared fails { std.
     let info = std.meta.def_info(s, def)
     let std.meta.DefShape.Struct { linear: false, fields } = info.shape else { fail refused("", "solana.Check is for a struct, or an enum of such structs") }
     if info.type_args.len() != 0 || info.generic_path.len() != 0 { fail refused("", "solana.Check cannot be derived for a generic struct") }
-    let d = Declared { def, name: info.name, doc: info.doc, slots: [], args: [], fields: [f.name.clone() for f in fields], signer: .None }
-    let of: Option<(str, str)> = .None
+    let d = Declared { def, name: info.name, doc: info.doc, slots: [], args: [], fields: [f.name.clone() for f in fields], signer: .None, bumps: [] }
+    let of: Vec<(str, str, bool)> = []
     let wires: Vec<std.meta.Field> = []
     for f in fields {
         if f.refined is .Some(_) { fail refused(f.name, "a refined type is not supported here") }
@@ -165,12 +167,13 @@ priv fn declared(s: std.meta.Schema, def: std.meta.Def) -> Declared fails { std.
             }
             _ => ""
         }
-        if path == "solana.Seeds" {
-            if of is .Some(_) { fail refused(f.name, "only one field can be solana.Seeds: starting new seeds overwrites the older ones") }
-            for a in f.attrs { if a.key != "of" { fail refused(f.name, "a solana.Seeds field takes only `of`, not `${a.key}`") } }
+        if path == "solana.Seeds" || path == "solana.Bump" {
+            let is_seeds = path == "solana.Seeds"
+            for (_, _, other) in of { if is_seeds && other { fail refused(f.name, "only one field can be solana.Seeds: starting new seeds overwrites the older ones") } }
+            for a in f.attrs { if a.key != "of" { fail refused(f.name, "a $path field takes only `of`, not `${a.key}`") } }
             let account = std.meta.attr_str(f.attrs, "of", "")?
-            if account == "" { fail refused(f.name, "say whose seeds these are: `@solana.Check(of: \"account\")`") }
-            of = .Some((f.name.clone(), account))
+            if account == "" { fail refused(f.name, "say which account's this is: `@solana.Check(of: \"account\")`") }
+            of.push((f.name.clone(), account, is_seeds))
             continue
         }
         let role: Role = if path == "solana.Account" { .Plain }
@@ -185,10 +188,10 @@ priv fn declared(s: std.meta.Schema, def: std.meta.Def) -> Declared fails { std.
         d.slots.push(slot_of(s, f, role)?)
     }
     d.args = wire_fields(s, wires)?
-    if of is .Some((name, account)) {
+    for (name, account, is_seeds) in of {
         let .Some(slot) = slot_named(d, account) else { fail no_such_name(d, name, "of", account) }
         if d.slots[slot].seeds.len() == 0 { fail refused(name, "`of` names `$account`, which has no `seeds`") }
-        d.signer = .Some((name, slot))
+        if is_seeds { d.signer = .Some((name.clone(), slot)) } else { d.bumps.push((name.clone(), slot)) }
     }
     d
 }
@@ -233,7 +236,7 @@ priv fn slot_of(s: std.meta.Schema, f: std.meta.Field, role: Role) -> Slot fails
             .TokenProgram | .SystemProgram => false
         }
         if !fits {
-            fail refused(f.name, if key == "of" { "`of` is for a solana.Seeds field" }
+            fail refused(f.name, if key == "of" { "`of` is for a solana.Seeds or solana.Bump field" }
                 else if role == .Plain { "`$key` is for a solana.TokenAccount${if key == "authority" { " or a solana.Mint" } else { "" }}" }
                 else if is_program { "`$key` has no meaning here: the type already says which program this is" }
                 else { "`$key` contradicts the field's type, which already says it" })
@@ -563,7 +566,9 @@ priv fn load_body(mut b: std.meta.Builder, s: std.meta.Schema, d: Declared, cont
         } else {
             seed_step(mut b, mut steps, s, "solana.Seeds.require_found", seeds, [program, account])?
         }
-        if d.signer is .Some((_, of)) && of == i && last != .Some(i) {
+        let wanted = d.signer is .Some((_, of)) && of == i && last != .Some(i)
+        for (_, of) in d.bumps { if of == i { wanted = true } }
+        if wanted {
             let byte_ty = std.meta.push_ty(mut b, std.meta.TyNode.Scalar { kind: .U8 })
             let bump = call(mut b, s, "solana.Seeds.bump", [seeds])?
             let _ = bind(mut b, mut steps, "bump_".concat(slot.name), byte_ty, bump)
@@ -581,6 +586,13 @@ priv fn load_body(mut b: std.meta.Builder, s: std.meta.Schema, d: Declared, cont
             seed_step(mut b, mut steps, s, "solana.Seeds.byte", seeds, [bump])?
         }
         inits.push(std.meta.FieldInit { name: name.clone(), value: std.meta.push_expr(mut b, std.meta.ExprNode.Move { value: seeds }) })
+    }
+    if d.bumps.len() != 0 {
+        let bump_def = std.meta.declared_use(s, "solana.Bump")?
+        for (name, of) in d.bumps {
+            let value = std.meta.local(mut b, "bump_".concat(d.slots[of].name))
+            inits.push(std.meta.FieldInit { name: name.clone(), value: quote { $bump_def { value: $value } } })
+        }
     }
     for w in d.args { inits.push(std.meta.FieldInit { name: w.name.clone(), value: wire_read(mut b, s, w, args)? }) }
     let def = d.def
