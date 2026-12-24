@@ -5,7 +5,7 @@
     "version": 0,
     "file_bytes": 3528,
     "instructions": 324,
-    "rebuild_ms": 282,
+    "rebuild_ms": 178,
     "cases_passed": 10,
     "differs": [],
     "measured": [
@@ -24,7 +24,7 @@
     "version": 0,
     "file_bytes": 3584,
     "instructions": 331,
-    "rebuild_ms": 265,
+    "rebuild_ms": 181,
     "cases_passed": 10,
     "differs": [],
     "measured": [
@@ -43,7 +43,7 @@
     "version": 0,
     "file_bytes": 3584,
     "instructions": 331,
-    "rebuild_ms": 275,
+    "rebuild_ms": 177,
     "cases_passed": 10,
     "differs": [],
     "measured": [
@@ -60,9 +60,9 @@
     "group": "noop",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 200,
+    "file_bytes": 136,
     "instructions": 2,
-    "rebuild_ms": 1492,
+    "rebuild_ms": 183,
     "cases_passed": 1,
     "differs": [],
     "measured": [
@@ -79,9 +79,9 @@
     "group": "noop",
     "label": "Bare Rust",
     "version": 3,
-    "file_bytes": 200,
+    "file_bytes": 136,
     "instructions": 2,
-    "rebuild_ms": 188,
+    "rebuild_ms": 134,
     "cases_passed": 1,
     "differs": [],
     "measured": [
@@ -98,9 +98,9 @@
     "group": "noop",
     "label": "Pinocchio",
     "version": 3,
-    "file_bytes": 200,
+    "file_bytes": 136,
     "instructions": 2,
-    "rebuild_ms": 208,
+    "rebuild_ms": 136,
     "cases_passed": 1,
     "differs": [],
     "measured": [
@@ -119,7 +119,7 @@
     "version": 3,
     "file_bytes": 7712,
     "instructions": 771,
-    "rebuild_ms": 545,
+    "rebuild_ms": 370,
     "cases_passed": 1,
     "differs": [],
     "measured": [
@@ -138,7 +138,7 @@
     "version": 3,
     "file_bytes": 30688,
     "instructions": 3063,
-    "rebuild_ms": 852,
+    "rebuild_ms": 698,
     "cases_passed": 1,
     "differs": [],
     "measured": [
@@ -155,16 +155,16 @@
     "group": "counter",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 496,
-    "instructions": 34,
-    "rebuild_ms": 1441,
+    "file_bytes": 416,
+    "instructions": 37,
+    "rebuild_ms": 194,
     "cases_passed": 10,
     "differs": [],
     "measured": [
       {
         "case": "adds one",
-        "units": 28,
-        "own_units": 28,
+        "units": 26,
+        "own_units": 26,
         "stack_bytes": 0,
         "heap_bytes": 0
       }
@@ -174,16 +174,16 @@
     "group": "counter",
     "label": "Blood, declared checks",
     "version": 3,
-    "file_bytes": 496,
-    "instructions": 34,
-    "rebuild_ms": 2524,
+    "file_bytes": 416,
+    "instructions": 37,
+    "rebuild_ms": 673,
     "cases_passed": 10,
     "differs": [],
     "measured": [
       {
         "case": "adds one",
-        "units": 29,
-        "own_units": 29,
+        "units": 26,
+        "own_units": 26,
         "stack_bytes": 0,
         "heap_bytes": 0
       }
@@ -193,9 +193,9 @@
     "group": "counter",
     "label": "Bare Rust",
     "version": 3,
-    "file_bytes": 504,
+    "file_bytes": 440,
     "instructions": 35,
-    "rebuild_ms": 173,
+    "rebuild_ms": 121,
     "cases_passed": 10,
     "differs": [],
     "measured": [
@@ -212,9 +212,9 @@
     "group": "counter",
     "label": "Pinocchio",
     "version": 3,
-    "file_bytes": 504,
+    "file_bytes": 440,
     "instructions": 35,
-    "rebuild_ms": 160,
+    "rebuild_ms": 147,
     "cases_passed": 10,
     "differs": [],
     "measured": [
@@ -233,7 +233,7 @@
     "version": 3,
     "file_bytes": 8216,
     "instructions": 828,
-    "rebuild_ms": 474,
+    "rebuild_ms": 393,
     "cases_passed": 10,
     "differs": [],
     "measured": [
@@ -252,7 +252,7 @@
     "version": 3,
     "file_bytes": 89736,
     "instructions": 8623,
-    "rebuild_ms": 1327,
+    "rebuild_ms": 1014,
     "cases_passed": 5,
     "differs": [
       {
@@ -295,23 +295,23 @@
     "group": "arithmetic",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 728,
-    "instructions": 62,
-    "rebuild_ms": 1023,
+    "file_bytes": 576,
+    "instructions": 54,
+    "rebuild_ms": 196,
     "cases_passed": 8,
     "differs": [],
     "measured": [
       {
         "case": "ten rounds",
-        "units": 202,
-        "own_units": 102,
+        "units": 194,
+        "own_units": 94,
         "stack_bytes": 0,
         "heap_bytes": 8
       },
       {
         "case": "a thousand rounds",
-        "units": 8122,
-        "own_units": 8022,
+        "units": 7124,
+        "own_units": 7024,
         "stack_bytes": 0,
         "heap_bytes": 8
       }
@@ -321,9 +321,9 @@
     "group": "arithmetic",
     "label": "Bare Rust",
     "version": 3,
-    "file_bytes": 1000,
+    "file_bytes": 936,
     "instructions": 97,
-    "rebuild_ms": 156,
+    "rebuild_ms": 141,
     "cases_passed": 8,
     "differs": [],
     "measured": [
@@ -347,9 +347,9 @@
     "group": "arithmetic",
     "label": "Pinocchio",
     "version": 3,
-    "file_bytes": 1000,
+    "file_bytes": 936,
     "instructions": 97,
-    "rebuild_ms": 174,
+    "rebuild_ms": 158,
     "cases_passed": 8,
     "differs": [],
     "measured": [
@@ -373,9 +373,9 @@
     "group": "arithmetic",
     "label": "Pinocchio, plain checked_mul",
     "version": 3,
-    "file_bytes": 872,
+    "file_bytes": 808,
     "instructions": 82,
-    "rebuild_ms": 179,
+    "rebuild_ms": 151,
     "cases_passed": 8,
     "differs": [],
     "measured": [
@@ -401,7 +401,7 @@
     "version": 3,
     "file_bytes": 8560,
     "instructions": 874,
-    "rebuild_ms": 484,
+    "rebuild_ms": 393,
     "cases_passed": 8,
     "differs": [],
     "measured": [
@@ -427,7 +427,7 @@
     "version": 3,
     "file_bytes": 80304,
     "instructions": 7527,
-    "rebuild_ms": 1053,
+    "rebuild_ms": 836,
     "cases_passed": 6,
     "differs": [
       {
@@ -462,23 +462,23 @@
     "group": "accounts",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 456,
-    "instructions": 33,
-    "rebuild_ms": 1167,
+    "file_bytes": 376,
+    "instructions": 30,
+    "rebuild_ms": 178,
     "cases_passed": 5,
     "differs": [],
     "measured": [
       {
         "case": "five accounts",
-        "units": 193,
-        "own_units": 93,
+        "units": 179,
+        "own_units": 79,
         "stack_bytes": 0,
         "heap_bytes": 8
       },
       {
         "case": "eleven accounts",
-        "units": 292,
-        "own_units": 192,
+        "units": 259,
+        "own_units": 159,
         "stack_bytes": 0,
         "heap_bytes": 8
       }
@@ -488,9 +488,9 @@
     "group": "accounts",
     "label": "Bare Rust",
     "version": 3,
-    "file_bytes": 424,
+    "file_bytes": 360,
     "instructions": 30,
-    "rebuild_ms": 142,
+    "rebuild_ms": 130,
     "cases_passed": 5,
     "differs": [],
     "measured": [
@@ -514,9 +514,9 @@
     "group": "accounts",
     "label": "Pinocchio",
     "version": 3,
-    "file_bytes": 424,
+    "file_bytes": 360,
     "instructions": 30,
-    "rebuild_ms": 171,
+    "rebuild_ms": 151,
     "cases_passed": 5,
     "differs": [],
     "measured": [
@@ -542,7 +542,7 @@
     "version": 3,
     "file_bytes": 11312,
     "instructions": 1184,
-    "rebuild_ms": 497,
+    "rebuild_ms": 387,
     "cases_passed": 5,
     "differs": [],
     "measured": [
@@ -568,7 +568,7 @@
     "version": 3,
     "file_bytes": 31616,
     "instructions": 3144,
-    "rebuild_ms": 864,
+    "rebuild_ms": 647,
     "cases_passed": 5,
     "differs": [],
     "measured": [
@@ -592,23 +592,23 @@
     "group": "pda",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 840,
-    "instructions": 77,
-    "rebuild_ms": 1408,
+    "file_bytes": 768,
+    "instructions": 73,
+    "rebuild_ms": 224,
     "cases_passed": 8,
     "differs": [],
     "measured": [
       {
         "case": "finds the bump",
-        "units": 1557,
-        "own_units": 57,
+        "units": 1550,
+        "own_units": 50,
         "stack_bytes": 0,
         "heap_bytes": 48
       },
       {
         "case": "checks a known bump",
-        "units": 1562,
-        "own_units": 62,
+        "units": 1556,
+        "own_units": 56,
         "stack_bytes": 0,
         "heap_bytes": 72
       }
@@ -620,7 +620,7 @@
     "version": 3,
     "file_bytes": 896,
     "instructions": 82,
-    "rebuild_ms": 155,
+    "rebuild_ms": 142,
     "cases_passed": 8,
     "differs": [],
     "measured": [
@@ -646,7 +646,7 @@
     "version": 3,
     "file_bytes": 912,
     "instructions": 87,
-    "rebuild_ms": 177,
+    "rebuild_ms": 165,
     "cases_passed": 8,
     "differs": [],
     "measured": [
@@ -672,7 +672,7 @@
     "version": 3,
     "file_bytes": 8832,
     "instructions": 884,
-    "rebuild_ms": 497,
+    "rebuild_ms": 406,
     "cases_passed": 8,
     "differs": [],
     "measured": [
@@ -698,7 +698,7 @@
     "version": 3,
     "file_bytes": 83624,
     "instructions": 7860,
-    "rebuild_ms": 1331,
+    "rebuild_ms": 942,
     "cases_passed": 2,
     "differs": [
       {
@@ -753,18 +753,18 @@
     "group": "cpi",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 992,
-    "instructions": 83,
-    "rebuild_ms": 998,
+    "file_bytes": 776,
+    "instructions": 63,
+    "rebuild_ms": 186,
     "cases_passed": 6,
     "differs": [],
     "measured": [
       {
         "case": "transfers",
-        "units": 1171,
-        "own_units": 75,
+        "units": 1150,
+        "own_units": 54,
         "stack_bytes": 0,
-        "heap_bytes": 176
+        "heap_bytes": 128
       }
     ]
   },
@@ -772,9 +772,9 @@
     "group": "cpi",
     "label": "Bare Rust",
     "version": 3,
-    "file_bytes": 888,
+    "file_bytes": 824,
     "instructions": 84,
-    "rebuild_ms": 166,
+    "rebuild_ms": 144,
     "cases_passed": 6,
     "differs": [],
     "measured": [
@@ -791,9 +791,9 @@
     "group": "cpi",
     "label": "Pinocchio",
     "version": 3,
-    "file_bytes": 864,
+    "file_bytes": 800,
     "instructions": 81,
-    "rebuild_ms": 183,
+    "rebuild_ms": 160,
     "cases_passed": 6,
     "differs": [],
     "measured": [
@@ -812,7 +812,7 @@
     "version": 3,
     "file_bytes": 48336,
     "instructions": 4898,
-    "rebuild_ms": 753,
+    "rebuild_ms": 604,
     "cases_passed": 6,
     "differs": [],
     "measured": [
@@ -831,7 +831,7 @@
     "version": 3,
     "file_bytes": 100712,
     "instructions": 9642,
-    "rebuild_ms": 1448,
+    "rebuild_ms": 991,
     "cases_passed": 3,
     "differs": [
       {
@@ -864,18 +864,18 @@
     "group": "token",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 1168,
-    "instructions": 101,
-    "rebuild_ms": 1584,
+    "file_bytes": 944,
+    "instructions": 80,
+    "rebuild_ms": 189,
     "cases_passed": 6,
     "differs": [],
     "measured": [
       {
         "case": "transfers",
-        "units": 1115,
-        "own_units": 93,
+        "units": 1093,
+        "own_units": 71,
         "stack_bytes": 0,
-        "heap_bytes": 232
+        "heap_bytes": 184
       }
     ]
   },
@@ -883,9 +883,9 @@
     "group": "token",
     "label": "Bare Rust",
     "version": 3,
-    "file_bytes": 1096,
+    "file_bytes": 1032,
     "instructions": 106,
-    "rebuild_ms": 196,
+    "rebuild_ms": 152,
     "cases_passed": 6,
     "differs": [],
     "measured": [
@@ -902,9 +902,9 @@
     "group": "token",
     "label": "Pinocchio",
     "version": 3,
-    "file_bytes": 1072,
+    "file_bytes": 1008,
     "instructions": 103,
-    "rebuild_ms": 253,
+    "rebuild_ms": 167,
     "cases_passed": 6,
     "differs": [],
     "measured": [
@@ -923,7 +923,7 @@
     "version": 3,
     "file_bytes": 13152,
     "instructions": 1380,
-    "rebuild_ms": 655,
+    "rebuild_ms": 417,
     "cases_passed": 6,
     "differs": [],
     "measured": [
@@ -942,7 +942,7 @@
     "version": 3,
     "file_bytes": 100920,
     "instructions": 9858,
-    "rebuild_ms": 1483,
+    "rebuild_ms": 1213,
     "cases_passed": 2,
     "differs": [
       {
@@ -980,18 +980,18 @@
     "group": "token_checked",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 1296,
-    "instructions": 117,
-    "rebuild_ms": 1028,
+    "file_bytes": 1064,
+    "instructions": 95,
+    "rebuild_ms": 207,
     "cases_passed": 15,
     "differs": [],
     "measured": [
       {
         "case": "transfers",
-        "units": 1161,
-        "own_units": 109,
+        "units": 1138,
+        "own_units": 86,
         "stack_bytes": 0,
-        "heap_bytes": 288
+        "heap_bytes": 240
       }
     ]
   },
@@ -999,9 +999,9 @@
     "group": "token_checked",
     "label": "Bare Rust",
     "version": 3,
-    "file_bytes": 1464,
+    "file_bytes": 1400,
     "instructions": 152,
-    "rebuild_ms": 163,
+    "rebuild_ms": 167,
     "cases_passed": 15,
     "differs": [],
     "measured": [
@@ -1018,9 +1018,9 @@
     "group": "token_checked",
     "label": "Pinocchio",
     "version": 3,
-    "file_bytes": 1296,
+    "file_bytes": 1232,
     "instructions": 131,
-    "rebuild_ms": 171,
+    "rebuild_ms": 176,
     "cases_passed": 15,
     "differs": [],
     "measured": [
@@ -1039,7 +1039,7 @@
     "version": 3,
     "file_bytes": 13712,
     "instructions": 1450,
-    "rebuild_ms": 502,
+    "rebuild_ms": 438,
     "cases_passed": 15,
     "differs": [],
     "measured": [
@@ -1058,7 +1058,7 @@
     "version": 3,
     "file_bytes": 103368,
     "instructions": 10149,
-    "rebuild_ms": 1560,
+    "rebuild_ms": 1237,
     "cases_passed": 10,
     "differs": [
       {
@@ -1101,25 +1101,25 @@
     "group": "vault",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 2224,
-    "instructions": 236,
-    "rebuild_ms": 971,
+    "file_bytes": 1928,
+    "instructions": 191,
+    "rebuild_ms": 209,
     "cases_passed": 14,
     "differs": [],
     "measured": [
       {
         "case": "deposits",
-        "units": 2731,
-        "own_units": 135,
-        "stack_bytes": 24,
-        "heap_bytes": 248
+        "units": 2700,
+        "own_units": 104,
+        "stack_bytes": 16,
+        "heap_bytes": 200
       },
       {
         "case": "withdraws",
-        "units": 1384,
-        "own_units": 141,
-        "stack_bytes": 32,
-        "heap_bytes": 296
+        "units": 1351,
+        "own_units": 108,
+        "stack_bytes": 24,
+        "heap_bytes": 232
       }
     ]
   },
@@ -1129,7 +1129,7 @@
     "version": 3,
     "file_bytes": 2024,
     "instructions": 216,
-    "rebuild_ms": 175,
+    "rebuild_ms": 161,
     "cases_passed": 14,
     "differs": [],
     "measured": [
@@ -1155,7 +1155,7 @@
     "version": 3,
     "file_bytes": 1912,
     "instructions": 209,
-    "rebuild_ms": 197,
+    "rebuild_ms": 182,
     "cases_passed": 14,
     "differs": [],
     "measured": [
@@ -1181,7 +1181,7 @@
     "version": 3,
     "file_bytes": 50000,
     "instructions": 5083,
-    "rebuild_ms": 771,
+    "rebuild_ms": 611,
     "cases_passed": 13,
     "differs": [
       {
@@ -1213,7 +1213,7 @@
     "version": 3,
     "file_bytes": 105248,
     "instructions": 10147,
-    "rebuild_ms": 1382,
+    "rebuild_ms": 1038,
     "cases_passed": 5,
     "differs": [
       {
@@ -1283,18 +1283,18 @@
     "group": "escrow",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 4768,
-    "instructions": 531,
-    "rebuild_ms": 1103,
+    "file_bytes": 3624,
+    "instructions": 387,
+    "rebuild_ms": 231,
     "cases_passed": 16,
     "differs": [],
     "measured": [
       {
         "case": "settles",
-        "units": 3725,
-        "own_units": 470,
-        "stack_bytes": 72,
-        "heap_bytes": 352
+        "units": 3614,
+        "own_units": 359,
+        "stack_bytes": 80,
+        "heap_bytes": 288
       }
     ]
   },
@@ -1302,18 +1302,18 @@
     "group": "escrow",
     "label": "Blood, declared checks",
     "version": 3,
-    "file_bytes": 4224,
-    "instructions": 466,
-    "rebuild_ms": 1925,
+    "file_bytes": 3656,
+    "instructions": 392,
+    "rebuild_ms": 739,
     "cases_passed": 16,
     "differs": [],
     "measured": [
       {
         "case": "settles",
-        "units": 3751,
-        "own_units": 496,
-        "stack_bytes": 128,
-        "heap_bytes": 344
+        "units": 3621,
+        "own_units": 366,
+        "stack_bytes": 80,
+        "heap_bytes": 280
       }
     ]
   },
@@ -1323,7 +1323,7 @@
     "version": 3,
     "file_bytes": 4088,
     "instructions": 453,
-    "rebuild_ms": 218,
+    "rebuild_ms": 187,
     "cases_passed": 16,
     "differs": [],
     "measured": [
@@ -1342,7 +1342,7 @@
     "version": 3,
     "file_bytes": 4112,
     "instructions": 456,
-    "rebuild_ms": 260,
+    "rebuild_ms": 217,
     "cases_passed": 16,
     "differs": [],
     "measured": [
@@ -1361,7 +1361,7 @@
     "version": 3,
     "file_bytes": 26880,
     "instructions": 2993,
-    "rebuild_ms": 700,
+    "rebuild_ms": 550,
     "cases_passed": 16,
     "differs": [],
     "measured": [
@@ -1380,7 +1380,7 @@
     "version": 3,
     "file_bytes": 120144,
     "instructions": 12093,
-    "rebuild_ms": 1806,
+    "rebuild_ms": 1418,
     "cases_passed": 4,
     "differs": [
       {
@@ -1458,25 +1458,25 @@
     "group": "amm",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 5544,
-    "instructions": 616,
-    "rebuild_ms": 1135,
+    "file_bytes": 4720,
+    "instructions": 521,
+    "rebuild_ms": 256,
     "cases_passed": 30,
     "differs": [],
     "measured": [
       {
         "case": "small swap",
-        "units": 2582,
-        "own_units": 407,
-        "stack_bytes": 128,
-        "heap_bytes": 336
+        "units": 2462,
+        "own_units": 287,
+        "stack_bytes": 64,
+        "heap_bytes": 272
       },
       {
         "case": "large reserves",
-        "units": 2757,
-        "own_units": 582,
-        "stack_bytes": 144,
-        "heap_bytes": 336
+        "units": 2595,
+        "own_units": 420,
+        "stack_bytes": 96,
+        "heap_bytes": 272
       }
     ]
   },
@@ -1486,7 +1486,7 @@
     "version": 3,
     "file_bytes": 5392,
     "instructions": 601,
-    "rebuild_ms": 219,
+    "rebuild_ms": 188,
     "cases_passed": 30,
     "differs": [],
     "measured": [
@@ -1512,7 +1512,7 @@
     "version": 3,
     "file_bytes": 6096,
     "instructions": 677,
-    "rebuild_ms": 272,
+    "rebuild_ms": 221,
     "cases_passed": 30,
     "differs": [],
     "measured": [
@@ -1538,7 +1538,7 @@
     "version": 3,
     "file_bytes": 24888,
     "instructions": 2797,
-    "rebuild_ms": 634,
+    "rebuild_ms": 514,
     "cases_passed": 30,
     "differs": [],
     "measured": [
@@ -1564,7 +1564,7 @@
     "version": 3,
     "file_bytes": 117512,
     "instructions": 11807,
-    "rebuild_ms": 1856,
+    "rebuild_ms": 1386,
     "cases_passed": 23,
     "differs": [
       {
@@ -1624,25 +1624,25 @@
     "group": "lending",
     "label": "Blood",
     "version": 3,
-    "file_bytes": 6376,
-    "instructions": 717,
-    "rebuild_ms": 1076,
+    "file_bytes": 4944,
+    "instructions": 569,
+    "rebuild_ms": 237,
     "cases_passed": 29,
     "differs": [],
     "measured": [
       {
         "case": "a day below the kink",
-        "units": 789,
-        "own_units": 579,
-        "stack_bytes": 40,
-        "heap_bytes": 40
+        "units": 592,
+        "own_units": 382,
+        "stack_bytes": 32,
+        "heap_bytes": 8
       },
       {
         "case": "a week above the kink",
-        "units": 801,
-        "own_units": 591,
-        "stack_bytes": 40,
-        "heap_bytes": 40
+        "units": 657,
+        "own_units": 447,
+        "stack_bytes": 32,
+        "heap_bytes": 8
       }
     ]
   },
@@ -1652,7 +1652,7 @@
     "version": 3,
     "file_bytes": 6488,
     "instructions": 734,
-    "rebuild_ms": 197,
+    "rebuild_ms": 176,
     "cases_passed": 29,
     "differs": [],
     "measured": [
@@ -1678,7 +1678,7 @@
     "version": 3,
     "file_bytes": 6576,
     "instructions": 738,
-    "rebuild_ms": 225,
+    "rebuild_ms": 194,
     "cases_passed": 29,
     "differs": [],
     "measured": [
@@ -1704,7 +1704,7 @@
     "version": 3,
     "file_bytes": 19184,
     "instructions": 2106,
-    "rebuild_ms": 531,
+    "rebuild_ms": 434,
     "cases_passed": 29,
     "differs": [],
     "measured": [
@@ -1730,7 +1730,7 @@
     "version": 3,
     "file_bytes": 95296,
     "instructions": 9215,
-    "rebuild_ms": 1270,
+    "rebuild_ms": 979,
     "cases_passed": 26,
     "differs": [
       {
