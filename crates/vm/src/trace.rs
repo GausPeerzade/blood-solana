@@ -60,10 +60,9 @@ impl InvocationInspectCallback for Watch {
     }
 }
 
-/// A VM that records what `program` does. Its units are the same as without tracing.
-pub fn vm(program: Address) -> (LiteSVM, Arc<Mutex<Memory>>) {
+/// Has `svm` record what `program` does. It must have been made for that, and its units are the same as without.
+pub fn watch(svm: &mut LiteSVM, program: Address) -> Arc<Mutex<Memory>> {
     let seen = Arc::new(Mutex::new(Memory::default()));
-    let mut svm = LiteSVM::new_debuggable(true);
     svm.set_invocation_inspect_callback(Watch { program, seen: seen.clone() });
-    (svm, seen)
+    seen
 }
