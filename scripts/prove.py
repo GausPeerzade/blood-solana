@@ -95,11 +95,46 @@ group(
     false=[("the first rest is always 0", "(= r1 0)")],
 )
 
-# `div_by`: dividing by the power of two first, then by the odd part, loses nothing.
+# `wide_div` for larger divisors: d = top * 2^32 + low is multiplied by scale = 2^32 / (top + 1), and so is the dividend.
+group(
+    "wide_div's scale", "d top low scale rest v hi lo",
+    [f"(= d (+ (* top {B}) low))", *between(1, "top", B - 1), *between(0, "low", B - 1), *floor("scale", B, "(+ top 1)", "rest"), "(= v (* d scale))",
+     *between(0, "hi", "(- d 1)"), *between(0, "lo", U64)],
+    holds=[
+        ("the divisor still fits in 64 bits", f"(<= v {U64})", f"(<= (* scale (+ top 1)) {B})", f"(<= v (* (- (* (+ top 1) {B}) 1) scale))"),
+        ("its first digit is at least 2^31", f"(>= v {2**63})", f"(> (* scale (+ top 1)) (- {B} (+ top 1)))", f"(>= (* top scale) {2**31})", f"(>= v (* top scale {B}))"),
+        ("the dividend stays below the divisor times 2^64", f"(< (* (+ (* hi {2**64}) lo) scale) (* v {2**64}))", f"(< (+ (* hi {2**64}) lo) (* d {2**64}))", "(>= scale 1)"),
+    ],
+    false=[("the first digit is always more than 2^31", f"(> v {2**63 + 2**32})")],
+)
+
+# `narrow_quotient`: a * b with a = q * d + r. The high part of `b` is divided first, then its last 20 bits with what was left.
+group(
+    "narrow_quotient", "a b d raise q r b1 b0 high1 high0 low1 low0",
+    [*between(0, "a", U64), *between(0, "b", 2**44 - 1), *between(1, "d", 2**40 - 1), *between(0, "raise", "(- d 1)"), *floor("q", "a", "d", "r"),
+     *floor("b1", "b", 2**20, "b0"), *floor("high1", "(* r b1)", "d", "high0"), *floor("low1", f"(+ (* high0 {2**20}) (* r b0) raise)", "d", "low0")],
+    holds=[
+        ("the first product fits in 64 bits", f"(<= (* r b1) {U64})", f"(<= b1 {2**24 - 1})", f"(<= (* r b1) (* {2**40} {2**24 - 1}))"),
+        ("so does what is divided last", f"(<= (+ (* high0 {2**20}) (* r b0) raise) {U64})", f"(<= (* r b0) (* {2**40} {2**20}))"),
+        ("the parts make the exact quotient, and low0 is the rest", f"(= (+ (* a b) raise) (+ (* (+ (* q b) (* high1 {2**20}) low1) d) low0))",
+         f"(= (* a b) (+ (* q d b) (* r b)))", f"(= (* r b) (+ (* r b1 {2**20}) (* r b0)))"),
+    ],
+    false=[("the last rest is always 0", "(= low0 0)")],
+)
+
+# `fits`: one division tells whether a product fits.
+group(
+    "fits", "a b most r",
+    ["(<= 0 a)", "(<= 1 b)", *floor("most", U64, "b", "r")],
+    holds=[("a is at most the quotient where a * b fits, and only there", f"(= (<= a most) (<= (* a b) {U64}))", "(=> (<= a most) (<= (* a b) (* most b)))", "(=> (> a most) (>= (* a b) (* (+ most 1) b)))")],
+    false=[("a factor below 2^33 always fits", f"(=> (< a {2**33}) (<= a most))")],
+)
+
+# `known_quotient`: dividing by the power of two first, then by the odd part, loses nothing. `mul_div_up_by` raises the product before.
 for d in (10_000, 31_536_000, ONE, INDEX_ONE):
     power = d & -d
     group(
-        f"div_by {d}", "n half r1 q r2 want r3",
+        f"mul_div_by {d}", "n half r1 q r2 want r3",
         ["(<= 0 n)", *floor("half", "n", power, "r1"), *floor("q", "half", d // power, "r2"), *floor("want", "n", d, "r3")],
         holds=[("dividing in two steps gives the same floor", "(= q want)")],
     )
@@ -109,6 +144,19 @@ for d in (10_000, 31_536_000, ONE, INDEX_ONE):
         holds=[("adding d - 1 before a floor is the ceiling", "(= q want)")],
         false=[("adding d would do as well", f"(<= (+ n {d}) (+ (* want {d}) {d - 1}))")],
     )
+
+# `mul_div_by` and `mul_div_up_by` where b is at most d: the whole times of d in `a` are taken out first.
+group(
+    "a part of d", "a b d q r part rest up more",
+    [*between(0, "a", U64), *between(1, "d", B - 1), *between(0, "b", "d"), *floor("q", "a", "d", "r"), *floor("part", "(* r b)", "d", "rest"), *floor("up", "(+ (* r b) (- d 1))", "d", "more")],
+    holds=[
+        ("what is divided last fits in 64 bits", f"(<= (+ (* r b) (- d 1)) {U64})", "(<= (* r b) (* (- d 1) d))"),
+        ("the floor is exact", "(= (* a b) (+ (* (+ (* q b) part) d) rest))"),
+        ("so is the ceiling", "(= (+ (* a b) (- d 1)) (+ (* (+ (* q b) up) d) more))"),
+        ("the answer is at most a", "(<= (+ (* q b) up) a)", "(<= (* q b) (* q d))", "(<= (* r b) (* r d))", "(<= up r)"),
+    ],
+    false=[("the floor and the ceiling are the same", "(= part up)")],
+)
 
 # `mul_sqrt`: Newton's method for floor(sqrt(n)), from x with x^2 >= n.
 group(

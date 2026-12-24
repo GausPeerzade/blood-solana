@@ -33,7 +33,7 @@ sBPF bitcode + runtime.ll
 one optimized module
   | clang -mcpu=v3, then ld.lld with libcalls.o and a linker script
 NAME.so
-  | elf.blood checks, then the Solana loader and verifier
+  | elf.blood packs and checks, shorten.blood, then the Solana loader and verifier
 build/NAME.so
 ```
 
@@ -49,8 +49,13 @@ clang, the linker or the image check refuses it.
   mainnet does not register is an error. A test compares the list with agave's.
 - The C wrapper around an `@export` saves host thread state. On chain there is none, so its reads
   point at zeroes and the optimizer removes them.
-- `u64` overflow checks on multiplication use a short sequence of our own. LLVM would call a 128-bit
-  helper.
+- `u64` and `i64` overflow checks use short sequences of our own. For multiplication LLVM would call a 128-bit
+  helper, and for sums and differences it makes a number of each check before it tests it. Counting leading zeros, 40
+  instructions, is one function that all share.
+- A function that returns a `bool` promises, at its definition and at its calls, that the whole register is 0 or 1.
+- A layout's `read` is always copied into its caller, where what is not used falls away.
+- Two functions of the SDK get other bodies, because Blood has no way to say it. `builtin`, the end of every failure, is marked cold, which
+  keeps failures off the usual way. `fits` hides its quotient, in which LLVM would see an overflow check and compute 128 bits.
 - The high half of a `u64` product uses four 32-bit products inline, for the same reason.
 - Comparing slices of more than 64 bytes uses `sol_memcmp_`. Blood's version is vector code that the
   sBPF backend cannot compile.
@@ -65,6 +70,15 @@ allocates fails to build, with a message that says so.
 **Why link in two steps.** LLD's own link-time output for v3 has a machine number that the loader
 refuses. So it stops at bitcode and clang writes the object. `--no-undefined` matters: an undefined
 symbol would otherwise become a call of the instruction itself.
+
+**What LLVM is told.** `build.blood` turns off two passes of the backend, `-disable-machine-licm` and `-disable-machine-cse`. They
+take a division for harmless and moved one out of its loop, past the check of its divisor. On sBPF a division by 0 ends the program. A case of
+`programs/blood/probe` fails with them on. A program of more than 8 KiB is linked a second time with low limits for
+copying functions into callers, and optimized for size. Below that a call costs too large a part of the whole.
+
+**What is shortened.** Only the linker knows addresses, so every one is loaded with 16 bytes. `shorten.blood` turns those that fit into 8
+bytes, all addresses of constants, and jumps to `exit` into `exit`. It changes no register and no order, and leaves
+a program that calls through registers alone.
 
 **What is left out.** The finished file is the ELF header, two program headers, the constants and the code. A program without
 constants has one program header.

@@ -54,7 +54,8 @@ owner left out, which takes some ten minutes. It finds twelve. The list says why
 none. Among the claims:
 
 - **Division:** the digit that `wide_div` estimates is never too small and at most 2 too large, and its correction ends at the right
-  one. `div_by` and `mul_div_up_by` are the exact floor and ceiling. `mul_sqrt` stops at the root and nowhere else.
+  one. Its scaled divisor fits in 64 bits and has the first digit that the algorithm needs. The shorter ways, for products that fit, for
+  factors below 2^44 and for constant divisors, are the exact floor and ceiling too, and nothing in them overflows. `mul_sqrt` stops at the root and nowhere else.
 - **Pools:** a swap never lowers the product of the reserves or empties one. Neither a deposit nor a withdrawal lowers what a
   share is worth, and whoever adds and leaves at once gets no more than they paid.
 - **Loans:** debt never falls as time passes, a loan owes at least what was lent, a repayment pays for its shares in
