@@ -15,9 +15,10 @@ const CODE_OPTIONS: [str; 2] = ["-disable-machine-licm", "-disable-machine-cse"]
 
 /// A program of more bytes than this shares its code: LLVM copies a function into its callers only when the copy is hardly longer than the
 /// call. Rent is paid for every byte once, and it is a small program where a call more is a large part of what an instruction costs. In
-/// a large one, handlers that call are often no more expensive, because all their values fit into registers.
+/// a large one, handlers that call are often no more expensive, because all their values fit into registers. What is
+/// left is optimized for size, which costs large programs nothing.
 const LARGE: u64 = 8192
-const SHARED_CODE: [str; 2] = ["-inline-threshold=50", "-inlinehint-threshold=50"]
+const SHARED_CODE: [str; 3] = ["-inline-threshold=50", "-inlinehint-threshold=50", "-force-attribute=optsize"]
 
 pub struct Build {
     pub path: str
