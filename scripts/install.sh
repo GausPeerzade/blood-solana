@@ -42,6 +42,8 @@ elif [ -z "$keep" ] && current "$home/bin"; then
   helper=$home/bin/blood-solana-vm
 else
   [ -n "$keep" ] || { work=$(mktemp -d "$home/target.XXXXXX"); keep=$work; }
+  # So that what is there afterwards is what cargo put there now.
+  rm -f "$keep/release/blood-solana-vm"
   CARGO_TARGET_DIR=$keep cargo build --quiet --locked --release -p blood-solana-vm
   helper=$keep/release/blood-solana-vm
 fi

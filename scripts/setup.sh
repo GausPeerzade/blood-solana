@@ -11,6 +11,7 @@ set -eu
 
 BLOOD=0.0.19
 TOOLS=v1.59
+CLANG=f8f60e993e4e92537132aca3af5af9cc761c78d9 # the commit that its clang names
 AGAVE=v4.3.2
 with_solana= with_rust=
 for option; do
@@ -78,9 +79,16 @@ fetch() {
   is "$2" "$3"
 }
 
-if [ ! -x "$home/blood/bin/blood" ]; then
+# What is there counts only if it runs and is the pinned version.
+blood_works() { [ "$(BLOOD_TOOLCHAIN=local "$home/blood/bin/blood" --version 2>/dev/null | cut -d ' ' -f 1,2)" = "blood $BLOOD" ]; }
+llvm_works() {
+  "$home/platform-tools/llvm/bin/clang" --version 2>/dev/null | grep -q "$CLANG" && "$home/platform-tools/llvm/bin/ld.lld" --version >/dev/null 2>&1
+}
+
+if ! blood_works; then
   fetch "https://github.com/anomalyco/blood/releases/download/v$BLOOD/$blood_file" "$blood_file" "$blood_sum"
   version=$home/blood/toolchains/v$BLOOD
+  rm -rf "$version"
   mkdir -p "$version" "$home/blood/bin"
   # -p keeps the times of the precompiled standard library, which Blood compares with its sources.
   tar -xzpf "$work/$blood_file" -C "$version" --no-same-owner
@@ -88,13 +96,13 @@ if [ ! -x "$home/blood/bin/blood" ]; then
 fi
 
 platform_tools=https://github.com/anza-xyz/platform-tools/releases/download/$TOOLS/$tools_file
-clang=$home/platform-tools/llvm/bin/clang rustc=$home/platform-tools/rust/bin/rustc
+rustc=$home/platform-tools/rust/bin/rustc
 [ ! -x "$rustc" ] || with_rust=1
-if [ -n "$with_rust" ] && ! { [ -x "$rustc" ] && [ -x "$clang" ]; }; then
+if [ -n "$with_rust" ] && ! { [ -x "$rustc" ] && llvm_works; }; then
   fetch "$platform_tools" "$tools_file" "$tools_sum"
   mkdir "$work/platform-tools"
   tar -xjf "$work/$tools_file" -C "$work/platform-tools" --no-same-owner
-elif [ ! -x "$clang" ]; then
+elif ! llvm_works; then
   fetch "$platform_tools" "$tools_file" "$start_sum" "$start_size"
   mkdir "$work/platform-tools"
   # Both complain that the archive ends early, as it does. What came out is checked instead.
@@ -120,5 +128,6 @@ if [ -n "$with_solana" ]; then
 fi
 
 BLOOD_TOOLCHAIN=local "$home/blood/bin/blood" --version
-"$clang" --version | head -n 1
+"$home/platform-tools/llvm/bin/clang" --version | head -n 1
+blood_works && llvm_works || { echo "setup: a compiler in $home does not run, or is not the pinned one" >&2; exit 1; }
 echo "setup: ready in $home. Next: scripts/install.sh"
