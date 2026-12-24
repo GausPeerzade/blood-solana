@@ -17,48 +17,38 @@ pub fn SystemProgram.load(a: Account) -> SystemProgram needs { Vm } fails { Prog
 pub fn SystemProgram.account(p: SystemProgram) -> Account { p.account }
 
 @inline
-priv fn system_transfer_call(program: Account, from: Account, to: Account, lamports: u64) -> Invoke needs { Vm } {
-    let c = Invoke.new(program)
-    invoke_account(mut c, from, .WriteSign)
-    invoke_account(mut c, to, .Write)
-    invoke_u32(mut c, 2)
-    invoke_u64(mut c, lamports)
-    c
-}
-
-@inline
-priv fn system_transfer(program: Account, from: Account, to: Account, lamports: u64) -> Invoke needs { Vm } fails { ProgramError } {
-    if !program.address().is(SYSTEM_PROGRAM) { fail .IncorrectProgramId }
-    let c = Invoke.new(program)
-    invoke_account(mut c, from, .WriteSign)
-    invoke_account(mut c, to, .Write)
-    invoke_u32(mut c, 2)
-    invoke_u64(mut c, lamports)
-    c
+priv fn system_transfer(from: Account, to: Account, lamports: u64) needs { Vm } {
+    call_start()
+    call_account(0, from, .WriteSign)
+    call_account(1, to, .Write)
+    Vm.slot_store_u32(AT_DATA, 2)
+    Vm.slot_store_u64(AT_DATA + 4, lamports)
 }
 
 /// Moves lamports from a system account that signed the transaction.
 @inline
 pub fn SystemProgram.transfer(p: SystemProgram, from: Account, to: Account, lamports: u64) needs { Vm, Cpi } {
-    system_transfer_call(p.account, from, to, lamports).call()
+    system_transfer(from, to, lamports)
+    call_system(2, 12)
 }
 
 /// Moves lamports from a system-owned address that `seeds` give under this program.
 @inline
 pub fn SystemProgram.transfer_signed(p: SystemProgram, from: Account, to: Account, lamports: u64, seeds: Seeds) needs { Vm, Cpi } {
-    system_transfer_call(p.account, from, to, lamports).call_signed(seeds)
+    system_transfer(from, to, lamports)
+    call_system_signed(2, 12, seeds)
 }
 
 /// `SystemProgram.transfer`, for a program that was not checked yet.
 @inline
 pub fn transfer(program: Account, from: Account, to: Account, lamports: u64) needs { Vm, Cpi } fails { ProgramError } {
-    system_transfer(program, from, to, lamports)?.call()
+    SystemProgram.load(program)?.transfer(from, to, lamports)
 }
 
 /// `SystemProgram.transfer_signed`, for a program that was not checked yet.
 @inline
 pub fn transfer_signed(program: Account, from: Account, to: Account, lamports: u64, seeds: Seeds) needs { Vm, Cpi } fails { ProgramError } {
-    system_transfer(program, from, to, lamports)?.call_signed(seeds)
+    SystemProgram.load(program)?.transfer_signed(from, to, lamports, seeds)
 }
 
 /// `SystemProgram.create_signed`, for a program that was not checked yet. It does not check the account's address either.
@@ -79,24 +69,24 @@ pub fn SystemProgram.create_signed(p: SystemProgram, payer: Account, account: Ac
         // `CreateAccount` insists on this. Here nothing would, when there is nothing left to pay.
         payer.require_signer()?
         if held < lamports { p.transfer(payer, account, lamports - held) }
-        let allocate = Invoke.new(p.account)
-        invoke_account(mut allocate, account, .WriteSign)
-        invoke_u32(mut allocate, 8)
-        invoke_u64(mut allocate, space)
-        allocate.call_signed(seeds)
-        let assign = Invoke.new(p.account)
-        invoke_account(mut assign, account, .WriteSign)
-        invoke_u32(mut assign, 1)
-        invoke_address(mut assign, owner)
-        assign.call_signed(seeds)
+        call_start()
+        call_account(0, account, .WriteSign)
+        Vm.slot_store_u32(AT_DATA, 8)
+        Vm.slot_store_u64(AT_DATA + 4, space)
+        call_system_signed(1, 12, seeds)
+        // Again, because the account's length has changed.
+        call_account(0, account, .WriteSign)
+        Vm.slot_store_u32(AT_DATA, 1)
+        address_put(AT_DATA + 4, owner)
+        call_system_signed(1, 36, seeds)
         return ()
     }
-    let c = Invoke.new(p.account)
-    invoke_account(mut c, payer, .WriteSign)
-    invoke_account(mut c, account, .WriteSign)
-    invoke_u32(mut c, 0)
-    invoke_u64(mut c, lamports)
-    invoke_u64(mut c, space)
-    invoke_address(mut c, owner)
-    c.call_signed(seeds)
+    call_start()
+    call_account(0, payer, .WriteSign)
+    call_account(1, account, .WriteSign)
+    Vm.slot_store_u32(AT_DATA, 0)
+    Vm.slot_store_u64(AT_DATA + 4, lamports)
+    Vm.slot_store_u64(AT_DATA + 12, space)
+    address_put(AT_DATA + 20, owner)
+    call_system_signed(2, 52, seeds)
 }

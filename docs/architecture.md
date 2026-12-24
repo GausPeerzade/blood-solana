@@ -117,6 +117,10 @@ An account is one pointer to the header the loader wrote. Nothing is parsed, cop
   so one that a newer one, or a clone, has overwritten traps. The SDK reaches these places by offset from
   one pointer (`__bls_slot*` in `runtime.blood`), so that LLVM can tell them apart. It then keeps the start in
   one register and removes the checks it can prove.
+- **Constant instructions.** For the calls that the SDK itself makes, the record that `sol_invoke_signed_c` reads is a constant of the
+  program: which program, how many accounts, how much data, and the fixed places of both (`__bls_instruction`). So is the
+  record of signer seeds. The program's address in it is the known one, which the account was compared with before. Only `Invoke`, for
+  other programs, writes a record. A call costs 11 to 14 units less this way.
 - **Known addresses.** `Seeds.require` has the runtime derive the address, 1,500 units.
   `Seeds.require_owned_or_signed` hashes the seeds, about 145, and does not learn whether the address is on
   the curve. That is enough only for an account this program owns, or signs for later in the same

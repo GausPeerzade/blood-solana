@@ -7,7 +7,7 @@ namespace solana
 
 /// `sol_invoke_signed_c`'s instruction record: 40 bytes.
 priv const AT_INSTRUCTION: u64 = 0x0000
-/// The one signer-seeds record: 16 bytes.
+/// The one signer-seeds record, where it is not a constant: 16 bytes.
 priv const AT_SIGNER: u64 = 0x0040
 /// Seed slices, 16 of 16 bytes, and room for the two that end a derived address's hash.
 priv const AT_SEEDS: u64 = 0x00e0
@@ -24,7 +24,7 @@ priv const AT_BUMP: u64 = 0x0e20
 priv const AT_SYSVAR_ID: u64 = 0x0e40
 priv const AT_SYSVAR: u64 = 0x0e80
 /// Return data: 8 bytes. Apart from `AT_DATA`, so a call that is being built keeps its bytes.
-priv const AT_RETURN: u64 = 0x0060
+priv const AT_RETURN: u64 = 0x0070
 /// Instruction data for a call: 4 KiB.
 priv const AT_DATA: u64 = 0x1000
 
@@ -32,25 +32,10 @@ priv const MAX_CPI_ACCOUNTS: u64 = 32
 priv const MAX_SEEDS: u64 = 16
 priv const MAX_DATA: u64 = 4096
 
-/// Counters that move whenever a `Seeds`, or an `Invoke`, is started or added to. Each value remembers
-/// where its counter stood, so one that is out of date, because a newer one or a clone of it wrote to
-/// the same places, traps instead of using those bytes.
+/// Changes whenever a `Seeds` is started or added to. Each `Seeds` remembers what it was then, so one that is out of date,
+/// because a newer one or a clone of it wrote to the same places, traps instead of using those bytes.
+///
+/// `Invoke` has the same, `Vm.invoke_turn`, at 0x58. It is 0 once the SDK made a call of its own, which writes to the same places
+/// too, and the numbers of `Invoke`s are never 0 and never come back. It is not an offset like the others, because LLVM then sees every use of it,
+/// and leaves it out of a program that only makes the SDK's own calls: nothing in one can be out of date.
 priv const AT_SEEDS_TURN: u64 = 0x0050
-priv const AT_INVOKE_TURN: u64 = 0x0058
-
-@inline
-@overflow(wrap)
-priv fn turn_next(at: u64) -> u64 needs { Vm } {
-    let turn = Vm.slot_load_u64(at) + 1
-    Vm.slot_store_u64(at, turn)
-    turn
-}
-
-/// Fails unless `turn` is the newest, and moves on.
-@inline
-@overflow(wrap)
-priv fn turn_take(at: u64, mut turn: u64) needs { Vm } {
-    assert Vm.slot_load_u64(at) == turn
-    turn = turn + 1
-    Vm.slot_store_u64(at, turn)
-}

@@ -39,22 +39,21 @@ priv fn finished(ir: [u8]) -> std.bytes.Bytes {
     let out = std.bytes.Bytes.with_capacity(ir.len() + 1024)
     out.push_str("target datalayout = \"${sbpf.retarget.DATALAYOUT}\"\ntarget triple = \"${sbpf.retarget.TRIPLE}\"\n")
     let copied: u64 = 0
-    let at = std.bytes.find(ir, 0, ir.len(), CALL)
+    let at = std.bytes.find_byte(ir, 0, ir.len(), '@')
     while at < ir.len() {
-        let name = at + CALL.len()
-        let end = std.bytes.find_byte(ir, name, ir.len(), '(')
-        if sbpf.syscalls.index(ir[name..end]) is .Some(i) {
-            out.push_bytes(ir[copied..name - 1])
+        let end = std.bytes.find_byte(ir, at, ir.len(), '(')
+        let before: [u8] = ir[copied..at]
+        let called = before.ends_with("call void ") || before.ends_with("call i64 ")
+        if called && sbpf.syscalls.index(ir[at + 1..end]) is .Some(i) {
+            out.push_bytes(before)
             out.push_str(sbpf.retarget.by_hash(sbpf.syscalls.NAMES[i]))
             copied = end
         }
-        at = std.bytes.find(ir, end, ir.len(), CALL)
+        at = std.bytes.find_byte(ir, at + 1, ir.len(), '@')
     }
     out.push_bytes(ir[copied..])
     out
 }
-
-const CALL: str = "call void @"
 
 /// The v3 image layout: read-only data at 0, code at 4 GiB, and nothing writable. `BYTE(0)` keeps
 /// real constants off address 0, and `sbpf.elf.pack` takes it out again when there are none. Blood aligns functions with loops to 64 bytes; `SUBALIGN` removes the
@@ -63,6 +62,7 @@ pub const LINKER_SCRIPT: str = r"SECTIONS
 {
   .rodata 0x000000000 : SUBALIGN(8) { BYTE(0); *(.rodata*) *(.data.rel.ro*) . = ALIGN(8); } :rodata
   .text 0x100000000 : SUBALIGN(8) { *(.text*) } :text
+  .turns 0x300000058 (NOLOAD) : { *(.bls_turns.*) } :other
   /DISCARD/ : { *(.comment*) *(.eh_frame*) *(*hash*) *(.bss*) *(.data*) *(.rel.dyn*) *(.dynamic) *(.dynsym) *(.dynstr) }
 }
 PHDRS { rodata PT_LOAD FLAGS(4); text PT_LOAD FLAGS(1); other PT_NULL FLAGS(0); }
@@ -92,11 +92,15 @@ define hidden ptr @__bls_slots() alwaysinline nounwind memory(none) {
   %p = call align 8 ptr asm "", "=r,0"(i64 12884901888) nounwind memory(none)
   ret ptr %p
 }
-define hidden i64 @__bls_slot(i64 %off) alwaysinline nounwind {
+; An address for a syscall, or to store, is the constant itself: one instruction, where a sum takes two. The
+; first address is a copy of the pointer, which is shorter.
+define hidden i64 @__bls_slot(i64 %off) alwaysinline nounwind memory(none) {
   %b = call ptr @__bls_slots()
-  %p = getelementptr i8, ptr %b, i64 %off
-  %v = ptrtoint ptr %p to i64
-  ret i64 %v
+  %p = ptrtoint ptr %b to i64
+  %v = add i64 %off, 12884901888
+  %first = icmp eq i64 %off, 0
+  %r = select i1 %first, i64 %p, i64 %v
+  ret i64 %r
 }
 define hidden i8 @__bls_slot_load_u8(i64 %off) alwaysinline nounwind {
   %b = call ptr @__bls_slots()
@@ -135,6 +139,83 @@ define hidden void @__bls_slot_store_u64(i64 %off, i64 %v) alwaysinline nounwind
   ret void
 }
 
+; The number that tells whether an `Invoke` is still the newest, and the one that counts them (sdk/scratch.blood).
+; LLVM knows every use of an internal global. In a program that only makes the SDK's own calls the first one is
+; never read, so it is not kept at all. The linker script puts them into the SDK's part of the heap, which
+; starts out as zeroes like they do.
+@__bls_invoke_turn = internal global i64 0, align 8, section ".bls_turns.0"
+@__bls_invokes = internal global i64 0, align 8, section ".bls_turns.1"
+define hidden i64 @__bls_invoke_turn_get() alwaysinline nounwind {
+  %v = load i64, ptr @__bls_invoke_turn, align 8
+  ret i64 %v
+}
+define hidden void @__bls_invoke_turn_set(i64 %v) alwaysinline nounwind {
+  store i64 %v, ptr @__bls_invoke_turn, align 8
+  ret void
+}
+define hidden i64 @__bls_invoke_turn_next() alwaysinline nounwind {
+  %v = load i64, ptr @__bls_invokes, align 8
+  %n = add i64 %v, 1
+  store i64 %n, ptr @__bls_invokes, align 8
+  store i64 %n, ptr @__bls_invoke_turn, align 8
+  ret i64 %n
+}
+
+; The instructions that the SDK calls the system and the token program with, but for the data and the accounts, whose
+; places in the working memory never change (sdk/scratch.blood). Each is a `SolInstruction`: the program's address,
+; the account metas and their number, the data and its length. Those a program does not use are not in it.
+@.system = private unnamed_addr constant [32 x i8] zeroinitializer, align 8
+@.token = private unnamed_addr constant [32 x i8] c"\06\DD\F6\E1\D7\65\A1\93\D9\CB\E1\46\CE\EB\79\AC\1C\B4\85\ED\5F\5B\37\91\3A\8C\F5\85\7E\FF\00\A9", align 8
+@.system.1.12 = private unnamed_addr constant { ptr, i64, i64, i64, i64 } { ptr @.system, i64 12884902400, i64 1, i64 12884905984, i64 12 }, align 8
+@.system.1.36 = private unnamed_addr constant { ptr, i64, i64, i64, i64 } { ptr @.system, i64 12884902400, i64 1, i64 12884905984, i64 36 }, align 8
+@.system.2.12 = private unnamed_addr constant { ptr, i64, i64, i64, i64 } { ptr @.system, i64 12884902400, i64 2, i64 12884905984, i64 12 }, align 8
+@.system.2.52 = private unnamed_addr constant { ptr, i64, i64, i64, i64 } { ptr @.system, i64 12884902400, i64 2, i64 12884905984, i64 52 }, align 8
+@.token.1.35 = private unnamed_addr constant { ptr, i64, i64, i64, i64 } { ptr @.token, i64 12884902400, i64 1, i64 12884905984, i64 35 }, align 8
+@.token.2.33 = private unnamed_addr constant { ptr, i64, i64, i64, i64 } { ptr @.token, i64 12884902400, i64 2, i64 12884905984, i64 33 }, align 8
+@.token.3.1 = private unnamed_addr constant { ptr, i64, i64, i64, i64 } { ptr @.token, i64 12884902400, i64 3, i64 12884905984, i64 1 }, align 8
+@.token.3.9 = private unnamed_addr constant { ptr, i64, i64, i64, i64 } { ptr @.token, i64 12884902400, i64 3, i64 12884905984, i64 9 }, align 8
+@.token.4.10 = private unnamed_addr constant { ptr, i64, i64, i64, i64 } { ptr @.token, i64 12884902400, i64 4, i64 12884905984, i64 10 }, align 8
+; The address of one of them. Asking for one that is not there does not link.
+declare void @__bls_no_such_instruction()
+define hidden i64 @__bls_instruction(i64 %program, i64 %accounts, i64 %len) alwaysinline nounwind {
+  %a = shl i64 %program, 16
+  %b = shl i64 %accounts, 8
+  %c = add i64 %a, %b
+  %which = add i64 %c, %len
+  switch i64 %which, label %none [
+    i64 268, label %system.1.12
+    i64 292, label %system.1.36
+    i64 524, label %system.2.12
+    i64 564, label %system.2.52
+    i64 65827, label %token.1.35
+    i64 66081, label %token.2.33
+    i64 66305, label %token.3.1
+    i64 66313, label %token.3.9
+    i64 66570, label %token.4.10
+  ]
+none:
+  call void @__bls_no_such_instruction()
+  unreachable
+system.1.12:
+  ret i64 ptrtoint (ptr @.system.1.12 to i64)
+system.1.36:
+  ret i64 ptrtoint (ptr @.system.1.36 to i64)
+system.2.12:
+  ret i64 ptrtoint (ptr @.system.2.12 to i64)
+system.2.52:
+  ret i64 ptrtoint (ptr @.system.2.52 to i64)
+token.1.35:
+  ret i64 ptrtoint (ptr @.token.1.35 to i64)
+token.2.33:
+  ret i64 ptrtoint (ptr @.token.2.33 to i64)
+token.3.1:
+  ret i64 ptrtoint (ptr @.token.3.1 to i64)
+token.3.9:
+  ret i64 ptrtoint (ptr @.token.3.9 to i64)
+token.4.10:
+  ret i64 ptrtoint (ptr @.token.4.10 to i64)
+}
+
 @.derived_marker = private unnamed_addr constant [21 x i8] c"ProgramDerivedAddress", align 1
 define hidden i64 @__bls_derived_marker() alwaysinline nounwind memory(none) {
   ret i64 ptrtoint (ptr @.derived_marker to i64)
@@ -169,6 +250,48 @@ define hidden void @__bls_slot_store_account(i64 %meta, i64 %info, i64 %at) alwa
   %data = add i64 %p, 16
   store i64 %data, ptr %i24, align 8
   ret void
+}
+
+; The one record of signer seeds: the seeds' place in the working memory, and their number. It is a constant too when the
+; number is one, up to six.
+@.signer.1 = private unnamed_addr constant { i64, i64 } { i64 12884902112, i64 1 }, align 8
+@.signer.2 = private unnamed_addr constant { i64, i64 } { i64 12884902112, i64 2 }, align 8
+@.signer.3 = private unnamed_addr constant { i64, i64 } { i64 12884902112, i64 3 }, align 8
+@.signer.4 = private unnamed_addr constant { i64, i64 } { i64 12884902112, i64 4 }, align 8
+@.signer.5 = private unnamed_addr constant { i64, i64 } { i64 12884902112, i64 5 }, align 8
+@.signer.6 = private unnamed_addr constant { i64, i64 } { i64 12884902112, i64 6 }, align 8
+declare i1 @llvm.is.constant.i64(i64)
+define hidden i64 @__bls_signer(i64 %count) alwaysinline nounwind {
+  %known = call i1 @llvm.is.constant.i64(i64 %count)
+  br i1 %known, label %constant, label %write
+constant:
+  switch i64 %count, label %write [
+    i64 1, label %signer.1
+    i64 2, label %signer.2
+    i64 3, label %signer.3
+    i64 4, label %signer.4
+    i64 5, label %signer.5
+    i64 6, label %signer.6
+  ]
+write:
+  %b = call ptr @__bls_slots()
+  %p = getelementptr i8, ptr %b, i64 64
+  %q = getelementptr i8, ptr %b, i64 72
+  store i64 12884902112, ptr %p, align 8
+  store i64 %count, ptr %q, align 8
+  ret i64 12884901952
+signer.1:
+  ret i64 ptrtoint (ptr @.signer.1 to i64)
+signer.2:
+  ret i64 ptrtoint (ptr @.signer.2 to i64)
+signer.3:
+  ret i64 ptrtoint (ptr @.signer.3 to i64)
+signer.4:
+  ret i64 ptrtoint (ptr @.signer.4 to i64)
+signer.5:
+  ret i64 ptrtoint (ptr @.signer.5 to i64)
+signer.6:
+  ret i64 ptrtoint (ptr @.signer.6 to i64)
 }
 
 ; The 128-bit product of two u64s, from four 32-bit partial products. The empty asm hides one of them:
@@ -243,7 +366,6 @@ define hidden { i64, i1 } @__bls_ssubo(i64 %a, i64 %b) alwaysinline nounwind mem
 ; Checked u64 multiply. The backend would widen to 128 bits and call __multi3; one division
 ; decides the same question in 4 to 6 units. The empty asm stops LLVM from recognising the idiom
 ; and turning it back. A constant operand divides at compile time.
-declare i1 @llvm.is.constant.i64(i64)
 define hidden { i64, i1 } @__bls_umulo(i64 %a, i64 %b) alwaysinline nounwind memory(none) {
   %bc = call i1 @llvm.is.constant.i64(i64 %b)
   br i1 %bc, label %swap, label %go

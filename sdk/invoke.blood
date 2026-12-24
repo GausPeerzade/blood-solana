@@ -2,12 +2,19 @@
 namespace solana
 
 pub service Cpi {
-    priv fn call(count: u64, signers: u64)
+    /// Runs the `SolInstruction` at `instruction` with the first `count` account infos.
+    priv fn call(instruction: u64, count: u64)
+    /// The same, and the program signs with the first `seeds` slices at `AT_SEEDS`.
+    priv fn call_signed(instruction: u64, count: u64, seeds: u64)
+    /// The address of the instruction that `Sys.instruction` describes.
+    priv fn instruction(token: u64, accounts: u64, len: u64) -> u64
 }
 
 pub layer Cpi.Live: Cpi needs { Sys } {
     // The result is always 0: a callee that fails ends the transaction.
-    fn call(count: u64, signers: u64) { let _ = Sys.invoke(Sys.slot(AT_INSTRUCTION), Sys.slot(AT_INFOS), count, Sys.slot(AT_SIGNER), signers) }
+    fn call(instruction: u64, count: u64) { let _ = Sys.invoke(instruction, Sys.slot(AT_INFOS), count, 0, 0) }
+    fn call_signed(instruction: u64, count: u64, seeds: u64) { let _ = Sys.invoke(instruction, Sys.slot(AT_INFOS), count, Sys.signer(seeds), 1) }
+    fn instruction(token: u64, accounts: u64, len: u64) -> u64 { Sys.instruction(token, accounts, len) }
 }
 
 /// What a callee may do with an account it is passed.
@@ -22,38 +29,65 @@ pub struct Invoke { priv program: Account, priv count: u64, priv len: u64, priv 
 @inline
 @overflow(wrap)
 pub fn Invoke.new(program: Account) -> Invoke needs { Vm } {
-    Invoke { program, count: 0, len: 0, turn: turn_next(AT_INVOKE_TURN) }
+    Invoke { program, count: 0, len: 0, turn: Vm.next_invoke_turn() }
 }
 
 @inline
 @overflow(wrap)
-priv fn invoke_take(mut c: Invoke) needs { Vm } { turn_take(AT_INVOKE_TURN, mut c.turn) }
+priv fn invoke_take(mut c: Invoke) needs { Vm } {
+    invoke_current(c)
+    c.turn = Vm.next_invoke_turn()
+}
 
 @inline
 @overflow(wrap)
-priv fn invoke_current(c: Invoke) needs { Vm } { assert Vm.slot_load_u64(AT_INVOKE_TURN) == c.turn }
+priv fn invoke_current(c: Invoke) needs { Vm } { assert Vm.invoke_turn() == c.turn }
 
 /// Passes `a`, with the access the callee gets.
 @inline
 @overflow(wrap)
 pub fn Invoke.account(mut c: Invoke, a: Account, access: Access) needs { Vm } {
     invoke_take(mut c)
-    invoke_account(mut c, a, access)
+    assert c.count < MAX_CPI_ACCOUNTS
+    call_account(c.count, a, access)
+    c.count = c.count + 1
 }
 
-// The `invoke_*` functions add without checking the turn. The SDK's own calls use them: they build a
-// whole instruction in one function, where nothing else can start another.
-
+/// Writes the account at place `index` of a call, which must be below `MAX_CPI_ACCOUNTS`.
 @inline
 @overflow(wrap)
-priv fn invoke_account(mut c: Invoke, a: Account, access: Access) needs { Vm } {
-    assert c.count < MAX_CPI_ACCOUNTS
-    let meta = AT_METAS + c.count * 16
-    let info = AT_INFOS + c.count * 56
-    Vm.slot_store_account(meta, info, a.at)
+priv fn call_account(index: u64, a: Account, access: Access) needs { Vm } {
+    let meta = AT_METAS + index * 16
+    Vm.slot_store_account(meta, AT_INFOS + index * 56, a.at)
     // Two flags, writable then signer.
     Vm.slot_store_u16(meta + 8, match access { .Read => 0, .Write => 0x0001, .Sign => 0x0100, .WriteSign => 0x0101 })
-    c.count = c.count + 1
+}
+
+// The SDK's own calls build a whole instruction in one function, where nothing else can start another, and know how many accounts
+// and bytes it has. So each writes its data and accounts to their places without an `Invoke`, and then runs one of
+// `Sys.instruction`, which has the program's own address. They begin with `call_start`.
+
+/// Any `Invoke` that is being built is overwritten from here on.
+@inline
+priv fn call_start() needs { Vm } { Vm.set_invoke_turn(0) }
+
+/// Runs a call of the token program that was written to its places.
+@inline
+priv fn call_token(accounts: u64, len: u64) needs { Cpi } { Cpi.call(Cpi.instruction(1, accounts, len), accounts) }
+@inline
+priv fn call_token_signed(accounts: u64, len: u64, seeds: Seeds) needs { Vm, Cpi } { Cpi.call_signed(Cpi.instruction(1, accounts, len), accounts, signing(seeds)) }
+
+/// The same for the system program.
+@inline
+priv fn call_system(accounts: u64, len: u64) needs { Cpi } { Cpi.call(Cpi.instruction(0, accounts, len), accounts) }
+@inline
+priv fn call_system_signed(accounts: u64, len: u64, seeds: Seeds) needs { Vm, Cpi } { Cpi.call_signed(Cpi.instruction(0, accounts, len), accounts, signing(seeds)) }
+
+/// How many seeds to sign with, once they are known to be the newest.
+@inline
+priv fn signing(seeds: Seeds) -> u64 needs { Vm } {
+    seeds_current(seeds)
+    seeds.count
 }
 
 @inline
@@ -65,32 +99,15 @@ priv fn invoke_data_slot(mut c: Invoke, size: u64) -> u64 {
     at
 }
 
-@inline
-priv fn invoke_u8(mut c: Invoke, value: u8) needs { Vm } { Vm.slot_store_u8(invoke_data_slot(mut c, 1), value) }
-@inline
-priv fn invoke_u32(mut c: Invoke, value: u32) needs { Vm } { Vm.slot_store_u32(invoke_data_slot(mut c, 4), value) }
-@inline
-priv fn invoke_u64(mut c: Invoke, value: u64) needs { Vm } { Vm.slot_store_u64(invoke_data_slot(mut c, 8), value) }
-
-@inline
-@overflow(wrap)
-priv fn invoke_address(mut c: Invoke, value: Address) needs { Vm } {
-    let at = invoke_data_slot(mut c, 32)
-    Vm.slot_store_u64(at, value.a)
-    Vm.slot_store_u64(at + 8, value.b)
-    Vm.slot_store_u64(at + 16, value.c)
-    Vm.slot_store_u64(at + 24, value.d)
-}
-
 /// Adds instruction data, little-endian.
 @inline
-pub fn Invoke.u8(mut c: Invoke, value: u8) needs { Vm } { invoke_take(mut c); invoke_u8(mut c, value) }
+pub fn Invoke.u8(mut c: Invoke, value: u8) needs { Vm } { invoke_take(mut c); Vm.slot_store_u8(invoke_data_slot(mut c, 1), value) }
 @inline
-pub fn Invoke.u32(mut c: Invoke, value: u32) needs { Vm } { invoke_take(mut c); invoke_u32(mut c, value) }
+pub fn Invoke.u32(mut c: Invoke, value: u32) needs { Vm } { invoke_take(mut c); Vm.slot_store_u32(invoke_data_slot(mut c, 4), value) }
 @inline
-pub fn Invoke.u64(mut c: Invoke, value: u64) needs { Vm } { invoke_take(mut c); invoke_u64(mut c, value) }
+pub fn Invoke.u64(mut c: Invoke, value: u64) needs { Vm } { invoke_take(mut c); Vm.slot_store_u64(invoke_data_slot(mut c, 8), value) }
 @inline
-pub fn Invoke.address(mut c: Invoke, value: Address) needs { Vm } { invoke_take(mut c); invoke_address(mut c, value) }
+pub fn Invoke.address(mut c: Invoke, value: Address) needs { Vm } { invoke_take(mut c); address_put(invoke_data_slot(mut c, 32), value) }
 
 @inline
 @overflow(wrap)
@@ -108,7 +125,7 @@ priv fn invoke_instruction(c: Invoke) needs { Vm } {
 @inline
 pub fn Invoke.call(c: Invoke) needs { Vm, Cpi } {
     invoke_instruction(c)
-    Cpi.call(c.count, 0)
+    Cpi.call(Vm.slot(AT_INSTRUCTION), c.count)
 }
 
 /// Runs the call, signing for the address that `seeds` give under this program.
@@ -116,8 +133,5 @@ pub fn Invoke.call(c: Invoke) needs { Vm, Cpi } {
 @overflow(wrap)
 pub fn Invoke.call_signed(c: Invoke, seeds: Seeds) needs { Vm, Cpi } {
     invoke_instruction(c)
-    seeds_current(seeds)
-    Vm.slot_store_u64(AT_SIGNER, Vm.slot(AT_SEEDS))
-    Vm.slot_store_u64(AT_SIGNER + 8, seeds.count)
-    Cpi.call(c.count, 1)
+    Cpi.call_signed(Vm.slot(AT_INSTRUCTION), c.count, signing(seeds))
 }

@@ -65,39 +65,34 @@ pub fn Mint.require_authority(m: Mint, authority: AddressRef) needs { Vm } fails
     if m.data.u32(MINT_AUTHORITY) != 1 || !m.data.address(MINT_AUTHORITY_ADDRESS).same(authority) { fail .InvalidAccountOwner }
 }
 
+/// Writes a call with two accounts that change and the one that allows it. `tag` says what to do.
 @inline
-priv fn token_transfer_call(program: Account, from: Account, to: Account, authority: Account, amount: u64) -> Invoke needs { Vm } {
-    let c = Invoke.new(program)
-    invoke_account(mut c, from, .Write)
-    invoke_account(mut c, to, .Write)
-    invoke_account(mut c, authority, .Sign)
-    invoke_u8(mut c, 3)
-    invoke_u64(mut c, amount)
-    c
+priv fn token_call(tag: u8, first: Account, second: Account, authority: Account) needs { Vm } {
+    call_start()
+    call_account(0, first, .Write)
+    call_account(1, second, .Write)
+    call_account(2, authority, .Sign)
+    Vm.slot_store_u8(AT_DATA, tag)
+}
+
+/// `token_call`, with an amount.
+@inline
+priv fn token_amount_call(tag: u8, first: Account, second: Account, authority: Account, amount: u64) needs { Vm } {
+    token_call(tag, first, second, authority)
+    Vm.slot_store_u64(AT_DATA + 1, amount)
 }
 
 /// `mint` and `decimals` are for the token program to compare with the accounts' own.
 @inline
-priv fn token_transfer_checked_call(program: Account, from: Account, mint: Account, to: Account, authority: Account, amount: u64, decimals: u8) -> Invoke needs { Vm } {
-    let c = Invoke.new(program)
-    invoke_account(mut c, from, .Write)
-    invoke_account(mut c, mint, .Read)
-    invoke_account(mut c, to, .Write)
-    invoke_account(mut c, authority, .Sign)
-    invoke_u8(mut c, 12)
-    invoke_u64(mut c, amount)
-    invoke_u8(mut c, decimals)
-    c
-}
-
-@inline
-priv fn token_close(program: Account, account: Account, to: Account, authority: Account) -> Invoke needs { Vm } {
-    let c = Invoke.new(program)
-    invoke_account(mut c, account, .Write)
-    invoke_account(mut c, to, .Write)
-    invoke_account(mut c, authority, .Sign)
-    invoke_u8(mut c, 9)
-    c
+priv fn token_transfer_checked_call(from: Account, mint: Account, to: Account, authority: Account, amount: u64, decimals: u8) needs { Vm } {
+    call_start()
+    call_account(0, from, .Write)
+    call_account(1, mint, .Read)
+    call_account(2, to, .Write)
+    call_account(3, authority, .Sign)
+    Vm.slot_store_u8(AT_DATA, 12)
+    Vm.slot_store_u64(AT_DATA + 1, amount)
+    Vm.slot_store_u8(AT_DATA + 9, decimals)
 }
 
 /// The SPL Token program, once its address was checked. Its calls do not check it again. If the token
@@ -117,13 +112,15 @@ pub fn TokenProgram.account(p: TokenProgram) -> Account { p.account }
 /// Moves tokens; `authority` signed the transaction.
 @inline
 pub fn TokenProgram.transfer(p: TokenProgram, from: Account, to: Account, authority: Account, amount: u64) needs { Vm, Cpi } {
-    token_transfer_call(p.account, from, to, authority, amount).call()
+    token_amount_call(3, from, to, authority, amount)
+    call_token(3, 9)
 }
 
 /// Moves tokens; `authority` is the address `seeds` give under this program.
 @inline
 pub fn TokenProgram.transfer_signed(p: TokenProgram, from: Account, to: Account, authority: Account, amount: u64, seeds: Seeds) needs { Vm, Cpi } {
-    token_transfer_call(p.account, from, to, authority, amount).call_signed(seeds)
+    token_amount_call(3, from, to, authority, amount)
+    call_token_signed(3, 9, seeds)
 }
 
 /// Moves tokens, only if `from` holds tokens of `mint` and that mint has `decimals`: the token program compares
@@ -131,44 +128,37 @@ pub fn TokenProgram.transfer_signed(p: TokenProgram, from: Account, to: Account,
 /// proves nothing. `authority` signed the transaction.
 @inline
 pub fn TokenProgram.transfer_checked(p: TokenProgram, from: Account, mint: Account, to: Account, authority: Account, amount: u64, decimals: u8) needs { Vm, Cpi } {
-    token_transfer_checked_call(p.account, from, mint, to, authority, amount, decimals).call()
+    token_transfer_checked_call(from, mint, to, authority, amount, decimals)
+    call_token(4, 10)
 }
 
 /// `transfer_checked`, where `authority` is the address `seeds` give under this program.
 @inline
 pub fn TokenProgram.transfer_checked_signed(p: TokenProgram, from: Account, mint: Account, to: Account, authority: Account, amount: u64, decimals: u8, seeds: Seeds) needs { Vm, Cpi } {
-    token_transfer_checked_call(p.account, from, mint, to, authority, amount, decimals).call_signed(seeds)
+    token_transfer_checked_call(from, mint, to, authority, amount, decimals)
+    call_token_signed(4, 10, seeds)
 }
 
 /// Closes an empty token account and sends its lamports to `to`; `authority` is the address
 /// `seeds` give.
 @inline
 pub fn TokenProgram.close_signed(p: TokenProgram, account: Account, to: Account, authority: Account, seeds: Seeds) needs { Vm, Cpi } {
-    token_close(p.account, account, to, authority).call_signed(seeds)
+    token_call(9, account, to, authority)
+    call_token_signed(3, 1, seeds)
 }
 
 /// Makes new tokens of `mint` in `to`; the mint's `authority` is the address `seeds` give.
 @inline
 pub fn TokenProgram.mint_to_signed(p: TokenProgram, mint: Account, to: Account, authority: Account, amount: u64, seeds: Seeds) needs { Vm, Cpi } {
-    let c = Invoke.new(p.account)
-    invoke_account(mut c, mint, .Write)
-    invoke_account(mut c, to, .Write)
-    invoke_account(mut c, authority, .Sign)
-    invoke_u8(mut c, 7)
-    invoke_u64(mut c, amount)
-    c.call_signed(seeds)
+    token_amount_call(7, mint, to, authority, amount)
+    call_token_signed(3, 9, seeds)
 }
 
 /// Destroys tokens in `from`; `authority` signed the transaction.
 @inline
 pub fn TokenProgram.burn(p: TokenProgram, from: Account, mint: Account, authority: Account, amount: u64) needs { Vm, Cpi } {
-    let c = Invoke.new(p.account)
-    invoke_account(mut c, from, .Write)
-    invoke_account(mut c, mint, .Write)
-    invoke_account(mut c, authority, .Sign)
-    invoke_u8(mut c, 8)
-    invoke_u64(mut c, amount)
-    c.call()
+    token_amount_call(8, from, mint, authority, amount)
+    call_token(3, 9)
 }
 
 /// Creates a token account, signing for it with `seeds`, for tokens of `mint` that `authority` may move. As in `SystemProgram.create_signed`,
@@ -177,12 +167,12 @@ pub fn TokenProgram.burn(p: TokenProgram, from: Account, mint: Account, authorit
 @inline
 pub fn TokenProgram.create_account_signed(p: TokenProgram, system: SystemProgram, payer: Account, account: Account, mint: Account, authority: Address, seeds: Seeds) needs { Vm, Cpi, Sysvar } fails { ProgramError } {
     system.create_signed(payer, account, rent_exempt(TOKEN_ACCOUNT_LEN)?, TOKEN_ACCOUNT_LEN, TOKEN_PROGRAM, seeds)?
-    let c = Invoke.new(p.account)
-    invoke_account(mut c, account, .Write)
-    invoke_account(mut c, mint, .Read)
-    invoke_u8(mut c, 18)
-    invoke_address(mut c, authority)
-    c.call()
+    call_start()
+    call_account(0, account, .Write)
+    call_account(1, mint, .Read)
+    Vm.slot_store_u8(AT_DATA, 18)
+    address_put(AT_DATA + 1, authority)
+    call_token(2, 33)
 }
 
 /// Creates a mint, signing for it with `seeds`. `authority` may mint, and nobody may freeze. As in `SystemProgram.create_signed`, whether `mint`
@@ -190,11 +180,11 @@ pub fn TokenProgram.create_account_signed(p: TokenProgram, system: SystemProgram
 @inline
 pub fn TokenProgram.create_mint_signed(p: TokenProgram, system: SystemProgram, payer: Account, mint: Account, decimals: u8, authority: Address, seeds: Seeds) needs { Vm, Cpi, Sysvar } fails { ProgramError } {
     system.create_signed(payer, mint, rent_exempt(MINT_LEN)?, MINT_LEN, TOKEN_PROGRAM, seeds)?
-    let c = Invoke.new(p.account)
-    invoke_account(mut c, mint, .Write)
-    invoke_u8(mut c, 20)
-    invoke_u8(mut c, decimals)
-    invoke_address(mut c, authority)
-    invoke_u8(mut c, 0)
-    c.call()
+    call_start()
+    call_account(0, mint, .Write)
+    Vm.slot_store_u8(AT_DATA, 20)
+    Vm.slot_store_u8(AT_DATA + 1, decimals)
+    address_put(AT_DATA + 2, authority)
+    Vm.slot_store_u8(AT_DATA + 34, 0)
+    call_token(1, 35)
 }

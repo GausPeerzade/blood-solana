@@ -26,6 +26,10 @@ pub service Vm {
     priv fn slot_store_u16(off: u64, value: u16)
     priv fn slot_store_u32(off: u64, value: u32)
     priv fn slot_store_u64(off: u64, value: u64)
+    /// Which `Invoke` is the newest (`scratch.blood`).
+    priv fn invoke_turn() -> u64
+    priv fn set_invoke_turn(turn: u64)
+    priv fn next_invoke_turn() -> u64
     /// Writes an account's address at `meta`, and its `SolAccountInfo` at `info`.
     priv fn slot_store_account(meta: u64, info: u64, account: u64)
 }
@@ -46,5 +50,8 @@ pub layer Vm.Live: Vm needs { std.Unsafe, Sys } {
     fn slot_store_u16(off: u64, value: u16) { Sys.slot_store_u16(off, value) }
     fn slot_store_u32(off: u64, value: u32) { Sys.slot_store_u32(off, value) }
     fn slot_store_u64(off: u64, value: u64) { Sys.slot_store_u64(off, value) }
+    fn invoke_turn() -> u64 { Sys.invoke_turn() }
+    fn set_invoke_turn(turn: u64) { Sys.set_invoke_turn(turn) }
+    fn next_invoke_turn() -> u64 { Sys.next_invoke_turn() }
     fn slot_store_account(meta: u64, info: u64, account: u64) { Sys.slot_store_account(meta, info, account) }
 }

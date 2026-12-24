@@ -29,7 +29,15 @@ pub struct Derived { address: Address, bump: u8 }
 pub struct Bump { value: u8 }
 
 @inline(always)
-pub fn Seeds.new() -> Seeds needs { Vm } { Seeds { count: 0, turn: turn_next(AT_SEEDS_TURN) } }
+pub fn Seeds.new() -> Seeds needs { Vm } { Seeds { count: 0, turn: seeds_turn(Vm.slot_load_u64(AT_SEEDS_TURN)) } }
+
+/// Moves on from the turn that is the newest.
+@inline(always)
+@overflow(wrap)
+priv fn seeds_turn(newest: u64) -> u64 needs { Vm } {
+    Vm.slot_store_u64(AT_SEEDS_TURN, newest + 1)
+    newest + 1
+}
 
 @inline(always)
 priv fn seeds_current(s: Seeds) needs { Vm } { assert Vm.slot_load_u64(AT_SEEDS_TURN) == s.turn }
@@ -37,7 +45,8 @@ priv fn seeds_current(s: Seeds) needs { Vm } { assert Vm.slot_load_u64(AT_SEEDS_
 @inline(always)
 @overflow(wrap)
 priv fn seeds_add(mut s: Seeds, at: u64, len: u64) needs { Vm } {
-    turn_take(AT_SEEDS_TURN, mut s.turn)
+    seeds_current(s)
+    s.turn = seeds_turn(s.turn)
     assert s.count < MAX_SEEDS
     let slot = AT_SEEDS + s.count * 16
     Vm.slot_store_u64(slot, at)

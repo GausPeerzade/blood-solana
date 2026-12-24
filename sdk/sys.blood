@@ -26,6 +26,15 @@ pub extern service Sys {
     priv fn slot_store_u32(off: u64, value: u32) = "__bls_slot_store_u32";
     priv fn slot_store_u64(off: u64, value: u64) = "__bls_slot_store_u64";
     priv fn slot_store_account(meta: u64, info: u64, account: u64) = "__bls_slot_store_account";
+    // Which `Invoke` is the newest: see `scratch.blood`.
+    priv fn invoke_turn() -> u64 = "__bls_invoke_turn_get";
+    priv fn set_invoke_turn(turn: u64) = "__bls_invoke_turn_set";
+    priv fn next_invoke_turn() -> u64 = "__bls_invoke_turn_next";
+    /// The address of a `SolInstruction` among the program's constants: for the token program or, with 0, for the system
+    /// program, with so many accounts and bytes of data.
+    priv fn instruction(token: u64, accounts: u64, len: u64) -> u64 = "__bls_instruction";
+    /// The address of the one signer-seeds record, for so many seeds at `AT_SEEDS`.
+    priv fn signer(seeds: u64) -> u64 = "__bls_signer";
     /// The address of the text `ProgramDerivedAddress`, which ends what a derived address hashes.
     priv fn derived_marker() -> u64 = "__bls_derived_marker";
 }
