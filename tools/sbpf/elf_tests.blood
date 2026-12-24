@@ -113,6 +113,7 @@ test "survives damaged files" (seed: u64) {
         let _ = try count_instructions(b)
         let _ = try largest_frame(b)
         let _ = try with_sections(b)
+        let _ = try shorten(b)
     }
     assert whole.len() > 0
 }

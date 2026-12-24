@@ -1,0 +1,121 @@
+namespace sbpf.elf
+
+/// `lddw r1, number`.
+priv fn load(low: u32, high: u32) -> Vec<[u8; 8]> {
+    let first = std.bytes.Bytes.zeroed(8)
+    first.set(0, LDDW)
+    first.set(1, 1)
+    first.put_u32_le(4, low)
+    let second = std.bytes.Bytes.zeroed(8)
+    second.put_u32_le(4, high)
+    [words(first), words(second)]
+}
+
+priv fn words(b: std.bytes.Bytes) -> [u8; 8] {
+    let x: [u8; 8] = [0; 8]
+    for i in 0..8 { x[i] = b.view_of()[i] }
+    x
+}
+
+priv fn joined(parts: Vec<Vec<[u8; 8]>>) -> Vec<[u8; 8]> {
+    let all: Vec<[u8; 8]> = []
+    for part in parts { for ins in part { all.push(ins) } }
+    all
+}
+
+test "loads of small numbers are shortened" {
+    assert shorten(image(joined([load(5, 0), [EXIT]])))? == image([[MOV64_IMM, 1, 0, 0, 5, 0, 0, 0], EXIT])
+    // -1, whose upper half `mov64` fills, and 2^32 - 1, whose upper half `mov32` clears.
+    assert shorten(image(joined([load(0xffff_ffff, 0xffff_ffff), [EXIT]])))? == image([[MOV64_IMM, 1, 0, 0, 255, 255, 255, 255], EXIT])
+    assert shorten(image(joined([load(0xffff_ffff, 0), [EXIT]])))? == image([[MOV32_IMM, 1, 0, 0, 255, 255, 255, 255], EXIT])
+    for kept in [load(5, 0xffff_ffff), load(0, 1), load(0, 3), load(0xffff_ffff, 1)] {
+        let whole = image(joined([kept.clone(), [EXIT]]))
+        assert shorten(whole)? == whole
+    }
+}
+
+test "jumps, calls and the entry point follow what they lead to" {
+    // 0: load, 2: if r1 == 0 goto 6, 3: load, 5: call 7, 6: goto 0 | 7: load, 9: goto 10, 10: r0 = 0, 11: goto 12, 12: exit
+    let before = image(joined([
+        load(1, 0), [[0x15, 1, 3, 0, 0, 0, 0, 0]], load(2, 0), [call(1, 1), [JA, 0, 249, 255, 0, 0, 0, 0]],
+        load(3, 7), [[JA, 0, 0, 0, 0, 0, 0, 0], [MOV64_IMM, 0, 0, 0, 0, 0, 0, 0], [JA, 0, 0, 0, 0, 0, 0, 0], EXIT],
+    ]))
+    before[24] = 7 * 8
+    let after = image(joined([
+        [[MOV64_IMM, 1, 0, 0, 1, 0, 0, 0], [0x15, 1, 2, 0, 0, 0, 0, 0], [MOV64_IMM, 1, 0, 0, 2, 0, 0, 0], call(1, 1), [JA, 0, 251, 255, 0, 0, 0, 0]],
+        load(3, 7), [[JA, 0, 0, 0, 0, 0, 0, 0], [MOV64_IMM, 0, 0, 0, 0, 0, 0, 0], EXIT, EXIT],
+    ]))
+    after[24] = 5 * 8
+    assert shorten(before)? == after
+    assert shorten(after)? == after
+}
+
+test "code that calls through registers stays as it is" {
+    let whole = image(joined([load(5, 0), [[CALLX, 0, 0, 0, 1, 0, 0, 0], EXIT]]))
+    assert shorten(whole)? == whole
+}
+
+test "refuses what leads out of the code" {
+    for wrong in [[JA, 0, 1, 0, 0, 0, 0, 0], [JA, 0, 254, 255, 0, 0, 0, 0], call(1, 7), [LDDW, 0, 0, 0, 0, 0, 0, 0]] {
+        assert (try shorten(image([wrong]))).is_err()
+    }
+}
+
+/// What the instruction at `pc` does, with the number it loads and the instruction it leads to in the place of how they are written.
+/// Before the program was shortened, a jump to an `exit` stands for one.
+priv fn meaning(code: [u8], pc: u64, order: [u64], before: bool) -> (u64, u64) {
+    let op = code[pc * 8]
+    let imm = std.bytes.load_u32_le(code, pc * 8 + 4)
+    if op == LDDW { return (MOV64_IMM.to_u64(), imm.to_u64() | (std.bytes.load_u32_le(code, pc * 8 + 12).to_u64() << 32)) }
+    if op == MOV32_IMM { return (MOV64_IMM.to_u64(), imm.to_u64()) }
+    if op == MOV64_IMM { return (MOV64_IMM.to_u64(), imm.to_u64() | (if imm >> 31 == 1 { 0xffff_ffff_0000_0000 } else { 0 })) }
+    if op == EXIT_OP || !is_jump(op) { return (op.to_u64(), imm.to_u64()) }
+    let to = (pc.to_i64() + 1 + std.bytes.load_u16_le(code, pc * 8 + 2).to_i16().to_i64()).to_u64()
+    if before && op == JA && code[to * 8] == EXIT_OP { return (EXIT_OP.to_u64(), 0) }
+    (op.to_u64(), order[to])
+}
+
+/// The number of every instruction, by its slot.
+priv fn ordered(code: [u8]) -> Vec<u64> {
+    let order: Vec<u64> = []
+    let n: u64 = 0
+    while order.len() < code.len() / 8 {
+        order.push(n)
+        if code[(order.len() - 1) * 8] == LDDW { order.push(n) }
+        n += 1
+    }
+    order
+}
+
+test "random code keeps its meaning" (seed: u64) {
+    let r = std.rand.seeded(seed)
+    let code: Vec<[u8; 8]> = []
+    let starts: Vec<u64> = []
+    for _ in 0..40 {
+        starts.push(code.len())
+        match r.below(4) {
+            0 => for ins in load([0u32, 7, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff][r.below(5)], [0u32, 1, 0xffff_ffff][r.below(3)]) { code.push(ins) }
+            1 => code.push([JA, 0, 0, 0, 0, 0, 0, 0])
+            2 => code.push([0x15, 1, 0, 0, 9, 0, 0, 0])
+            _ => code.push(EXIT)
+        }
+    }
+    code.push(EXIT)
+    for at in starts {
+        if code[at][0] != JA && code[at][0] != 0x15 { continue }
+        let by = (starts[r.below(starts.len())].to_i64() - at.to_i64() - 1).to_i16().to_u16()
+        code[at][2] = (by & 255).to_u8()
+        code[at][3] = (by >> 8).to_u8()
+    }
+    let before = image(code)
+    let after = shorten(before)?
+    let (a, b): ([u8], [u8]) = (before[120..], after[120..])
+    let (in_a, in_b) = (ordered(a), ordered(b))
+    let j: u64 = 0
+    for i in 0..in_a.len() {
+        if i > 0 && in_a[i] == in_a[i - 1] { continue }
+        assert meaning(a, i, in_a, true) == meaning(b, j, in_b, false)
+        j += if b[j * 8] == LDDW { 2 } else { 1 }
+    }
+    assert j == in_b.len()
+}

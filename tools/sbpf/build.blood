@@ -101,6 +101,9 @@ priv fn build_in(tools: Toolchain, root: str, name: str, out: str, options: sbpf
         link(tools, units, work, object, linked, SHARED_CODE)?
         bytes = sbpf.elf.pack(read(linked)?)?
     }
+    // Twice, so that what is wrong is told of the program as the linker wrote it.
+    let _ = sbpf.elf.inspect(bytes)?
+    bytes = sbpf.elf.shorten(bytes)?
     let image = sbpf.elf.inspect(bytes)?
     let largest_frame = sbpf.elf.largest_frame(read(object)?)?
     if largest_frame > MAX_FRAME {

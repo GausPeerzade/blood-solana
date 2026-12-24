@@ -1,0 +1,102 @@
+/// Shorter instructions for what the linker is the first to know. The compiler loads every address with `lddw`, 16 bytes, because
+/// any number could come out of the link. Constants begin at address 0, so theirs all fit into a `mov64` of 8 bytes.
+namespace sbpf.elf
+
+const MOV64_IMM: u8 = 0xb7
+const MOV32_IMM: u8 = 0xb4
+const JA: u8 = 0x05
+const EXIT_OP: u8 = 0x95
+const CALLX: u8 = 0x8d
+
+/// The packed program `b` with
+/// - `mov64` or `mov32` in the place of an `lddw` whose number one of them can load, for 8 bytes less and the same unit; and
+/// - `exit` in the place of a jump to one, for a unit less.
+///
+/// What an instruction does to registers and memory stays the same, and so does the order. Only distances change: those of jumps
+/// and calls, and the entry point. A program that calls through registers keeps every byte: an address of code could be anywhere in it.
+pub fn shorten(b: [u8]) -> Vec<u8> fails { sbpf.Error } {
+    let count = u16_at(b, 56)?
+    if count == 0 { fail bad("no code segment") }
+    // `pack` keeps the order of the linker script, where the code comes last.
+    let segment = header(b, count - 1)?
+    let start = u64_at(b, segment + 8)?
+    if start < segment + SEGMENT { fail bad("the code lies over the headers") }
+    let code = part(b, start, u64_at(b, segment + 32)?, "code")?
+    let slots = code.len() / 8
+    let entry = u64_at(b, 24)?
+    if entry < TEXT_BASE || (entry - TEXT_BASE) / 8 >= slots { fail bad("entry point is outside the code") }
+
+    // Where each instruction goes.
+    let moved: Vec<u64> = Vec.with_capacity(slots + 1)
+    let to: u64 = 0
+    while moved.len() < slots {
+        let pc = moved.len()
+        moved.push(to)
+        to += 1
+        let op = code[pc * 8]
+        if op == CALLX { return b.to_vec() }
+        if op == LDDW {
+            if pc + 1 >= slots { fail bad("code ends inside a 64-bit load") }
+            moved.push(to)
+            if short_load(code, pc) is .None { to += 1 }
+        }
+    }
+
+    let out = std.bytes.Bytes.with_capacity(start + to * 8)
+    out.push_bytes(b[0..start])
+    let pc: u64 = 0
+    while pc < slots {
+        let at = pc * 8
+        let op = code[at]
+        let next = pc + 1
+        if op == LDDW {
+            next = pc + 2
+            if short_load(code, pc) is .Some(mov) {
+                out.push_bytes([mov, code[at + 1], 0, 0])
+                out.push_bytes(code[at + 4..at + 8])
+            } else {
+                out.push_bytes(code[at..at + 16])
+            }
+        } else if op == CALL_IMM && code[at + 1] >> 4 != 0 {
+            let target = target_of(pc, std.bytes.load_u32_le(code, at + 4).to_i32().to_i64(), slots)?
+            out.push_bytes(code[at..at + 4])
+            out.push_u32_le(distance(moved, pc, target).to_i32().to_u32())
+        } else if is_jump(op) {
+            let target = target_of(pc, std.bytes.load_u16_le(code, at + 2).to_i16().to_i64(), slots)?
+            if op == JA && code[target * 8] == EXIT_OP {
+                out.push_bytes(code[target * 8..target * 8 + 8])
+            } else {
+                out.push_bytes(code[at..at + 2])
+                out.push_u16_le(distance(moved, pc, target).to_i16().to_u16())
+                out.push_bytes(code[at + 4..at + 8])
+            }
+        } else {
+            out.push_bytes(code[at..at + 8])
+        }
+        pc = next
+    }
+    out.put_u64_le(24, TEXT_BASE + moved[(entry - TEXT_BASE) / 8] * 8)
+    out.put_u64_le(segment + 32, to * 8)
+    out.put_u64_le(segment + 40, to * 8)
+    out.into_vec()
+}
+
+/// The `mov` that loads the number of the `lddw` at `pc`: `mov64` extends the sign of its 32 bits, `mov32` clears the upper half.
+priv fn short_load(code: [u8], pc: u64) -> Option<u8> {
+    let low = std.bytes.load_u32_le(code, pc * 8 + 4)
+    let high = std.bytes.load_u32_le(code, pc * 8 + 12)
+    let negative = low >> 31 == 1
+    if high == 0 { return .Some(if negative { MOV32_IMM } else { MOV64_IMM }) }
+    if high == 0xffff_ffff && negative { .Some(MOV64_IMM) } else { .None }
+}
+
+/// Whether `op` is one of the jumps, which are two classes, on 64 and on 32 bits. `call` and `exit` are of the first class too.
+priv fn is_jump(op: u8) -> bool { (op & 7 == 5 || op & 7 == 6) && op != CALL_IMM && op != EXIT_OP }
+
+priv fn target_of(pc: u64, by: i64, slots: u64) -> u64 fails { sbpf.Error } {
+    let to = pc.to_i64() + 1 + by
+    if to < 0 || to >= slots.to_i64() { fail bad("instruction $pc leads out of the code") }
+    to.to_u64()
+}
+
+priv fn distance(moved: [u64], from: u64, to: u64) -> i64 { moved[to].to_i64() - moved[from].to_i64() - 1 }
