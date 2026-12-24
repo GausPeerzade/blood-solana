@@ -148,7 +148,7 @@ fn change(c: &mut Case, r: &mut Random) -> String {
         }
         10 | 11 if accounts > 0 => {
             let i = r.below(accounts);
-            let what = change_bytes(&mut c.accounts[i].1.data, r);
+            let what = change_bytes(c.accounts[i].1.data.to_mut(), r);
             format!("{} data: {what}", c.accounts[i].0)
         }
         _ => format!("instruction data: {}", change_bytes(&mut c.data, r)),
@@ -176,12 +176,12 @@ fn repair_token_account(data: &mut [u8]) {
 }
 
 /// The case with these changes, where each has the seed it is made from.
-fn changed(case: &Case, seeds: &[u64]) -> (Case, Vec<String>) {
+fn changed<'a>(case: &Case<'a>, seeds: &[u64]) -> (Case<'a>, Vec<String>) {
     let mut c = case.clone();
     let words = seeds.iter().map(|s| change(&mut c, &mut Random(*s))).collect();
     for (_, a) in &mut c.accounts {
         if a.owner == TOKEN_PROGRAM {
-            repair_token_account(&mut a.data);
+            repair_token_account(a.data.to_mut());
         }
     }
     // Everything that could be written is compared.
@@ -283,7 +283,7 @@ mod tests {
     use crate::wire::{Reader, Writer};
 
     /// A case with two accounts and 16 bytes of data.
-    fn case() -> Case {
+    fn case() -> Case<'static> {
         let mut w = Writer::default();
         w.count(1);
         w.0.extend([7; 32]);
@@ -306,7 +306,7 @@ mod tests {
         }
         w.bytes(&[5; 16]);
         w.count(0);
-        Case::list(&mut Reader::new(&w.0)).unwrap().remove(0)
+        Case::list(&mut Reader::new(w.0.leak())).unwrap().remove(0)
     }
 
     #[test]

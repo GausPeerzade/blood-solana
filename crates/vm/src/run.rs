@@ -10,16 +10,17 @@ use solana_keypair::Keypair;
 use solana_message::Message;
 use solana_signer::Signer;
 use solana_transaction::Transaction;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
 #[derive(Clone)]
-pub struct Case {
+pub struct Case<'a> {
     /// The address the program is put at.
     pub program: Address,
     /// Unix time, or the VM's own.
     pub now: Option<i64>,
-    pub accounts: Vec<(Address, Given)>,
+    pub accounts: Vec<(Address, Given<'a>)>,
     /// Whoever there is a secret key for. The first pays the fee and gets lamports for it.
     signers: Vec<Address>,
     pub metas: Vec<AccountMeta>,
@@ -30,11 +31,12 @@ pub struct Case {
 
 /// An account that exists before the instruction.
 #[derive(Clone)]
-pub struct Given {
+pub struct Given<'a> {
     /// The least that exempts it from rent unless set.
     pub lamports: Option<u64>,
     pub owner: Address,
-    pub data: Vec<u8>,
+    /// Still in the request, unless it was changed: all of it can be many megabytes.
+    pub data: Cow<'a, [u8]>,
 }
 
 pub struct Done {
@@ -54,19 +56,19 @@ impl Done {
     }
 }
 
-impl Case {
-    pub fn list(r: &mut Reader) -> Result<Vec<Case>, String> {
+impl<'a> Case<'a> {
+    pub fn list(r: &mut Reader<'a>) -> Result<Vec<Self>, String> {
         // Most cases have the same few keys, and an address takes longer to derive than the rest of a case to read.
         let mut keys = HashMap::new();
         r.list(|r| Case::read(r, &mut keys))
     }
 
-    fn read(r: &mut Reader, keys: &mut HashMap<[u8; 32], Address>) -> Result<Case, String> {
+    fn read(r: &mut Reader<'a>, keys: &mut HashMap<[u8; 32], Address>) -> Result<Self, String> {
         let address = |r: &mut Reader| r.array().map(Address::new_from_array);
         Ok(Case {
             program: address(r)?,
             now: r.option(|r| Ok(r.u64()? as i64))?,
-            accounts: r.list(|r| Ok((address(r)?, Given { lamports: r.option(Reader::u64)?, owner: address(r)?, data: r.bytes()?.to_vec() })))?,
+            accounts: r.list(|r| Ok((address(r)?, Given { lamports: r.option(Reader::u64)?, owner: address(r)?, data: r.bytes()?.into() })))?,
             signers: r.list(|r| {
                 let secret = r.array()?;
                 Ok(*keys.entry(secret).or_insert_with(|| Keypair::new_from_array(secret).pubkey()))
@@ -95,7 +97,7 @@ impl Case {
         svm.set_account(payer, airdropped()).map_err(|e| refused(&format!("{e:?}")))?;
         for (i, (address, a)) in self.accounts.iter().enumerate() {
             let lamports = a.lamports.unwrap_or_else(|| svm.minimum_balance_for_rent_exemption(a.data.len()));
-            let account = Account { lamports, data: a.data.clone(), owner: a.owner, executable: false, rent_epoch: 0 };
+            let account = Account { lamports, data: a.data.to_vec(), owner: a.owner, executable: false, rent_epoch: 0 };
             svm.set_account(*address, account).map_err(|e| (Some(i), format!("{e:?}")))?;
         }
         let instruction = Instruction { program_id: self.program, accounts: self.metas.clone(), data: self.data.clone() };
@@ -240,7 +242,7 @@ mod tests {
     use super::*;
 
     /// A transfer of the system program's, in place of a program's instruction: nothing has to be built for it.
-    fn transfer(signers: Vec<Address>, from: Address, to: Address) -> Case {
+    fn transfer(signers: Vec<Address>, from: Address, to: Address) -> Case<'static> {
         Case {
             program: Address::default(),
             now: None,
