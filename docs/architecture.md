@@ -56,7 +56,7 @@ clang, the linker or the image check refuses it.
   sBPF backend cannot compile.
 - `std.ffi.Ptr`'s null check is dropped, unless `--null-checks` is given. It cost 31 of the counter's
   60 units. Nothing the SDK reads is at address 0. LLVM is told that address 0 is readable, so a wrong
-  pointer reads constants and is not undefined behaviour.
+  pointer reads constants, or faults in a program that has none, and is not undefined behaviour.
 
 **What is linked in.** `runtime.blood` holds the traps, which log `blood trap: KIND` and abort, and the few
 helpers the backend calls. Blood's own runtime is not linked. There is no allocator: a program that
@@ -66,7 +66,8 @@ allocates fails to build, with a message that says so.
 refuses. So it stops at bitcode and clang writes the object. `--no-undefined` matters: an undefined
 symbol would otherwise become a call of the instruction itself.
 
-**What is left out.** The finished file is the ELF header, two program headers, the constants and the code.
+**What is left out.** The finished file is the ELF header, two program headers, the constants and the code. A program without
+constants has one program header.
 The linker's section headers and names go: the v3 loader ignores them (SIMD-0189) and rent is paid for
 them. Tools that read sections, such as `llvm-objdump -d` and a loader with register tracing on, need them.
 `sbpf.elf.with_sections` puts a minimal table back, and the benchmark's tracing uses it.

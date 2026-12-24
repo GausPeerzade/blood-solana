@@ -61,6 +61,28 @@ test "packing keeps the code and drops the rest" {
     assert pack(traced)? == packed
 }
 
+test "packing drops a segment that holds no constants" {
+    let code = image([EXIT])
+    // The same program as the linker writes it: a second header for the constants, before the one for the code.
+    let linked = std.bytes.Bytes.zeroed(HEADER + SEGMENT)
+    linked.copy_from_slice(0, code, 0, HEADER)
+    linked.set(56, 2)
+    linked.set(64, 1)
+    linked.set(68, 4)
+    linked.put_u64_le(72, 176)
+    linked.put_u64_le(96, 8)
+    linked.put_u64_le(104, 8)
+    linked.push_bytes(code[HEADER..HEADER + SEGMENT])
+    linked.put_u64_le(128, 184)
+    linked.push_bytes(NO_CONSTANTS)
+    linked.push_bytes(EXIT)
+    assert pack(linked.view_of())? == code
+    linked.set(176, 1)
+    let kept = pack(linked.view_of())?
+    assert kept.len() == linked.len()
+    assert inspect(kept)?.rodata_bytes == 8
+}
+
 test "refuses unresolved and unknown calls" {
     assert refusal(image([call(1, 0xffffffff), EXIT])).contains("not a function")
     assert refusal(image([call(0, 7), EXIT])) == "instruction 0 calls unknown syscall 0x00000007"
