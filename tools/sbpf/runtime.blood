@@ -175,14 +175,14 @@ define hidden i64 @__bls_invoke_turn_next() alwaysinline nounwind {
 @.token.3.1 = private unnamed_addr constant { ptr, i64, i64, i64, i64 } { ptr @.token, i64 12884902400, i64 3, i64 12884905984, i64 1 }, align 8
 @.token.3.9 = private unnamed_addr constant { ptr, i64, i64, i64, i64 } { ptr @.token, i64 12884902400, i64 3, i64 12884905984, i64 9 }, align 8
 @.token.4.10 = private unnamed_addr constant { ptr, i64, i64, i64, i64 } { ptr @.token, i64 12884902400, i64 4, i64 12884905984, i64 10 }, align 8
-; The address of one of them. Asking for one that is not there does not link.
-declare void @__bls_no_such_instruction()
+; The address of one of them. For any other, and where LLVM has not made constants of the arguments, it is
+; written to the working memory instead.
 define hidden i64 @__bls_instruction(i64 %program, i64 %accounts, i64 %len) alwaysinline nounwind {
   %a = shl i64 %program, 16
   %b = shl i64 %accounts, 8
   %c = add i64 %a, %b
   %which = add i64 %c, %len
-  switch i64 %which, label %none [
+  switch i64 %which, label %write [
     i64 268, label %system.1.12
     i64 292, label %system.1.36
     i64 524, label %system.2.12
@@ -193,9 +193,20 @@ define hidden i64 @__bls_instruction(i64 %program, i64 %accounts, i64 %len) alwa
     i64 66313, label %token.3.9
     i64 66570, label %token.4.10
   ]
-none:
-  call void @__bls_no_such_instruction()
-  unreachable
+write:
+  %token = icmp ne i64 %program, 0
+  %address = select i1 %token, ptr @.token, ptr @.system
+  %p0 = call ptr @__bls_slots()
+  %p1 = getelementptr i8, ptr %p0, i64 8
+  %p2 = getelementptr i8, ptr %p0, i64 16
+  %p3 = getelementptr i8, ptr %p0, i64 24
+  %p4 = getelementptr i8, ptr %p0, i64 32
+  store ptr %address, ptr %p0, align 8
+  store i64 12884902400, ptr %p1, align 8
+  store i64 %accounts, ptr %p2, align 8
+  store i64 12884905984, ptr %p3, align 8
+  store i64 %len, ptr %p4, align 8
+  ret i64 12884901888
 system.1.12:
   ret i64 ptrtoint (ptr @.system.1.12 to i64)
 system.1.36:

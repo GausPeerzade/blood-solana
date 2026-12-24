@@ -13,6 +13,12 @@ const MAX_FRAME: u64 = 4096
 /// they are for once already, with better care. Without them programs are smaller and cheaper too.
 const CODE_OPTIONS: [str; 2] = ["-disable-machine-licm", "-disable-machine-cse"]
 
+/// A program of more bytes than this shares its code: LLVM copies a function into its callers only when the copy is hardly longer than the
+/// call. Rent is paid for every byte once, and it is a small program where a call more is a large part of what an instruction costs. In
+/// a large one, handlers that call are often no more expensive, because all their values fit into registers.
+const LARGE: u64 = 8192
+const SHARED_CODE: [str; 2] = ["-inline-threshold=50", "-inlinehint-threshold=50"]
+
 pub struct Build {
     pub path: str
     /// What was written to `path`. Another build may have replaced the file since.
@@ -87,8 +93,13 @@ priv fn build_in(tools: Toolchain, root: str, name: str, out: str, options: sbpf
 
     let object = "$work/program.o"
     let linked = "$work/program.so"
-    link(tools, ir, work, object, linked, options)?
+    let units = compile(tools, ir, work, options)?
+    link(tools, units, work, object, linked, [])?
     let bytes = sbpf.elf.pack(read(linked)?)?
+    if bytes.len() > LARGE {
+        link(tools, units, work, object, linked, SHARED_CODE)?
+        bytes = sbpf.elf.pack(read(linked)?)?
+    }
     let image = sbpf.elf.inspect(bytes)?
     let largest_frame = sbpf.elf.largest_frame(read(object)?)?
     if largest_frame > MAX_FRAME {
@@ -117,8 +128,8 @@ pub fn write(path: str, bytes: [u8]) needs { std.sys.Fs } fails { Error } {
 /// For everyone: 666 in octal.
 const READ_AND_WRITE: u32 = 0x1b6
 
-/// Compiles and links the shards in `ir` to `program`, with the optimized object in `object`.
-priv fn link(tools: Toolchain, ir: str, work: str, object: str, program: str, options: sbpf.retarget.Options) needs { std.sys.Fs, std.sys.Process } fails { Error } {
+/// Compiles the shards in `ir` and the support code to bitcode. Returns the files' names without `.bc`.
+priv fn compile(tools: Toolchain, ir: str, work: str, options: sbpf.retarget.Options) -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { Error } {
     let shards: Vec<str> = []
     for entry in std.sys.Fs.list(ir) catch { e => fail Error.io(ir, e) } {
         // The host `main` and the hosted runtime have no place in a program.
@@ -142,10 +153,13 @@ priv fn link(tools: Toolchain, ir: str, work: str, object: str, program: str, op
 
     let jobs: Vec<Job> = []
     for u in units { jobs.push(clang(tools, ["-flto", "-Xclang", "-disable-llvm-passes"], "$u.ll", "$u.bc")) }
-    let support = "$work/libcalls.o"
-    jobs.push(clang(tools, ["-ffunction-sections"], "$work/libcalls.ll", support))
+    jobs.push(clang(tools, ["-ffunction-sections"], "$work/libcalls.ll", "$work/libcalls.o"))
     for ran in run_all(jobs, tools.width)? { silent("clang", ran)? }
+    units
+}
 
+/// Links the `units` to `program`, with the optimized object in `object`. Both rounds of LLVM get `options`.
+priv fn link(tools: Toolchain, units: [str], work: str, object: str, program: str, options: [str]) needs { std.sys.Fs, std.sys.Process } fails { Error } {
     // LLD's own LTO output for v3 has a machine number the loader refuses, so stop at bitcode and
     // let clang write the object.
     let merged = "$work/program.bc"
@@ -153,13 +167,15 @@ priv fn link(tools: Toolchain, ir: str, work: str, object: str, program: str, op
     merge.argv.push("--lto-emit-llvm")
     merge.argv.push("--lto-O3")
     merge.argv.push("--plugin-opt=mcpu=$CPU")
+    for option in options { merge.argv.push("-mllvm"); merge.argv.push(option.clone()) }
     for u in units { merge.argv.push("$u.bc") }
     silent("ld.lld", run(merge)?)?
-    let options: Vec<str> = ["-ffunction-sections", "-fdata-sections", "-fstack-size-section"]
-    for option in CODE_OPTIONS { options.push("-mllvm"); options.push(option.clone()) }
-    explained("clang", run(clang(tools, options, merged, object))?)?
+    let extra: Vec<str> = ["-ffunction-sections", "-fdata-sections", "-fstack-size-section"]
+    for option in CODE_OPTIONS { extra.push("-mllvm"); extra.push(option.clone()) }
+    for option in options { extra.push("-mllvm"); extra.push(option.clone()) }
+    explained("clang", run(clang(tools, extra, merged, object))?)?
     let last = lld(tools, work, program)
-    for word in ["-Bsymbolic", "--no-undefined", "--gc-sections", "-s", object.clone(), support.clone()] { last.argv.push(word.clone()) }
+    for word in ["-Bsymbolic", "--no-undefined", "--gc-sections", "-s", object.clone(), "$work/libcalls.o"] { last.argv.push(word.clone()) }
     explained("ld.lld", run(last)?)?
 }
 

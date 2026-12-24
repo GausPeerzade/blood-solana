@@ -153,6 +153,7 @@ pub fn retarget(ir: [u8], options: Options, mut traps: Vec<Trap>) -> std.bytes.B
                 scope = .ExportWrapper
             } else {
                 scope = .Body
+                if reads_layout(symbol) { inline_always(mut e, ir, end) }
             }
             continue
         }
@@ -179,6 +180,21 @@ pub fn retarget(ir: [u8], options: Options, mut traps: Vec<Trap>) -> std.bytes.B
     e.out.push_str(TRAILER)
     let Edit { out, .. } = move e
     out
+}
+
+/// Whether this is a `T.read`, as `@derive(solana.Layout)` writes them. It reads every field, and all that are not used cost nothing, but only
+/// where it is copied into its caller. A derive cannot say that.
+priv fn reads_layout(symbol: [u8]) -> bool {
+    let name = std.bytes.find(symbol, 0, name_end(symbol, 1, symbol.len()), ".read")
+    let after = name + ".read".len()
+    after < symbol.len() && (symbol[after] == '$' || symbol[after] == '_') && !symbol.starts_with("@blood$$std.")
+}
+
+/// Adds the attribute to the function whose definition ends at `end`, before its attribute group.
+priv fn inline_always(mut e: Edit, ir: [u8], end: u64) {
+    let at = end
+    while at > e.copied && ir[at - 1] != '#' { at -= 1 }
+    if at > e.copied { e.put(ir, at - 1, at - 1, "alwaysinline ") }
 }
 
 priv fn note(mut traps: Vec<Trap>, name: [u8], params: [u8]) {

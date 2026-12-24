@@ -17,7 +17,7 @@ pub fn AddressRef.get(r: AddressRef) -> Address needs { Vm } {
 }
 
 /// Whether two stored addresses are equal, stopping at the first word that differs.
-@inline(always)
+@inline
 @overflow(wrap)
 pub fn AddressRef.same(r: AddressRef, other: AddressRef) -> bool needs { Vm } {
     Vm.load_u64(r.at) == Vm.load_u64(other.at)
@@ -27,7 +27,7 @@ pub fn AddressRef.same(r: AddressRef, other: AddressRef) -> bool needs { Vm } {
 }
 
 /// Whether the stored address is `value`.
-@inline(always)
+@inline
 @overflow(wrap)
 pub fn AddressRef.is(r: AddressRef, value: Address) -> bool needs { Vm } {
     Vm.load_u64(r.at) == value.a && Vm.load_u64(r.at + 8) == value.b
