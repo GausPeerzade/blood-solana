@@ -148,6 +148,7 @@ pub fn retarget(ir: [u8], options: Options, mut traps: Vec<Trap>) -> std.bytes.B
         }
         if name < end && line.starts_with("define ") {
             let symbol: [u8] = ir[name..end]
+            if symbol.starts_with("@blood$$") { zero_extended(mut e, ir, start, name) }
             if replacement(symbol, options) is .Some(body) {
                 e.put(ir, next, next, body)
                 scope = .Skip
@@ -202,6 +203,12 @@ priv fn inline_always(mut e: Edit, ir: [u8], end: u64) {
     let at = end
     while at > e.copied && ir[at - 1] != '#' { at -= 1 }
     if at > e.copied { e.put(ir, at - 1, at - 1, "alwaysinline ") }
+}
+
+/// Where the function named at `at` returns a `bool`, says that the whole register is 0 or 1. This has to stand at the definition, which
+/// keeps the promise, as well as at the calls, which no longer mask the register.
+priv fn zero_extended(mut e: Edit, ir: [u8], start: u64, at: u64) {
+    if ir[start..at].ends_with(" i1 ") { e.put(ir, at - "i1 ".len(), at - "i1 ".len(), "zeroext ") }
 }
 
 priv fn note(mut traps: Vec<Trap>, name: [u8], params: [u8]) {
@@ -262,9 +269,8 @@ priv fn names(mut e: Edit, ir: [u8], start: u64, first: u64, end: u64, wrapper: 
             e.put(ir, at, after, by_hash(sbpf.syscalls.NAMES[i]))
         } else if checked(rest) is .Some(own) {
             e.put(ir, at, after, own)
-        } else if name.starts_with("blood$$") && ir[start..at].ends_with(" i1 ") {
-            // Both sides of a call then know that the register holds 0 or 1, and the caller does not mask it.
-            e.put(ir, at - "i1 ".len(), at - "i1 ".len(), "zeroext ")
+        } else if name.starts_with("blood$$") {
+            zero_extended(mut e, ir, start, at)
         } else if wrapper && rest.starts_with(TLS_ADDRESS) && ir[start..at].ends_with(TLS_CALL) {
             let close = std.bytes.find_byte(ir, at, end, ')')
             if close < end {

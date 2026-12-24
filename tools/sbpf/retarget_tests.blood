@@ -86,6 +86,36 @@ test "checked and wide products use the inlined functions" {
     assert out.contains("\n  %o = call { i64, i1 } @__bls_umulo(i64 %a, i64 %b)\n  %s = call { i64, i1 } @__bls_ssubo(i64 %a, i64 %b)\n  %u = call { i64, i1 } @__bls_usubo(i64 %a, i64 %b)\n")
 }
 
+test "a bool promises to clear its register" {
+    let call = "  %a = call fastcc noundef i1 @blood$$app.yes$$1(i64 %b) #1"
+    let define = "define hidden fastcc noundef i1 @blood$$app.yes$$1(i64 %arg_0) #0 {"
+    let out = rewritten("$call\n  %c = call i1 @llvm.is.constant.i64(i64 %a)\n  %d = call i1 %f(i64 1)\n$define\n}")
+    assert out.contains("\n${call.replace(" i1 ", " zeroext i1 ")}\n  %c = call i1 @llvm.is.constant.i64(i64 %a)\n  %d = call i1 %f(i64 1)\n")
+    assert out.contains(define.replace(" i1 ", " zeroext i1 "))
+}
+
+test "leading zeros are counted by the runtime" {
+    let out = rewritten("declare i64 @llvm.ctlz.i64(i64, i1 immarg) #1\n  %a = call i64 @llvm.ctlz.i64(i64 %b, i1 false)")
+    assert out.contains("\ndeclare i64 @__bls_leading_zeros(i64, i1)\n  %a = call i64 @__bls_leading_zeros(i64 %b, i1 false)\n")
+}
+
+test "layouts are always read in place" {
+    let end = "(ptr %arg_0) #7 {\nbb:\n  ret void\n}"
+    assert rewritten("define hidden fastcc void @blood$$app.Pool.read$$1$end").contains("(ptr %arg_0) alwaysinline #7 {\nbb:")
+    for other in ["app.Pool.reader", "std.File.read"] {
+        let whole = "define hidden fastcc void @blood$$$other$$1$end"
+        assert rewritten(whole).contains(whole)
+    }
+}
+
+test "some of the SDK's functions get other bodies" {
+    let body = "bb:\n  %a = udiv i64 -1, %arg_1\n  ret i1 %a\n}"
+    let fits = rewritten("define hidden fastcc noundef i1 @blood$$solana_solana.fits$$1(i64 %arg_0, i64 %arg_1) #0 {\n$body")
+    assert fits.contains("  %hidden = call i64 asm") && !fits.contains("ret i1 %a")
+    let error = rewritten("define hidden fastcc noundef i64 @blood$$solana_solana.builtin$$1(i64 %arg_0) #0 {\n$body")
+    assert error.contains(" cold nounwind") && error.contains("shl i64 %n, 32") && !error.contains("udiv")
+}
+
 test "lists each declared trap once" {
     let traps: Vec<Trap> = []
     let ir = shard("declare void @__blood_trap_bounds_check(ptr, i64) #3\ndeclare void @__blood_trap_empty_read()")
