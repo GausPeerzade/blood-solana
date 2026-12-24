@@ -20,17 +20,19 @@ if [ -z "${BLOOD_CC:-}" ] && ! command -v clang >/dev/null; then export BLOOD_CC
 new=$to/.blood-solana.$$
 log=$(mktemp)
 work=
-trap 'rm -rf "$new" "$log" "$work"' EXIT
+trap 'rm -rf "$new" "$new-vm" "$log" "$work"' EXIT
 trap 'exit 1' INT TERM
+# What a killed run left here, if it is half a day old.
+find "$home" -maxdepth 1 -name 'target.*' -mmin +720 -exec rm -rf {} +
 export BLOOD_TOOLCHAIN=local
 # The first run fetches the one package, at the commit and hash in tools/package.lock.
 (cd tools && "$home/blood/bin/blood" pkg fetch && "$home/blood/bin/blood" build blood_solana.main --release -o "$new") >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
-# A program that is running can be replaced, but not written to.
-mv "$new" "$to/blood-solana"
 
-# The helper takes a minute or two, so it is built only if none was made from this source yet.
+# The helper takes a minute or two, so it is built only if none was made from this source yet. A note beside it has the sums of
+# the source and of the helper itself.
 source=$(cat Cargo.toml Cargo.lock rust-toolchain.toml crates/vm/Cargo.toml crates/vm/src/*.rs | cksum)
-current() { [ -x "$1/blood-solana-vm" ] && [ "$source" = "$(cat "$1/.blood-solana-vm.source" 2>/dev/null)" ]; }
+note() { echo "$source $(cksum <"$1/blood-solana-vm")"; }
+current() { [ -x "$1/blood-solana-vm" ] && [ "$(note "$1")" = "$(cat "$1/.blood-solana-vm.source" 2>/dev/null)" ]; }
 keep=${CARGO_TARGET_DIR:-}
 [ -n "$keep" ] || [ ! -d target ] || keep=target
 helper=
@@ -43,10 +45,13 @@ else
   CARGO_TARGET_DIR=$keep cargo build --quiet --locked --release -p blood-solana-vm
   helper=$keep/release/blood-solana-vm
 fi
+# Both or none. A program that is running can be replaced, but not written to.
 if [ -n "$helper" ]; then
-  cp "$helper" "$new"
-  mv "$new" "$to/blood-solana-vm"
-  echo "$source" >"$to/.blood-solana-vm.source"
+  cp "$helper" "$new-vm"
+  rm -f "$to/.blood-solana-vm.source"
+  mv "$new-vm" "$to/blood-solana-vm"
+  note "$to" >"$to/.blood-solana-vm.source"
 fi
+mv "$new" "$to/blood-solana"
 echo "install: blood-solana and blood-solana-vm are in $to"
 case ":$PATH:" in *":$to:"*) ;; *) [ $# -gt 0 ] || echo "install: add it to your path: export PATH=\"$to:\$PATH\"" ;; esac
