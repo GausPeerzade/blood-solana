@@ -1,6 +1,6 @@
 # Progress
 
-Updated 2026-12-23. A box is ticked only if the thing was built and its check was run.
+Updated 2026-12-24. A box is ticked only if the thing was built and its check was run.
 
 ## Phase 1: compiler research
 
@@ -74,6 +74,9 @@ Updated 2026-12-23. A box is ticked only if the thing was built and its check wa
 - [x] Random instructions on every implementation (`blood-solana compare`), claims about the money formulas proven with Z3
       (`scripts/prove.py`), the SDK's offsets compared with Solana's own code, and the committed bytes of every program built
       again (`scripts/reproduce.sh`). [docs/verification.md](docs/verification.md) says what each shows and what it does not
+- [x] Lighter and faster, measured before and after in the same way ([bench/weight/README.md](bench/weight/README.md)): a smaller setup, programs compiled together, with
+      what is left of the last time, or not at all when nothing changed, and smaller programs. `scripts/reproduce.sh` and `scripts/rebuilds.sh` check that every way
+      to build gives the same
 - [ ] Formal verification of the compiled programs: nothing here does that
 
 - [x] A search for hostile accounts that the three applications would accept (`scripts/hostile.sh`). Every account of a prepared world in every
@@ -221,3 +224,22 @@ none took anything from someone who had not signed or broke the books. The searc
 | The guide started the validator before the key that it funds | Documentation | Fixed |
 | The declared escrow's cost was out of date, and nothing checked it | Documentation | Corrected, and measured with the others |
 | Claims about the compiler patch, macOS and `benchmark --check` said more than was so | Documentation | Corrected |
+
+### Eighth review: smaller programs and quicker builds
+
+Four agents who had not written it reviewed the changes of 2026-12-24 in three rounds, before any of it was pushed: the new build, the SDK and the helper, and then the fixes. They
+compared old and new programs on over 150,000 random inputs and 72,000 sums computed elsewhere, and no result differed but where the old one was wrong.
+
+| Finding | Severity | Result |
+|---|---|---|
+| A division behind a check of its divisor, in a loop, was done before the check, so programs aborted that should not: 470 of 6,000 cases. LLVM's backend takes a division for harmless. **This was in every version until now** | High | The two passes that do it are off. A case in `programs/blood/probe` |
+| A quick build kept a program although a package that it uses without naming it had changed, or a file changed during the build and back | High | Any change in the workspace counts, and files are looked at again after a build |
+| Programs compiled together could import symbols of each other, and nobody checked their `main`: both are refused by a build of the program alone | High | Such programs are built alone |
+| A short loop that Blood asks LLVM to unroll did not build, because the merge mixed up the numbers of its notes | High | Fixed, with a test of the merge and a case |
+| A function of an author's called `read_price` was copied into every caller, which made some programs nine times larger and refused others | High | Only what is like a layout's `read` in its body is |
+| No program built by itself in a folder with a space in its path, next to another build in a new store, or with a damaged store | Medium | Fixed, or built from nothing instead |
+| `setup.sh` and `install.sh` could call an old or broken compiler or helper ready | Medium | They run what is there and compare its bytes or version |
+| Nine new variants of `ProgramError` break a `match` that lists all of them | Medium | In the changelog. The numbers on chain are the same |
+| Programs above 10 KB became smaller, but not cheaper | Claim | The documentation says so |
+
+`scripts/rebuilds.sh` repeats the attempts that found something stale, in CI.

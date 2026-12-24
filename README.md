@@ -3,7 +3,7 @@
 [![ci](https://github.com/GausPeerzade/blood-solana/actions/workflows/ci.yml/badge.svg)](https://github.com/GausPeerzade/blood-solana/actions/workflows/ci.yml)
 
 Solana programs written entirely in [Blood](https://github.com/anomalyco/blood). You declare accounts and their checks, as in
-[Anchor](https://github.com/solana-foundation/anchor), and pay compute units close to those of optimized
+[Anchor](https://github.com/solana-foundation/anchor), and pay about the compute units of optimized
 [Pinocchio](https://github.com/anza-xyz/pinocchio). There is no Rust on chain, and nothing is allocated.
 
 ```blood
@@ -34,7 +34,7 @@ fn add(a: Add) needs { solana.Vm } fails { solana.ProgramError } {
 
 - It runs in LiteSVM and on a local Solana 4.3.2 validator, on Linux. On macOS only building and testing in LiteSVM were tried. **It was never deployed to a public network**, devnet included.
 - **It is not audited.** Most of the code, the Rust versions that Blood is compared with included, was written by AI agents under the direction of
-  the repository's owner. [PROGRESS.md](PROGRESS.md) lists seven reviews and what they found, and those reviewers were AI agents too.
+  the repository's owner. [PROGRESS.md](PROGRESS.md) lists eight reviews and what they found, and those reviewers were AI agents too.
 - [docs/verification.md](docs/verification.md) says what each check in this repository shows, and what it cannot.
 - It works with exactly one version of Blood, 0.0.19, which is itself young.
 - `blood-solana deploy` refuses mainnet.
@@ -47,7 +47,7 @@ On Linux x86-64 or macOS on Apple silicon, with git, curl, bzip2, [rustup](https
 
 ```sh
 git clone https://github.com/GausPeerzade/blood-solana && cd blood-solana
-scripts/setup.sh                     # the pinned Blood and Solana compilers, about 660 MB, into ~/.cache/blood-solana
+scripts/setup.sh                     # the pinned Blood and Solana compilers, about 240 MB, into ~/.cache/blood-solana
 scripts/install.sh                   # builds blood-solana and its helper, into ~/.cache/blood-solana/bin
 export PATH="$HOME/.cache/blood-solana/bin:$PATH"
 cd ..
@@ -61,8 +61,8 @@ to call it from TypeScript.
 
 ## Results
 
-The declared checks cost about the same as checks that are written out, where both were measured: a counter takes 29 units against 28, and the
-escrow 3,751 against 3,725, with six more checks. The rows below are the versions with checks written out.
+The declared checks cost about the same as checks that are written out, where both were measured: a counter takes 26 units both ways, and the
+escrow 3,621 against 3,614, with six more checks. The rows below are the versions with checks written out.
 
 Compute units for one successful instruction, measured in LiteSVM 0.18.5 with the same accounts and the
 same test cases for every implementation. All rows, sizes, memory and build times are in
@@ -71,38 +71,38 @@ same test cases for every implementation. All rows, sizes, memory and build time
 
 | Program | Case | Blood | Bare Rust | Pinocchio | Native Rust | Anchor | Blood vs Pinocchio | Blood bytes | Bare Rust bytes | Pinocchio bytes |
 |---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| noop | does nothing | 2 | 2 | 2 | 236 | 364 | +0.0% | 200 | 200 | 200 |
-| counter | adds one | 28 | 27 | 27 | 283 | 1,039 | +3.7% | 496 | 504 | 504 |
-| arithmetic | ten rounds | 202 | 190 | 190 | 718 | 860 | +6.3% | 728 | 1,000 | 1,000 |
-| arithmetic | a thousand rounds | 8,122 | 7,120 | 7,120 | 57,148 | 57,290 | +14.1% | 728 | 1,000 | 1,000 |
-| accounts | five accounts | 193 | 181 | 181 | 1,234 | 1,370 | +6.6% | 456 | 424 | 424 |
-| accounts | eleven accounts | 292 | 259 | 259 | 2,527 | 2,652 | +12.7% | 456 | 424 | 424 |
-| pda | finds the bump | 1,557 | 1,544 | 1,545 | 1,993 | 2,151 | +0.8% | 840 | 896 | 912 |
-| pda | checks a known bump | 1,562 | 1,554 | 1,547 | 1,992 | 2,170 | +1.0% | 840 | 896 | 912 |
-| cpi | transfers | 1,171 | 1,174 | 1,171 | 2,178 | 2,203 | +0.0% | 992 | 888 | 864 |
-| token | transfers | 1,115 | 1,122 | 1,119 | 2,454 | 3,904 | -0.4% | 1,168 | 1,096 | 1,072 |
-| token_checked | transfers | 1,161 | 1,198 | 1,177 | 2,814 | 4,433 | -1.4% | 1,296 | 1,464 | 1,296 |
-| vault | deposits | 2,731 | 2,711 | 2,711 | 3,740 | 3,852 | +0.7% | 2,224 | 2,024 | 1,912 |
-| vault | withdraws | 1,384 | 1,362 | 1,360 | 3,749 | 3,884 | +1.8% | 2,224 | 2,024 | 1,912 |
-| escrow | settles | 3,725 | 3,692 | 3,688 | 8,922 | 13,177 | +1.0% | 4,768 | 4,088 | 4,112 |
-| amm | small swap | 2,582 | 2,535 | 2,530 | 7,003 | 10,836 | +2.1% | 5,544 | 5,392 | 6,096 |
-| amm | large reserves | 2,757 | 2,699 | 2,694 | 7,381 | 11,214 | +2.3% | 5,544 | 5,392 | 6,096 |
-| lending | a day below the kink | 789 | 745 | 748 | 3,051 | 3,288 | +5.5% | 6,376 | 6,488 | 6,576 |
-| lending | a week above the kink | 801 | 751 | 752 | 3,216 | 3,454 | +6.5% | 6,376 | 6,488 | 6,576 |
+| noop | does nothing | 2 | 2 | 2 | 236 | 364 | +0.0% | 136 | 136 | 136 |
+| counter | adds one | 26 | 27 | 27 | 283 | 1,039 | -3.7% | 416 | 440 | 440 |
+| arithmetic | ten rounds | 194 | 190 | 190 | 718 | 860 | +2.1% | 576 | 936 | 936 |
+| arithmetic | a thousand rounds | 7,124 | 7,120 | 7,120 | 57,148 | 57,290 | +0.1% | 576 | 936 | 936 |
+| accounts | five accounts | 179 | 181 | 181 | 1,234 | 1,370 | -1.1% | 376 | 360 | 360 |
+| accounts | eleven accounts | 259 | 259 | 259 | 2,527 | 2,652 | +0.0% | 376 | 360 | 360 |
+| pda | finds the bump | 1,550 | 1,544 | 1,545 | 1,993 | 2,151 | +0.3% | 768 | 896 | 912 |
+| pda | checks a known bump | 1,556 | 1,554 | 1,547 | 1,992 | 2,170 | +0.6% | 768 | 896 | 912 |
+| cpi | transfers | 1,150 | 1,174 | 1,171 | 2,178 | 2,203 | -1.8% | 776 | 824 | 800 |
+| token | transfers | 1,093 | 1,122 | 1,119 | 2,454 | 3,904 | -2.3% | 944 | 1,032 | 1,008 |
+| token_checked | transfers | 1,138 | 1,198 | 1,177 | 2,814 | 4,433 | -3.3% | 1,064 | 1,400 | 1,232 |
+| vault | deposits | 2,700 | 2,711 | 2,711 | 3,740 | 3,852 | -0.4% | 1,928 | 2,024 | 1,912 |
+| vault | withdraws | 1,351 | 1,362 | 1,360 | 3,749 | 3,884 | -0.7% | 1,928 | 2,024 | 1,912 |
+| escrow | settles | 3,614 | 3,692 | 3,688 | 8,922 | 13,177 | -2.0% | 3,624 | 4,088 | 4,112 |
+| amm | small swap | 2,462 | 2,535 | 2,530 | 7,003 | 10,836 | -2.7% | 4,720 | 5,392 | 6,096 |
+| amm | large reserves | 2,595 | 2,699 | 2,694 | 7,381 | 11,214 | -3.7% | 4,720 | 5,392 | 6,096 |
+| lending | a day below the kink | 592 | 745 | 748 | 3,051 | 3,288 | -20.9% | 4,944 | 6,488 | 6,576 |
+| lending | a week above the kink | 657 | 751 | 752 | 3,216 | 3,454 | -12.6% | 4,944 | 6,488 | 6,576 |
 
-Against optimized Pinocchio, Blood is within 2.5% wherever a program calls another or derives an address,
-level on the plain transfer and slightly ahead on the token transfer. It costs 4 to 14% more where the
-program's own instructions dominate. Five of the twelve programs are larger than Pinocchio's, by up to 16%,
-and seven are the same size or smaller. They take longer to rebuild, 1 to 1.6 seconds against 0.1 to 0.3. Against ordinary native Rust and Anchor
-it costs less in every row.
+Against optimized Pinocchio, Blood costs 0.4 to 3.7% less wherever a program calls another, 13 to 21% less in lending, and 0.1 to 2.1% more in
+`arithmetic` and `pda`. Two of the twelve programs are larger than Pinocchio's, by 4% and 1%. The others are the same size or up to 38% smaller. After
+a small edit they build again in 0.2 to 0.3 seconds, Pinocchio's in 0.1 to 0.2. Against ordinary native Rust and Anchor it costs less in every row.
 
 "Bare Rust" is a control: the same programs with no framework, only the syscalls, by the author of the other
-versions. It costs about what Pinocchio does, so Pinocchio is a fair measure of what Rust can reach here. Where Blood is
-ahead of both, in the token transfers, the reason is how the SDK writes a call's records, which Rust could copy.
+versions. It costs about what Pinocchio does, so Pinocchio is a fair measure of what these Rust versions reach. It is not the least that Rust can reach: where
+Blood is ahead, the reason is how the SDK writes a call's records, how it tests large products, and a build step that shortens the finished program. Rust could copy all of that.
+
+[bench/weight/README.md](bench/weight/README.md) says what setup, builds and tests take, in time, memory and disk.
 
 Read two things with the table. Most of what a program that makes calls costs is the runtime's fixed
-price: a vault deposit runs 135 instructions of its own out of 2,731 units, and Pinocchio's 115. Counting only those, Blood takes from 13% fewer
-(`token_checked`) to 32% more (`pda`) than Pinocchio. And `escrow`, `amm` and vault
+price: a vault deposit runs 104 instructions of its own out of 2,700 units, and Pinocchio's 115. Counting only those, Blood takes from 31% fewer
+(`token_checked`) to 19% more (`pda`) than Pinocchio. And `escrow`, `amm` and vault
 withdrawals check an address by its hash in the Blood and Pinocchio versions, which saves about 1,350 units
 that the native and Anchor versions still pay. [bench/README.md](bench/README.md) says when that is safe.
 
@@ -111,9 +111,9 @@ that the native and Anchor versions still pay. [bench/README.md](bench/README.md
 | Command | What it does |
 |---|---|
 | `blood-solana init NAME` | Starts a workspace with the SDK, one program and its tests |
-| `blood-solana build [PROGRAM]...` | Compiles to `build/PROGRAM.so` and checks it with the Solana loader |
+| `blood-solana build [PROGRAM]...` | Compiles to `build/PROGRAM.so` what changed, and checks it with the Solana loader |
 | `blood-solana test [PROGRAM]...` | Runs Blood's tests, then every case in `cases.toml` in LiteSVM |
-| `blood-solana benchmark [GROUP]...` | Measures every implementation in `bench/suite.toml`. This and `compare` are for this repository |
+| `blood-solana benchmark [GROUP]...` | Measures every implementation in `bench/suite.toml`. This and `compare` are for this repository, and need `scripts/setup.sh --with-rust` |
 | `blood-solana benchmark --check` | Fails if a Blood program's compute units or size differ from the published results |
 | `blood-solana compare [GROUP]...` | Runs random instructions on every implementation of a program, and fails if two differ |
 | `blood-solana verify PROGRAM` | Builds twice and compares bytes, or compares with a file you give |
@@ -127,6 +127,8 @@ Scripts in this repository do the larger checks:
 | `scripts/localnet.sh` | Deploys programs to a validator on this machine, calls the seven whose accounts a client can make, and compares the costs. Needs `scripts/setup.sh --with-solana` |
 | `scripts/clients.sh` | Uses every instruction of the three applications from TypeScript, on such a validator. Needs Node too |
 | `scripts/stories.sh` | Runs new random uses of the three applications, step by step, against their specification. Needs Python 3 |
+| `scripts/reproduce.sh` | Builds every program in each way there is, and fails if one has other bytes than those that were committed |
+| `scripts/rebuilds.sh` | Tries to get a stale or a wrong program out of the quick ways to build |
 | `scripts/hostile.sh` | Looks for accounts that the three applications should not accept: what succeeds must take nothing from anyone who did not sign. Needs Python 3 |
 | `scripts/devnet.sh` | Tries the lending market on devnet with real prices of Pyth's |
 

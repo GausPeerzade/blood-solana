@@ -29,7 +29,8 @@ the order it should happen in.
 - [ ] Separate types for accounts whose writable or signer flag was checked. State, tokens, mints and programs
       have them.
 - [ ] Try Blood's `linear` types for `Seeds` and `Invoke`, to refuse stale use at compile time.
-- [ ] Close the rest of the gap to Pinocchio: 37 units in the escrow, 52 in a swap, 41 in lending, one in each round of `arithmetic`.
+- [ ] Close the rest of the gap to Pinocchio: 4 units in ten rounds of `arithmetic`, and 5 and 9 in `pda`.
+- [ ] Make the largest programs cheaper too, not only smaller: `guards` costs 11% more than before they shared their code.
 
 ## 4. The applications
 
@@ -40,6 +41,7 @@ the order it should happen in.
 
 ## 5. Developer experience
 
+- [ ] Faster first builds. Most of the time is Blood checking what the SDK's derives write, 0.7 of 1.5 seconds in a new project.
 - [ ] Comments on data and on fields of layouts in a program's description, for its clients.
 - [ ] Declared accounts: optional accounts, lists of unknown length, and creating accounts by declaration.
 - [ ] Sequences of instructions with hostile accounts against the three applications, also in one transaction. `scripts/stories.sh` runs long uses in which

@@ -38,13 +38,16 @@ repeats the first proof of concept, on sBPF v0.
   of cargo, or a size would depend on where they are. (Sizes published before Dec 23, 2026 had them, which made some 8 to 40 bytes larger.)
 - **Instructions:** instructions in the code section.
 - **Rebuild:** the median of three rebuilds after an edit to the program's source, with dependencies
-  built. It is wall time on one machine, so read it as a rough size.
+  built. For Blood the edit adds a check to the entrypoint, for cargo a comment, because cargo compiles the whole package after any edit. It is wall time on one machine, so read it as a rough size.
+  An edit deep in a large Blood program takes longer: [weight/README.md](weight/README.md).
+
+[weight/](weight/README.md) has what the framework itself weighs, and how long its commands take.
 
 ## Reading it fairly
 
 - All versions, in every language, were written by the same AI agents, and nobody who knows Pinocchio or Anchor well has looked at them yet.
-- Pinocchio is ahead of Blood in most rows. Its versions were optimized with care and read account data through
-  unsafe casts. Blood's checks each access and each reuse of a CPI record.
+- Blood is level with Pinocchio or ahead in most rows, and was behind in most until 2026-12-24. What changed is the SDK's code and the last steps
+  of the build. The Pinocchio versions were optimized with care, but not again since, and someone who knows it well could surely save units there too.
 - Native Rust and Anchor are written the usual way. Someone could tune them closer to Pinocchio.
 - `arithmetic` depends on one trick. sBPF v3 has no instruction for the high half of a product, so an
   ordinary `checked_mul` calls a 128-bit helper. Blood's `solana.checked_mul` and the first Pinocchio row
@@ -57,6 +60,7 @@ repeats the first proof of concept, on sBPF v0.
   their distance in those three groups is this choice and not the language.
 - Most of `cpi`, `token`, `vault`, `escrow` and `amm` is the runtime's own price for a call and what the
   callee uses, the same for all. The difference between rows is the program.
-- Bare Rust shows how much of a difference is Pinocchio and not Rust: nearly none in units. It is behind Blood in the three groups
-  that make one plain call, because the SDK writes the records of a call in an order chosen for sBPF. Rust could do that too.
+- Bare Rust shows how much of a difference is Pinocchio and not Rust: nearly none in units. It is behind Blood where a program makes
+  calls, because the SDK writes the records of a call from constants and in an order chosen for sBPF. Rust could do that too.
+- The Rust programs lose what the loader ignores, as Blood's do, but do not get the step that shortens addresses and jumps (`tools/sbpf/shorten.blood`).
 - Corrections from people who know these frameworks well are welcome.

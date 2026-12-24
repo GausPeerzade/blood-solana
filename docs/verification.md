@@ -81,4 +81,8 @@ Pyth's and not Solana's, and these tests do not compare it.
 `programs/blood/SHA256SUMS` has the sum of every program. The compilers are pinned by their own SHA-256 in
 `scripts/setup.sh`. After a change that is meant, run `scripts/reproduce.sh --update` and commit the file.
 
+There are three ways to build a program: with others at once, after an edit, and from nothing, which `verify` does. `scripts/reproduce.sh` requires the same bytes from
+all. `scripts/rebuilds.sh` damages, interrupts and races the first two, and looks for programs that are stale or that a build from nothing would refuse. Neither proves that there
+is no other way to get one: before a program is deployed, `verify` is the build to trust, and `deploy` runs it.
+
 For a program that is deployed, `blood-solana verify PROGRAM --against FILE` compares it with a build of the source.

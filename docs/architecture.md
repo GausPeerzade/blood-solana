@@ -25,11 +25,11 @@ everyone can download. `patches/blood-0.0.19-sbpf-target.patch` is option 1.
 
 ```
 programs/blood/NAME/*.blood + sdk/*.blood
-  | blood build --release --emit ir --target linux-arm64
+  | blood build --release --target linux-arm64
 LLVM IR shards for aarch64
-  | tools/sbpf: retarget.blood, then clang to bitcode
-sBPF bitcode + runtime.ll
-  | ld.lld, link-time optimization from `entrypoint`, stopped at bitcode
+  | tools/sbpf: retarget.blood, then merge.blood with runtime.blood
+one module of sBPF IR, with what `entrypoint` reaches and nothing else
+  | clang to bitcode, then ld.lld, link-time optimization, stopped at bitcode
 one optimized module
   | clang -mcpu=v3, then ld.lld with libcalls.o and a linker script
 NAME.so
@@ -48,12 +48,13 @@ clang, the linker or the image check refuses it.
 - A call of `sol_*` becomes a call of its murmur3 hash, which is how sBPF v3 calls syscalls. A name
   mainnet does not register is an error. A test compares the list with agave's.
 - The C wrapper around an `@export` saves host thread state. On chain there is none, so its reads
-  point at zeroes and the optimizer removes them.
+  point at zeroes and the optimizer removes them. Of the `entrypoint`'s own, `merge.blood` takes only the call in it.
 - `u64` and `i64` overflow checks use short sequences of our own. For multiplication LLVM would call a 128-bit
   helper, and for sums and differences it makes a number of each check before it tests it. Counting leading zeros, 40
   instructions, is one function that all share.
 - A function that returns a `bool` promises, at its definition and at its calls, that the whole register is 0 or 1.
-- A layout's `read` is always copied into its caller, where what is not used falls away.
+- A layout's `read` is always copied into its caller, where what is not used falls away. It is known by its body as well as its name, so an author's own function
+  called `read` keeps its size.
 - Two functions of the SDK get other bodies, because Blood has no way to say it. `builtin`, the end of every failure, is marked cold, which
   keeps failures off the usual way. `fits` hides its quotient, in which LLVM would see an overflow check and compute 128 bits.
 - The high half of a `u64` product uses four 32-bit products inline, for the same reason.
@@ -62,6 +63,10 @@ clang, the linker or the image check refuses it.
 - `std.ffi.Ptr`'s null check is dropped, unless `--null-checks` is given. It cost 31 of the counter's
   60 units. Nothing the SDK reads is at address 0. LLVM is told that address 0 is readable, so a wrong
   pointer reads constants, or faults in a program that has none, and is not undefined behaviour.
+
+**What `merge.blood` does.** Blood writes about 3 MB of IR for any program, nearly all of it parts of its library. The merge keeps
+what the program reaches, in the order in which it does, under names made from that order. So the module does not depend on how Blood cut the
+shards, and builds that got there in different ways give the same bytes. A line that it does not know is an error.
 
 **What is linked in.** `runtime.blood` holds the traps, which log `blood trap: KIND` and abort, and the few
 helpers the backend calls. Blood's own runtime is not linked. There is no allocator: a program that
@@ -73,8 +78,8 @@ symbol would otherwise become a call of the instruction itself.
 
 **What LLVM is told.** `build.blood` turns off two passes of the backend, `-disable-machine-licm` and `-disable-machine-cse`. They
 take a division for harmless and moved one out of its loop, past the check of its divisor. On sBPF a division by 0 ends the program. A case of
-`programs/blood/probe` fails with them on. A program of more than 8 KiB is linked a second time with low limits for
-copying functions into callers, and optimized for size. Below that a call costs too large a part of the whole.
+`programs/blood/probe` fails with them on. A program whose module is longer than 220 KiB, which makes a program of 10 KB or more, gets low limits for
+copying functions into callers and is optimized for size. Below that a call costs too large a part of the whole.
 
 **What is shortened.** Only the linker knows addresses, so every one is loaded with 16 bytes. `shorten.blood` turns those that fit into 8
 bytes, all addresses of constants, and jumps to `exit` into `exit`. It changes no register and no order, and leaves
@@ -88,6 +93,25 @@ them. Tools that read sections, such as `llvm-objdump -d` and a loader with regi
 
 **Target version.** Only sBPF v3. Mainnet's active features refuse to deploy v0 to v2, by the feature
 list that LiteSVM 0.18.5 carries (dated 2026-12-13).
+
+## Building no more than needed
+
+Four fifths of a build from nothing is Blood reading and checking the program and the SDK. The command saves that where it can, and all ways give
+the same bytes (`scripts/reproduce.sh`):
+
+| When | What happens |
+|---|---|
+| Nothing changed | `build/.NAME.made-from` has digests of the workspace's packages, the compilers, the options and the program. If all are the same, the program is kept |
+| One program is wanted | Blood uses the store in `build/.blood`, where it left what it knows from the last time. It does that only when it makes an executable, so `as_clang.blood` stands in for clang and hands the IR over |
+| Several are | `together.blood` has Blood compile all as one library, from a copy of the workspace in which each `entrypoint` has a name of its own. The merge takes each program out of it. The SDK is read once |
+| `verify`, or something is unusual | Each program from nothing, in a store of its own |
+
+- **What counts as changed:** anything in any package of the workspace. Blood lets a program use a package that it does not name, so the command
+  cannot tell which ones matter. If the module is the same after all, the linker is not run again.
+- **A change during a build:** the files are read again afterwards. If one was written since, nothing is noted, and the program is built again next time.
+- **When a quick way fails,** because another build took the store, it is damaged, or a program is written in an unusual way, the command builds from nothing. An error
+  is always that of such a build or names your own files.
+- `scripts/rebuilds.sh` tries to get something stale or wrong out of all this.
 
 ## The tools
 

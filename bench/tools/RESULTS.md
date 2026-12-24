@@ -4,6 +4,8 @@ The command `blood-solana` and its build pipeline were Rust until 2026-12-23. Th
 (commit `d301dce`) with the Blood one (commit `b1271d3`). It is about the tools only. The programs they make
 are the same, byte for byte, so nothing here changes a compute unit or a byte on chain.
 
+**This is history.** Builds work in another way since 2026-12-24 and are several times faster: [../weight/README.md](../weight/README.md) has the numbers of today.
+
 **In short.** Building all programs takes 14 s and not 33 to 37 s, and testing them 16 s and not 36 s. That is in a checkout
 where `blood test` has run, as it usually has. A fresh checkout suits Rust better: 27 s, against 12 s for Blood, in the separate runs of the second table. Why Blood
 took 12 s there and 14 s in the first was not looked into. Almost all of the difference comes from doing the work in a

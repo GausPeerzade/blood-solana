@@ -17,8 +17,8 @@ export PATH="$HOME/.cache/blood-solana/bin:$HOME/.cache/blood-solana/solana/bin:
 export REPO=$PWD
 ```
 
-The downloads are about 750 MB and take about 2 GB once unpacked, all in that one folder. Building the test helper takes about two minutes the first time and
-750 MB more, of which 170 MB stay: most of that is what cargo downloads.
+The downloads are about 320 MB and take about 740 MB once unpacked, all in that one folder. Building the test helper takes one or two minutes the first time and
+some 550 MB more while it runs, which `install.sh` then removes. About 340 MB stay, most of it the sources that cargo downloads.
 
 ## 2. Start a project
 

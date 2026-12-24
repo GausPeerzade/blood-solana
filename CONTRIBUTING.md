@@ -6,7 +6,7 @@ taken. Report a security problem in private: see [SECURITY.md](SECURITY.md).
 ## Set up
 
 ```sh
-scripts/setup.sh                  # the pinned compilers. Add --with-solana for the checks on a validator
+scripts/setup.sh                  # the pinned compilers. Add --with-solana for the checks on a validator, --with-rust for `benchmark` and `compare`
 scripts/install.sh build/bin      # blood-solana and its helper, from this source
 export PATH="$PWD/build/bin:$HOME/.cache/blood-solana/blood/bin:$PATH" BLOOD_TOOLCHAIN=local
 ```
@@ -22,7 +22,7 @@ fit together.
 |---|---|
 | Anything | `blood check` and `blood-solana test` |
 | `sdk/` | also `scripts/refusals.py`, `cargo test --release`, `blood-solana compare` and `blood-solana benchmark --check` |
-| `tools/` | also `(cd tools && blood check && blood test)` and `scripts/reproduce.sh`: the pipeline must give the same bytes unless that is the point |
+| `tools/` | also `(cd tools && blood check && blood test)`, `scripts/rebuilds.sh` and `scripts/reproduce.sh`: the pipeline must give the same bytes unless that is the point |
 | `sdk/math.blood` or a formula | also `scripts/prove.py`, which needs Z3 4.15.3 in `Z3` or on the path |
 | `escrow_app`, `amm_app`, `lending_app` | also `scripts/stories.sh`, `scripts/hostile.sh` and `scripts/clients.sh`. A new instruction needs its honest use in `scripts/hostile/worlds.py` |
 | `starter` or `docs/guide.md` | also `scripts/guide.sh` |
