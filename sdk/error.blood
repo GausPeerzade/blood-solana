@@ -1,7 +1,10 @@
 /// Program errors and the `u64` status the loader reads from `r0`.
 namespace solana
 
-/// The runtime's built-in instruction errors, plus a program's own `Custom` codes.
+/// The runtime's built-in instruction errors, all of them and in its order, plus a program's own `Custom` codes.
+///
+/// The order matters: each error's number is its place and one more. With gaps, LLVM would write a table of 17 words into
+/// every program.
 ///
 /// The alignment keeps an error in whole words, apart from the tag of the `Result` around it. LLVM then
 /// follows each failure to its own status and drops the `match` below, 56 of a counter's 90 instructions.
@@ -19,8 +22,17 @@ pub enum ProgramError {
     AccountAlreadyInitialized
     UninitializedAccount
     NotEnoughAccountKeys
+    AccountBorrowFailed
+    MaxSeedLengthExceeded
     InvalidSeeds
+    BorshIoError
+    AccountNotRentExempt
     UnsupportedSysvar
+    IllegalOwner
+    MaxAccountsDataAllocationsExceeded
+    InvalidRealloc
+    MaxInstructionTraceLengthExceeded
+    BuiltinProgramsMustConsumeComputeUnits
     InvalidAccountOwner
     ArithmeticOverflow
     Immutable
@@ -30,28 +42,44 @@ pub enum ProgramError {
 /// The status word for `e`: a built-in is its number in the high half, a custom code is itself.
 /// `Custom(0)` would read as success, so the runtime gives it built-in number 1.
 @inline
-@overflow(wrap)
 pub fn ProgramError.status(e: ProgramError) -> u64 {
-    match e {
-        .Custom(code) => if code == 0 { 0x1_0000_0000 } else { code.to_u64() }
-        .InvalidArgument => 0x2_0000_0000
-        .InvalidInstructionData => 0x3_0000_0000
-        .InvalidAccountData => 0x4_0000_0000
-        .AccountDataTooSmall => 0x5_0000_0000
-        .InsufficientFunds => 0x6_0000_0000
-        .IncorrectProgramId => 0x7_0000_0000
-        .MissingRequiredSignature => 0x8_0000_0000
-        .AccountAlreadyInitialized => 0x9_0000_0000
-        .UninitializedAccount => 0xa_0000_0000
-        .NotEnoughAccountKeys => 0xb_0000_0000
-        .InvalidSeeds => 0xe_0000_0000
-        .UnsupportedSysvar => 0x11_0000_0000
-        .InvalidAccountOwner => 0x17_0000_0000
-        .ArithmeticOverflow => 0x18_0000_0000
-        .Immutable => 0x19_0000_0000
-        .IncorrectAuthority => 0x1a_0000_0000
-    }
+    if e is .Custom(code) && code != 0 { return code.to_u64() }
+    builtin(match e {
+        .Custom(_) => 1
+        .InvalidArgument => 2
+        .InvalidInstructionData => 3
+        .InvalidAccountData => 4
+        .AccountDataTooSmall => 5
+        .InsufficientFunds => 6
+        .IncorrectProgramId => 7
+        .MissingRequiredSignature => 8
+        .AccountAlreadyInitialized => 9
+        .UninitializedAccount => 10
+        .NotEnoughAccountKeys => 11
+        .AccountBorrowFailed => 12
+        .MaxSeedLengthExceeded => 13
+        .InvalidSeeds => 14
+        .BorshIoError => 15
+        .AccountNotRentExempt => 16
+        .UnsupportedSysvar => 17
+        .IllegalOwner => 18
+        .MaxAccountsDataAllocationsExceeded => 19
+        .InvalidRealloc => 20
+        .MaxInstructionTraceLengthExceeded => 21
+        .BuiltinProgramsMustConsumeComputeUnits => 22
+        .InvalidAccountOwner => 23
+        .ArithmeticOverflow => 24
+        .Immutable => 25
+        .IncorrectAuthority => 26
+    })
 }
+
+/// The status of a built-in error. In a program, `tools/sbpf/retarget.blood` puts a body in the place of this one that says the same and hides
+/// it from LLVM, which would shift each number apart. So every failure is one short instruction and a jump to the same
+/// two at the end, and LLVM is told that nothing which leads here is the usual way.
+@inline(always)
+@overflow(wrap)
+priv fn builtin(number: u64) -> u64 { number << 32 }
 
 /// Turns a handler's result into the status an entrypoint returns.
 @inline

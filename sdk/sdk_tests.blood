@@ -10,17 +10,17 @@ test "base58 spells known addresses" {
 }
 
 test "every error has its own nonzero status, and small codes stay custom" {
-    let all: [ProgramError; 16] = [
+    // In the order of their numbers, which start at 2.
+    let all: [ProgramError; 25] = [
         .InvalidArgument, .InvalidInstructionData, .InvalidAccountData, .AccountDataTooSmall,
         .InsufficientFunds, .IncorrectProgramId, .MissingRequiredSignature, .AccountAlreadyInitialized,
-        .UninitializedAccount, .NotEnoughAccountKeys, .InvalidSeeds, .UnsupportedSysvar,
-        .InvalidAccountOwner, .ArithmeticOverflow, .Immutable, .IncorrectAuthority,
+        .UninitializedAccount, .NotEnoughAccountKeys, .AccountBorrowFailed, .MaxSeedLengthExceeded,
+        .InvalidSeeds, .BorshIoError, .AccountNotRentExempt, .UnsupportedSysvar,
+        .IllegalOwner, .MaxAccountsDataAllocationsExceeded, .InvalidRealloc, .MaxInstructionTraceLengthExceeded,
+        .BuiltinProgramsMustConsumeComputeUnits, .InvalidAccountOwner, .ArithmeticOverflow, .Immutable,
+        .IncorrectAuthority,
     ]
-    for i in 0..16 {
-        let s = all[i].status()
-        assert s >> 32 != 0 && s & 0xffff_ffff == 0
-        for j in 0..i { assert all[j].status() != s }
-    }
+    for i in 0..25 { assert all[i].status() == (i + 2) << 32 }
     assert ProgramError.Custom(0).status() == 1 << 32
     assert ProgramError.Custom(6001).status() == 6001
     assert status(.Ok(())) == 0
