@@ -36,7 +36,7 @@ jobs:
         with:
           node-version: 22.24.0
       # The archives' SHA-256 are pinned in the script.
-      - run: scripts/setup.sh
+      - run: scripts/setup.sh --with-rust
       - run: scripts/install.sh build/bin
       # The tools' own tests. The helper's compare the list of syscalls with the one Solana registers.
       - run: cd tools && BLOOD_TOOLCHAIN=local ~/.cache/blood-solana/blood/bin/blood check && BLOOD_TOOLCHAIN=local ~/.cache/blood-solana/blood/bin/blood test
