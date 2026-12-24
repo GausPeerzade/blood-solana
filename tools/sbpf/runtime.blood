@@ -390,6 +390,23 @@ define hidden { i64, i1 } @__bls_ssubo(i64 %a, i64 %b) alwaysinline nounwind mem
   ret { i64, i1 } %r1
 }
 
+; Leading zeros, in one place for the whole program: the backend counts them in 40 instructions.
+declare i64 @llvm.ctlz.i64(i64, i1 immarg)
+define hidden i64 @__bls_count_leading_zeros(i64 %x) noinline nounwind memory(none) {
+  %n = call i64 @llvm.ctlz.i64(i64 %x, i1 false)
+  ret i64 %n
+}
+define hidden i64 @__bls_leading_zeros(i64 %x, i1 %zero_is_poison) alwaysinline nounwind memory(none) {
+  %constant = call i1 @llvm.is.constant.i64(i64 %x)
+  br i1 %constant, label %known, label %count
+known:
+  %k = call i64 @llvm.ctlz.i64(i64 %x, i1 false)
+  ret i64 %k
+count:
+  %n = call i64 @__bls_count_leading_zeros(i64 %x), !range !{i64 0, i64 65}
+  ret i64 %n
+}
+
 ; Checked u64 multiply. The backend would widen to 128 bits and call __multi3; one division
 ; decides the same question in 4 to 6 units. The empty asm stops LLVM from recognising the idiom
 ; and turning it back. A constant operand divides at compile time.

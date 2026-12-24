@@ -31,12 +31,14 @@ const DROPPED_ATTRIBUTES: [str; 9] = [
 const TLS_CALL: str = "call ptr "
 const TLS_ADDRESS: str = "@llvm.threadlocal.address.p0(ptr @"
 /// Checked arithmetic on 64 bits, and the runtime's own versions of it.
-const CHECKED: [(str, str); 5] = [
+const CHECKED: [(str, str); 6] = [
     ("@llvm.uadd.with.overflow.i64(", "@__bls_uaddo"),
     ("@llvm.usub.with.overflow.i64(", "@__bls_usubo"),
     ("@llvm.umul.with.overflow.i64(", "@__bls_umulo"),
     ("@llvm.sadd.with.overflow.i64(", "@__bls_saddo"),
     ("@llvm.ssub.with.overflow.i64(", "@__bls_ssubo"),
+    // Not checked, but the runtime's too: the backend's own is 40 instructions each time.
+    ("@llvm.ctlz.i64(", "@__bls_leading_zeros"),
 ]
 /// What the operands of `mul_hi` and `mul_wide` begin with, the two ways Blood multiplies two `u64`s
 /// widened to 128 bits: `%a = mul i128 %mh_l_1, %mh_r_1` and `%a = mul nuw i128 %mw_l_1, %mw_r_1`.
@@ -165,6 +167,11 @@ pub fn retarget(ir: [u8], options: Options, mut traps: Vec<Trap>) -> std.bytes.B
                 e.put(ir, start, next, "")
                 continue
             }
+            if std.bytes.eq(symbol, "llvm.ctlz.i64") {
+                // The runtime's own is no intrinsic, so its flag cannot be `immarg`.
+                e.put(ir, start, end, "declare i64 @__bls_leading_zeros(i64, i1)")
+                continue
+            }
             if symbol.starts_with("__blood_trap_") {
                 let close = std.bytes.find_byte(ir, after, end, ')')
                 if after < end && close < end { note(mut traps, symbol, ir[after + 1..close]) }
@@ -234,7 +241,8 @@ priv fn drop_volatile(mut e: Edit, ir: [u8], start: u64, end: u64) {
 
 /// Rewrites what a line of code names, from the `@` at `first` on:
 /// - `@sol_x(` becomes a call of the constant function pointer that holds its hash.
-/// - Checked 64-bit arithmetic becomes the runtime's.
+/// - Checked 64-bit arithmetic becomes the runtime's, and so do leading zeros.
+/// - A function that returns a `bool` promises to clear the rest of the register.
 /// - An export wrapper's reads of host thread state (arena base, unwind frame) point at zeroes, so
 ///   its save and restore code is dead. A body that really opens an arena still names the
 ///   thread-local itself, and the backend refuses it.
@@ -254,6 +262,9 @@ priv fn names(mut e: Edit, ir: [u8], start: u64, first: u64, end: u64, wrapper: 
             e.put(ir, at, after, by_hash(sbpf.syscalls.NAMES[i]))
         } else if checked(rest) is .Some(own) {
             e.put(ir, at, after, own)
+        } else if name.starts_with("blood$$") && ir[start..at].ends_with(" i1 ") {
+            // Both sides of a call then know that the register holds 0 or 1, and the caller does not mask it.
+            e.put(ir, at - "i1 ".len(), at - "i1 ".len(), "zeroext ")
         } else if wrapper && rest.starts_with(TLS_ADDRESS) && ir[start..at].ends_with(TLS_CALL) {
             let close = std.bytes.find_byte(ir, at, end, ')')
             if close < end {
