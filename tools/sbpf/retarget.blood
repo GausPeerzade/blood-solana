@@ -30,7 +30,14 @@ const DROPPED_ATTRIBUTES: [str; 9] = [
 
 const TLS_CALL: str = "call ptr "
 const TLS_ADDRESS: str = "@llvm.threadlocal.address.p0(ptr @"
-const UMULO: str = "@llvm.umul.with.overflow.i64("
+/// Checked arithmetic on 64 bits, and the runtime's own versions of it.
+const CHECKED: [(str, str); 5] = [
+    ("@llvm.uadd.with.overflow.i64(", "@__bls_uaddo"),
+    ("@llvm.usub.with.overflow.i64(", "@__bls_usubo"),
+    ("@llvm.umul.with.overflow.i64(", "@__bls_umulo"),
+    ("@llvm.sadd.with.overflow.i64(", "@__bls_saddo"),
+    ("@llvm.ssub.with.overflow.i64(", "@__bls_ssubo"),
+]
 /// What the operands of `mul_hi` and `mul_wide` begin with, the two ways Blood multiplies two `u64`s
 /// widened to 128 bits: `%a = mul i128 %mh_l_1, %mh_r_1` and `%a = mul nuw i128 %mw_l_1, %mw_r_1`.
 const WIDE: str = "i128 %m"
@@ -211,7 +218,7 @@ priv fn drop_volatile(mut e: Edit, ir: [u8], start: u64, end: u64) {
 
 /// Rewrites what a line of code names, from the `@` at `first` on:
 /// - `@sol_x(` becomes a call of the constant function pointer that holds its hash.
-/// - A checked multiplication becomes the runtime's.
+/// - Checked 64-bit arithmetic becomes the runtime's.
 /// - An export wrapper's reads of host thread state (arena base, unwind frame) point at zeroes, so
 ///   its save and restore code is dead. A body that really opens an arena still names the
 ///   thread-local itself, and the backend refuses it.
@@ -229,8 +236,8 @@ priv fn names(mut e: Edit, ir: [u8], start: u64, first: u64, end: u64, wrapper: 
             let called = after < end && ir[after] == '(' && std.bytes.find(ir, from, at, "call ") < at
             if !called { fail not_called(name) }
             e.put(ir, at, after, by_hash(sbpf.syscalls.NAMES[i]))
-        } else if rest.starts_with(UMULO) {
-            e.put(ir, at, after, "@__bls_umulo")
+        } else if checked(rest) is .Some(own) {
+            e.put(ir, at, after, own)
         } else if wrapper && rest.starts_with(TLS_ADDRESS) && ir[start..at].ends_with(TLS_CALL) {
             let close = std.bytes.find_byte(ir, at, end, ')')
             if close < end {
@@ -241,6 +248,15 @@ priv fn names(mut e: Edit, ir: [u8], start: u64, first: u64, end: u64, wrapper: 
         at = std.bytes.find_byte(ir, after, ir.len(), '@')
     }
     at
+}
+
+/// The runtime's version of the checked arithmetic that `rest` begins with.
+priv fn checked(rest: [u8]) -> Option<str> {
+    if !rest.starts_with("@llvm.") { return .None }
+    for pair in CHECKED {
+        if rest.starts_with(pair.0) { return .Some(pair.1.clone()) }
+    }
+    .None
 }
 
 /// A syscall as the constant function pointer sBPF v3 calls it by.

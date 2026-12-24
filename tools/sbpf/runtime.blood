@@ -57,7 +57,7 @@ priv fn finished(ir: [u8]) -> std.bytes.Bytes {
 const CALL: str = "call void @"
 
 /// The v3 image layout: read-only data at 0, code at 4 GiB, and nothing writable. `BYTE(0)` keeps
-/// real constants off address 0. Blood aligns functions with loops to 64 bytes; `SUBALIGN` removes the
+/// real constants off address 0, and `sbpf.elf.pack` takes it out again when there are none. Blood aligns functions with loops to 64 bytes; `SUBALIGN` removes the
 /// padding, which the VM would read as an invalid instruction.
 pub const LINKER_SCRIPT: str = r"SECTIONS
 {
@@ -199,6 +199,45 @@ define hidden i128 @__bls_mul_wide(i128 %wa, i128 %wb) alwaysinline nounwind mem
   %top = shl i128 %whi, 64
   %r = or disjoint i128 %top, %wlo
   ret i128 %r
+}
+
+; Checked sums and differences, spelled out. The backend may turn LLVM's own versions into flags that it
+; stores in registers and tests again: 12 instructions for a signed difference, where these take 6.
+define hidden { i64, i1 } @__bls_uaddo(i64 %a, i64 %b) alwaysinline nounwind memory(none) {
+  %r = add i64 %a, %b
+  %o = icmp ult i64 %r, %a
+  %r0 = insertvalue { i64, i1 } poison, i64 %r, 0
+  %r1 = insertvalue { i64, i1 } %r0, i1 %o, 1
+  ret { i64, i1 } %r1
+}
+define hidden { i64, i1 } @__bls_usubo(i64 %a, i64 %b) alwaysinline nounwind memory(none) {
+  %r = sub i64 %a, %b
+  %o = icmp ult i64 %a, %b
+  %r0 = insertvalue { i64, i1 } poison, i64 %r, 0
+  %r1 = insertvalue { i64, i1 } %r0, i1 %o, 1
+  ret { i64, i1 } %r1
+}
+; A signed sum is wrong when both numbers have a sign that it has not, and a difference when the first
+; number has neither the second one's sign nor the difference's.
+define hidden { i64, i1 } @__bls_saddo(i64 %a, i64 %b) alwaysinline nounwind memory(none) {
+  %r = add i64 %a, %b
+  %x = xor i64 %a, %r
+  %y = xor i64 %b, %r
+  %s = and i64 %x, %y
+  %o = icmp slt i64 %s, 0
+  %r0 = insertvalue { i64, i1 } poison, i64 %r, 0
+  %r1 = insertvalue { i64, i1 } %r0, i1 %o, 1
+  ret { i64, i1 } %r1
+}
+define hidden { i64, i1 } @__bls_ssubo(i64 %a, i64 %b) alwaysinline nounwind memory(none) {
+  %r = sub i64 %a, %b
+  %x = xor i64 %a, %b
+  %y = xor i64 %a, %r
+  %s = and i64 %x, %y
+  %o = icmp slt i64 %s, 0
+  %r0 = insertvalue { i64, i1 } poison, i64 %r, 0
+  %r1 = insertvalue { i64, i1 } %r0, i1 %o, 1
+  ret { i64, i1 } %r1
 }
 
 ; Checked u64 multiply. The backend would widen to 128 bits and call __multi3; one division

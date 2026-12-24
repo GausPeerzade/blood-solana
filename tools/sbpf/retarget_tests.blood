@@ -79,11 +79,11 @@ test "strips host attributes" {
 }
 
 test "checked and wide products use the inlined functions" {
-    let out = rewritten("  %mh_p_1 = mul i128 %mh_l_1, %mh_r_1\n  %mw_p_0 = mul nuw i128 %mw_l_0, %mw_r_0\n  %x = mul i128 %a, %b\n  %y = mul i128 %mh_l_1, %b\n  %o = call { i64, i1 } @llvm.umul.with.overflow.i64(i64 %a, i64 %b)")
+    let out = rewritten("  %mh_p_1 = mul i128 %mh_l_1, %mh_r_1\n  %mw_p_0 = mul nuw i128 %mw_l_0, %mw_r_0\n  %x = mul i128 %a, %b\n  %y = mul i128 %mh_l_1, %b\n  %o = call { i64, i1 } @llvm.umul.with.overflow.i64(i64 %a, i64 %b)\n  %s = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %a, i64 %b)\n  %u = call { i64, i1 } @llvm.usub.with.overflow.i64(i64 %a, i64 %b)")
     assert out.contains("\n  %mh_p_1 = call i128 @__bls_mul_wide(i128 %mh_l_1, i128 %mh_r_1)\n")
     assert out.contains("\n  %mw_p_0 = call i128 @__bls_mul_wide(i128 %mw_l_0, i128 %mw_r_0)\n")
     assert out.contains("\n  %x = mul i128 %a, %b\n  %y = mul i128 %mh_l_1, %b\n")
-    assert out.contains("\n  %o = call { i64, i1 } @__bls_umulo(i64 %a, i64 %b)\n")
+    assert out.contains("\n  %o = call { i64, i1 } @__bls_umulo(i64 %a, i64 %b)\n  %s = call { i64, i1 } @__bls_ssubo(i64 %a, i64 %b)\n  %u = call { i64, i1 } @__bls_usubo(i64 %a, i64 %b)\n")
 }
 
 test "lists each declared trap once" {
