@@ -126,7 +126,7 @@ Each fix has a case that fails without it, except where the table says "document
 
 ### Third review: the tools in Blood, and the SDK's faster paths
 
-Two more agents who had not written the code reviewed the build pipeline, the command, the helper and commit `756f54c` on
+Two more agents who had not written the code reviewed the build pipeline, the command, the helper and commit `ce5d06a` on
 2026-12-23. Again, that is no outside audit. The pipeline gave the same bytes as the Rust original for all 551 shards of the 19
 programs, and the SDK's arithmetic agreed with Python's integers in 15,360 random and extreme rows run in the VM. They found nothing
 that builds a wrong program. Most of the faults in the command were in the Rust one too.
@@ -148,7 +148,7 @@ that builds a wrong program. Most of the faults in the command were in the Rust 
 
 ### Fourth review: the lending market with real tokens
 
-Two agents who had not written it reviewed commit `2028fcc` on 2026-12-23: one tried to take money from it, the other changed the program in
+Two agents who had not written it reviewed commit `4795b5b` on 2026-12-23: one tried to take money from it, the other changed the program in
 236 ways to see whether the tests notice. That is no outside audit either. Neither found a wrong account that is accepted,
 or a wrong expected value. Every finding was shown with numbers:
 
@@ -167,7 +167,7 @@ It held for one loan. With several bad loans at once it does not help enough: of
 
 ### Fifth review: the prices from Pyth
 
-One agent who had not written it reviewed commit `b51d979` on 2026-12-23, with Pyth's own library as the reference. The offsets, the tag and the arithmetic
+One agent who had not written it reviewed commit `dcdaecf` on 2026-12-23, with Pyth's own library as the reference. The offsets, the tag and the arithmetic
 held: one million random and extreme quotes, none wrong. How the market chose between prices did not:
 
 | Finding | Severity | Result |
@@ -186,7 +186,7 @@ seconds. So the two times must now be equal. It also found that an old price cou
 
 ### Sixth review: losses that nobody has booked yet
 
-Two agents who had not written it reviewed commit `192f1c6` on 2026-12-23. In it a withdrawal bears its part of the losses of all bad loans, whether anyone
+Two agents who had not written it reviewed commit `2301cb3` on 2026-12-23. In it a withdrawal bears its part of the losses of all bad loans, whether anyone
 has liquidated them or not. One tried to take money or leave without a loss, with a model of its own in whole numbers, and the other changed the program in 62
 ways. The model and the program gave the same in 2,700 random cases. In 6,194 bank runs with 200 loans and 60 lenders, the fastest gained at most 0.03%, and whoever
 stayed lost at most 0.07%.
@@ -204,7 +204,7 @@ In four crashes of the test cases, two lenders who put in the same end with the 
 
 ### Seventh review: before the first release
 
-Two agents who had not written it reviewed commit `28db218` on 2026-12-23. One followed the documentation as a stranger and checked its numbers, and the other
+Two agents who had not written it reviewed commit `1c3a7f4` on 2026-12-23. One followed the documentation as a stranger and checked its numbers, and the other
 attacked the three applications with 1.32 million instructions whose accounts, flags and numbers were changed. 31,731 of those succeeded, and
 none took anything from someone who had not signed or broke the books. The search is now `scripts/hostile/`.
 

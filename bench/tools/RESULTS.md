@@ -1,7 +1,7 @@
 # The tools in Blood, compared with the Rust ones they replaced
 
 The command `blood-solana` and its build pipeline were Rust until 2026-12-23. This compares the last Rust version
-(commit `50e3539`) with the Blood one (commit `8033810`). It is about the tools only. The programs they make
+(commit `d301dce`) with the Blood one (commit `b1271d3`). It is about the tools only. The programs they make
 are the same, byte for byte, so nothing here changes a compute unit or a byte on chain.
 
 **In short.** Building all programs takes 14 s and not 33 to 37 s, and testing them 16 s and not 36 s. That is in a checkout
