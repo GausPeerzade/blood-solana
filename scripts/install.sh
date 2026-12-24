@@ -25,8 +25,12 @@ trap 'exit 1' INT TERM
 # What a killed run left here, if it is half a day old.
 find "$home" -maxdepth 1 -name 'target.*' -mmin +720 -exec rm -rf {} +
 export BLOOD_TOOLCHAIN=local
+work=$(mktemp -d "$home/target.XXXXXX")
+# Blood's store only helps to compile the tools again, so it is kept only where they were worked on: `blood check` or `blood test` made one.
+store=$work/store
+[ ! -d tools/.blood ] || store=$PWD/tools/.blood
 # The first run fetches the one package, at the commit and hash in tools/package.lock.
-(cd tools && "$home/blood/bin/blood" pkg fetch && "$home/blood/bin/blood" build blood_solana.main --release -o "$new") >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
+(cd tools && "$home/blood/bin/blood" pkg fetch && "$home/blood/bin/blood" --db "$store" build blood_solana.main --release -o "$new") >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
 
 # The helper takes a minute or two, so it is built only if none was made from this source yet. A note beside it has the sums of
 # the source and of the helper itself.
@@ -41,7 +45,7 @@ if [ -z "$keep" ] && current "$to"; then
 elif [ -z "$keep" ] && current "$home/bin"; then
   helper=$home/bin/blood-solana-vm
 else
-  [ -n "$keep" ] || { work=$(mktemp -d "$home/target.XXXXXX"); keep=$work; }
+  [ -n "$keep" ] || keep=$work
   # So that what is there afterwards is what cargo put there now.
   rm -f "$keep/release/blood-solana-vm"
   CARGO_TARGET_DIR=$keep cargo build --quiet --locked --release -p blood-solana-vm
