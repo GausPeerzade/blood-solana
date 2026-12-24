@@ -3,8 +3,8 @@
 [![ci](https://github.com/GausPeerzade/blood-solana/actions/workflows/ci.yml/badge.svg)](https://github.com/GausPeerzade/blood-solana/actions/workflows/ci.yml)
 
 Solana programs written entirely in [Blood](https://github.com/anomalyco/blood). You declare accounts and their checks, as in
-[Anchor](https://github.com/solana-foundation/anchor), and pay about the compute units of optimized
-[Pinocchio](https://github.com/anza-xyz/pinocchio). There is no Rust on chain, and nothing is allocated.
+[Anchor](https://github.com/solana-foundation/anchor). In compute units, Blood matches or beats our own optimized
+[Pinocchio](https://github.com/anza-xyz/pinocchio) versions in [10 of 12 benchmarks](#results). There is no Rust on chain, and nothing is allocated.
 
 ```blood
 /// Adds `amount` to one's own counter.
