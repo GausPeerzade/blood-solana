@@ -15,9 +15,9 @@ const CODE_OPTIONS: [str; 2] = ["-disable-machine-licm", "-disable-machine-cse"]
 
 /// A program whose module is longer than this shares its code: LLVM copies a function into its callers only when the copy is hardly
 /// longer than the call. Rent is paid for every byte once, and it is a small program where a call more is a large part of what an
-/// instruction costs. In a large one, handlers that call are often no more expensive, because all their values fit into registers.
-/// What is left is optimized for size, which costs large programs nothing. Of the programs here, those of 10 KB and more are
-/// above this length.
+/// instruction costs. In a large one, handlers that call cost about the same, because all their values fit into registers, and what is left
+/// is optimized for size. Of the programs here, those of 10 KB and more are above this length. They became 9 to 43% smaller, and an
+/// instruction of theirs costs a little more or a little less (`bench/weight/README.md`).
 const LARGE: u64 = 220 * 1024
 const SHARED_CODE: [str; 3] = ["-inline-threshold=50", "-inlinehint-threshold=50", "-force-attribute=optsize"]
 
@@ -27,6 +27,17 @@ pub struct Build {
     pub bytes: Vec<u8>
     pub image: sbpf.elf.Image
     pub largest_frame: u64
+    /// The digest of the module it was made from.
+    pub module: str
+}
+
+/// An earlier build by the same tools with the same options. If the module is the same, so is the program.
+pub struct Last { pub module: str, pub bytes: Vec<u8>, pub largest_frame: u64 }
+
+pub fn digest(bytes: [u8]) -> str {
+    let out = std.bytes.Bytes.new()
+    for b in std.crypto.sha256(bytes) { out.push_hex(b.to_u64(), 2, .Lower) }
+    out.to_str() ?? ""
 }
 
 /// How Blood compiles. The program is the same.
@@ -45,11 +56,11 @@ pub enum Compile {
 
 /// Builds the program `name`, whose entry is `name.main`, of the workspace at `root`, to `out/name.so`. When it
 /// fails, no program is left there from an earlier build.
-pub fn build(tools: Toolchain, root: str, name: str, out: str, options: sbpf.retarget.Options, how: Compile) -> Build needs { std.sys.Fs, std.sys.Process } fails { Error } {
+pub fn build(tools: Toolchain, root: str, name: str, out: str, options: sbpf.retarget.Options, how: Compile, last: Option<Last>) -> Build needs { std.sys.Fs, std.sys.Process } fails { Error } {
     std.sys.Fs.make_dir_all(out) catch { e => fail Error.io(out, e) }
     let _ = try std.sys.Fs.remove("$out/$name.so")
     let work = work_folder(out, name)?
-    let built = try build_in(tools, root, name, out, options, how, work)
+    let built = try build_in(tools, root, name, out, options, how, last, work)
     if !tools.keep_ir {
         let _ = try std.sys.Fs.remove_tree(work)
     }
@@ -94,13 +105,20 @@ priv fn builder_of(folder: str) -> Option<u32> {
     if pid > 0 && pid <= 0x7fff_ffff { .Some(pid.to_u32()) } else { .None }
 }
 
-priv fn build_in(tools: Toolchain, root: str, name: str, out: str, options: sbpf.retarget.Options, how: Compile, work: str) -> Build needs { std.sys.Fs, std.sys.Process } fails { Error } {
+priv fn build_in(tools: Toolchain, root: str, name: str, out: str, options: sbpf.retarget.Options, how: Compile, last: Option<Last>, work: str) -> Build needs { std.sys.Fs, std.sys.Process } fails { Error } {
     let module = match how {
         .Before(all) => all.module(name)?
         _ => shards_of(compile(tools, root, name, out, how, work)?, options)?.module(ENTRY)?
     }
     let object = "$work/program.o"
     let linked = "$work/program.so"
+    let path = "$out/$name.so"
+    let id = digest(module)
+    if last is .Some(l) && l.module == id {
+        write(linked, l.bytes)?
+        std.sys.Fs.rename(linked, path) catch { e => fail Error.io(path, e) }
+        return Build { path, bytes: l.bytes.clone(), image: sbpf.elf.inspect(l.bytes)?, largest_frame: l.largest_frame, module: id }
+    }
     link(tools, module, work, object, linked)?
     // Looked at before it is shortened too, so that what is wrong is told of the program as the linker wrote it.
     let packed = sbpf.elf.pack(read(linked)?)?
@@ -112,16 +130,27 @@ priv fn build_in(tools: Toolchain, root: str, name: str, out: str, options: sbpf
         fail Error { message: "a function needs a $largest_frame-byte stack frame; the VM gives $MAX_FRAME" }
     }
     write(linked, bytes)?
-    let path = "$out/$name.so"
     std.sys.Fs.rename(linked, path) catch { e => fail Error.io(path, e) }
-    Build { path, bytes, image, largest_frame }
+    Build { path, bytes, image, largest_frame, module: id }
 }
+
+/// Where `Compile.Again` keeps Blood's store.
+pub fn store(out: str) -> str { "$out/.blood" }
+
+const REFUSED: str = "blood refused `"
+const TAKEN: str = "superseded by a newer owner"
+
+/// Whether Blood stopped for another reason than what the sources say.
+pub fn is_from_store(e: Error) -> bool { e.message.starts_with(REFUSED) && !e.message.contains("] rejected ") }
+
+/// Whether the reason is that another Blood uses the store.
+pub fn is_taken(e: Error) -> bool { e.message.contains(TAKEN) }
 
 /// Has Blood compile the program, and returns the shards of its LLVM IR.
 priv fn compile(tools: Toolchain, root: str, name: str, out: str, how: Compile, work: str) -> Vec<Vec<u8>> needs { std.sys.Fs, std.sys.Process } fails { Error } {
     let made = "$work/blood-ir"
     if how is .Again {
-        return compile_as_clang(tools, root, "$name.main", ["--db", "$out/.blood", "build", "--release", "--target", "linux-arm64", "-o", made.clone(), "$name.main"], made)?
+        return compile_as_clang(tools, root, "$name.main", ["--db", store(out), "build", "--release", "--target", "linux-arm64", "-o", made.clone(), "$name.main"], made)?
     }
     let argv: Vec<str> = ["--db", "$work/store", "build", "--release", "--emit", "ir", "--target", "linux-arm64", "-o", made.clone(), "$name.main"]
     run_blood(tools, root, "$name.main", argv, tools.blood_env, made)?
@@ -148,7 +177,7 @@ priv fn run_blood(tools: Toolchain, root: str, what: str, args: Vec<str>, env: s
     for word in args { argv.push(word.clone()) }
     let compiled = run(Job { argv, folder: root.clone(), env: .Some(env.clone()) }) catch { e => fail Error { message: e.message.replace(tools.blood, "blood") } }
     if !compiled.ok || !(std.sys.Fs.exists(made) ?? false) {
-        fail Error { message: "blood refused `$what`:\n${text(compiled.stdout)}${text(compiled.stderr)}" }
+        fail Error { message: "$REFUSED$what`:\n${text(compiled.stdout)}${text(compiled.stderr)}" }
     }
 }
 

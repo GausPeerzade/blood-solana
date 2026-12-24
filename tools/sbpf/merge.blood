@@ -21,6 +21,9 @@ priv struct Item { shard: u64, from: u64, to: u64, says: Says }
 /// What a shard gives numbers to, by number: the text after `=`.
 priv struct Numbered { attributes: Map<u64, str>, metadata: Map<u64, str> }
 
+/// The metadata of the module. A node that is `distinct` is another one than every node like it, so it is known by its shard and number.
+priv struct Nodes { known: Map<str, u64>, lines: Vec<str> }
+
 /// The numbers of the module, in the order in which they are first needed.
 priv struct Numbers { known: Map<str, u64> }
 
@@ -38,7 +41,7 @@ priv struct Reached {
     types: Set<str>
     type_lines: std.bytes.Bytes
     attributes: Numbers
-    metadata: Numbers
+    metadata: Nodes
 }
 
 /// Words between `define` or `=` and the rest that say who sees a symbol. In the module nobody else does.
@@ -49,7 +52,7 @@ const ENTRY: str = "entrypoint"
 /// Whether this shard is the hosted `main`, Blood's runtime, or the list of functions that a library's runtime looks names up in. None has a
 /// place in a program.
 pub fn is_hosted(ir: [u8]) -> bool {
-    holds(ir, " @main(") || holds(ir, "\ndefine hidden void @__blood_blame(") || holds(ir, " section \".blood_blame\"") && !holds(ir, "\ndefine ")
+    holds(ir, "\ndefine i32 @main(") || holds(ir, "\ndefine hidden void @__blood_blame(") || holds(ir, " section \".blood_blame\"") && !holds(ir, "\ndefine ")
 }
 
 priv fn holds(ir: [u8], what: str) -> bool { std.bytes.find(ir, 0, ir.len(), what) < ir.len() }
@@ -72,7 +75,7 @@ pub fn Shards.module(s: Shards, exported: str) -> std.bytes.Bytes fails { sbpf.E
     let entry = std.bytes.Bytes.new()
     let ir: [u8] = s.texts[first.shard]
     entry.push_str(entry_of(ir[first.from..first.to], exported)?)
-    let r = Reached { queue: [ENTRY.clone()], names: Map.new(), types: Set.new(), type_lines: std.bytes.Bytes.new(), attributes: Numbers { known: Map.new() }, metadata: Numbers { known: Map.new() } }
+    let r = Reached { queue: [ENTRY.clone()], names: Map.new(), types: Set.new(), type_lines: std.bytes.Bytes.new(), attributes: Numbers { known: Map.new() }, metadata: Nodes { known: Map.new(), lines: [] } }
     r.names.insert(ENTRY.clone(), ENTRY.clone())
     let body = std.bytes.Bytes.with_capacity(256 * 1024)
     let next: u64 = 0
@@ -95,7 +98,7 @@ pub fn Shards.module(s: Shards, exported: str) -> std.bytes.Bytes fails { sbpf.E
     let i: u64 = 0
     for text in r.attributes.known.keys_view() { out.push_str("attributes #$i = $text\n"); i += 1 }
     i = 0
-    for text in r.metadata.known.keys_view() { out.push_str("!$i = $text\n"); i += 1 }
+    for text in r.metadata.lines { out.push_str("!$i = $text\n"); i += 1 }
     out
 }
 
@@ -153,6 +156,8 @@ priv fn read_shard(ir: [u8], shard: u64, mut items: Map<str, Item>, mut types: M
             n.attributes.insert(number, text)
         } else if line[0] == '!' {
             let (number, text) = numbered_line(line, 1)?
+            // One that names a symbol would keep it, or lose it.
+            if std.bytes.find_byte(line, 0, line.len(), '@') < line.len() { fail unexpected(line) }
             n.metadata.insert(number, text)
         } else {
             fail unexpected(line)
@@ -258,9 +263,9 @@ priv fn write_item(mut out: std.bytes.Bytes, ir: [u8], item: Item, name: str, n:
             at = to
         } else if c == '!' {
             let to = digits_end(text, at + 1)
-            if n.metadata.get_cloned(number(text[at + 1..to])) is .Some(node) && to > at + 1 {
+            if to > at + 1 && node(mut r.metadata, n, item.shard, number(text[at + 1..to])) is .Some(i) {
                 out.push_bytes(text[copied..at + 1])
-                out.push_u64(r.metadata.of(node))
+                out.push_u64(i)
                 copied = to
             }
             at = to
@@ -277,6 +282,50 @@ priv fn write_item(mut out: std.bytes.Bytes, ir: [u8], item: Item, name: str, n:
     }
     out.push_bytes(text[copied..])
     out.push_byte('\n')
+}
+
+/// The number in the module of a shard's node, which is added with the nodes that it names. Only one that is `distinct` can name itself.
+priv fn node(mut m: Nodes, n: Numbered, shard: u64, wanted: u64) -> Option<u64> {
+    let .Some(text) = n.metadata.get_cloned(wanted) else { return .None }
+    if text.starts_with("distinct ") {
+        let key = "distinct $shard $wanted"
+        if m.known.get_cloned(key) is .Some(i) { return .Some(i) }
+        let i = m.lines.len()
+        m.known.insert(key, i)
+        m.lines.push("")
+        let line = renumbered(mut m, n, shard, text)
+        m.lines[i] = line
+        return .Some(i)
+    }
+    let line = renumbered(mut m, n, shard, text)
+    if m.known.get_cloned(line) is .Some(i) { return .Some(i) }
+    let i = m.lines.len()
+    m.known.insert(line.clone(), i)
+    m.lines.push(line)
+    .Some(i)
+}
+
+/// A node's text with the module's numbers.
+priv fn renumbered(mut m: Nodes, n: Numbered, shard: u64, line: str) -> str {
+    let text: [u8] = line
+    let out = std.bytes.Bytes.new()
+    let copied: u64 = 0
+    let at: u64 = 0
+    while at < text.len() {
+        if text[at] == '"' {
+            at = std.num.min(std.bytes.find_byte(text, at + 1, text.len(), '"') + 1, text.len())
+        } else if text[at] == '!' {
+            let to = digits_end(text, at + 1)
+            if to > at + 1 && node(mut m, n, shard, number(text[at + 1..to])) is .Some(i) {
+                out.push_bytes(text[copied..at + 1])
+                out.push_u64(i)
+                copied = to
+            }
+            at = to
+        } else { at += 1 }
+    }
+    out.push_bytes(text[copied..])
+    sbpf.text(out)
 }
 
 /// The end of the words in `VISIBILITY` that start at `from`, and of the space after them.

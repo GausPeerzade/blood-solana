@@ -25,11 +25,27 @@ pub fn as_clang(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Erro
     let objects = std.bytes.Bytes.new()
     for a in args {
         if a.starts_with("@") {
-            for line in text(read(a[1..].clone())?).lines() { if line.ends_with(".o") { put_object(mut objects, line)? } }
+            for line in text(read(a[1..].clone())?).lines() {
+                let word = unquoted(line)
+                if word.ends_with(".o") { put_object(mut objects, word)? }
+            }
         } else if a.ends_with(".o") { put_object(mut objects, a)? }
     }
     if objects.len() == 0 { fail Error { message: "Blood linked no objects: ${std.text.join(args, " ")}" } }
     write(to, objects)?
+}
+
+/// A word of a response file: one with a space, a quote or a `\\` stands in quotes, with `\\` before each `"` and `\\`.
+priv fn unquoted(word: str) -> str {
+    if word.len() < 2 || !word.starts_with("\"") || !word.ends_with("\"") { return word.clone() }
+    let out = std.bytes.Bytes.new()
+    let at: u64 = 1
+    while at < word.len() - 1 {
+        if word.byte(at) == '\\' { at += 1 }
+        out.push_byte(word.byte(at))
+        at += 1
+    }
+    text(out)
 }
 
 priv fn put_object(mut out: std.bytes.Bytes, path: str) needs { std.sys.Fs } fails { Error } {

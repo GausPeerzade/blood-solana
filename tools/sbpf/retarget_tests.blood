@@ -108,6 +108,20 @@ test "layouts are always read in place" {
     }
 }
 
+test "an author's function called read is left alone" {
+    let head = "define hidden fastcc void @blood$$app.T.read_price$$1(ptr %arg_0)"
+    let reads = "  %a = call fastcc i64 @blood$$solana_solana.Data.u64_12$$34(ptr %arg_0, i64 1)\n"
+    assert rewritten("$head #7 {\nbb:\n$reads  ret void\n}").contains("(ptr %arg_0) alwaysinline #7 {")
+    for whole in [
+        "$head cold #7 {\nbb:\n$reads  ret void\n}"
+        "$head noinline #7 {\nbb:\n$reads  ret void\n}"
+        "$head #7 {\nbb:\n  %t = alloca [300 x i64], align 8\n$reads  ret void\n}"
+        "$head #7 {\nbb:\n$reads  br i1 %c, label %x, label %bb\nx:\n  ret void\n}"
+        "$head #7 {\nbb:\n$reads  call fastcc void @blood$$app.work$$1()\n  ret void\n}"
+        "$head #7 {\nbb:\n$reads  call void %f()\n  ret void\n}"
+    ] { assert rewritten(whole).contains(whole) }
+}
+
 test "some of the SDK's functions get other bodies" {
     let body = "bb:\n  %a = udiv i64 -1, %arg_1\n  ret i1 %a\n}"
     let fits = rewritten("define hidden fastcc noundef i1 @blood$$solana_solana.fits$$1(i64 %arg_0, i64 %arg_1) #0 {\n$body")

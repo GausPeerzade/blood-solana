@@ -156,7 +156,7 @@ pub fn retarget(ir: [u8], options: Options, mut traps: Vec<Trap>) -> std.bytes.B
                 scope = .ExportWrapper
             } else {
                 scope = .Body
-                if reads_layout(symbol) { inline_always(mut e, ir, end) }
+                if reads_layout(symbol, ir, next) { inline_always(mut e, ir, end) }
             }
             continue
         }
@@ -190,12 +190,25 @@ pub fn retarget(ir: [u8], options: Options, mut traps: Vec<Trap>) -> std.bytes.B
     out
 }
 
-/// Whether this is a `T.read`, as `@derive(solana.Layout)` writes them. It reads every field, and all that are not used cost nothing, but only
-/// where it is copied into its caller. A derive cannot say that.
-priv fn reads_layout(symbol: [u8]) -> bool {
+/// Whether this is a `T.read`, as `@derive(solana.Layout)` writes them, with its body from `at` on. It reads every field, and all that are not used cost
+/// nothing, but only where it is copied into its caller. A derive cannot say that. An author's own function can have such a name too. So the
+/// body has to be like the derive's: no way through it but one, no memory of its own, and calls of the SDK's `Data` and `AddressRef` only.
+priv fn reads_layout(symbol: [u8], ir: [u8], at: u64) -> bool {
     let name = std.bytes.find(symbol, 0, name_end(symbol, 1, symbol.len()), ".read")
     let after = name + ".read".len()
-    after < symbol.len() && (symbol[after] == '$' || symbol[after] == '_') && !symbol.starts_with("@blood$$std.")
+    if after >= symbol.len() || symbol[after] != '$' && symbol[after] != '_' || symbol.starts_with("@blood$$std.") { return false }
+    // `cold` and `noinline` stand between the parameters and the attribute group.
+    for word in [" noinline ", " cold "] { if std.bytes.find(symbol, 0, symbol.len(), word) < symbol.len() { return false } }
+    let body: [u8] = ir[at..std.bytes.find(ir, at, ir.len(), "\n}\n")]
+    for word in ["  br i1 ", "  switch ", " alloca ", " = phi "] { if std.bytes.find(body, 0, body.len(), word) < body.len() { return false } }
+    let call = std.bytes.find(body, 0, body.len(), "call ")
+    while call < body.len() {
+        let end = std.bytes.find_byte(body, call, body.len(), '\n')
+        let called: [u8] = body[std.bytes.find_byte(body, call, end, '@')..end]
+        if !called.starts_with("@blood$$solana_solana.Data.") && !called.starts_with("@blood$$solana_solana.AddressRef.") { return false }
+        call = std.bytes.find(body, end, body.len(), "call ")
+    }
+    true
 }
 
 /// Adds the attribute to the function whose definition ends at `end`, before its attribute group.

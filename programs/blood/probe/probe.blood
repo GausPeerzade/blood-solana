@@ -26,6 +26,18 @@ fn wide_sum(mut a: Wide, i: u64, v: u64) -> u64 {
 @inline(never)
 fn seven(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64) -> u64 { a + 2 * b + 3 * c + 4 * d + 5 * e + 6 * f + 7 * g }
 
+/// A loop that is short enough for Blood to ask LLVM to unroll it.
+fn mixed(x: u64, t: [u64; 16]) -> u64 {
+    let s = x
+    let i: u64 = 0
+    while i < 16 { s = s ^ (t[i] + (s >> 3)); i += 1 }
+    s
+}
+
+/// Named like what `solana.Layout` writes, but not that: this must stay a call.
+@cold
+fn read_mixed(x: u64, y: u64) -> u64 { mixed(x, [y; 16]) }
+
 fn needs_big(x: u64) -> u64 requires x > 10 { x - 10 }
 
 fn run(op: u8, x: u64, y: u64, data: u64) -> u64 needs { Sys, std.Unsafe } {
@@ -58,6 +70,7 @@ fn run(op: u8, x: u64, y: u64, data: u64) -> u64 needs { Sys, std.Unsafe } {
         20 => x >> y
         21 => { let t: [u64; 9] = [x; 9]; let u = t; u[y] = 5; let s: u64 = 0; for v in u { s = s ^ v }; s }
         22 => { let s: u64 = 1; for i in 0..x { s = s.wrapping_mul(31).wrapping_add(i); if i < y { s = s ^ (0xffff_ffff_ffff / y) } }; s }
+        23 => read_mixed(x, y) ^ read_mixed(y, x)
         _ => 0xffff
     }
 }

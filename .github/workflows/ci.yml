@@ -59,6 +59,8 @@ jobs:
       - run: scripts/hostile.sh "$GITHUB_RUN_NUMBER"
       # Every program has the bytes that were committed, whichever machine built them.
       - run: scripts/reproduce.sh
+      # The quick ways to build give nothing stale.
+      - run: scripts/rebuilds.sh
       # The same random instructions give the same results in every implementation.
       - run: build/bin/blood-solana compare
       # The claims about the money formulas, for all numbers.

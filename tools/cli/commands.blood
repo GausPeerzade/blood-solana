@@ -42,6 +42,7 @@ pub fn build(args: Vec<str>) needs { Machine, std.os.Libc, std.tasks.Tasks } fai
         let syscalls = if b.image.syscalls.len() == 0 { "none" } else { std.text.join(b.image.syscalls, ", ") }
         say("$name: ${b.image.file_bytes} bytes, ${b.image.instructions} instructions, largest frame ${b.largest_frame} bytes, syscalls: $syscalls\n")?
     }
+    if m.apart is .Some(why) { std.sys.Stdio.eprintln("note: these programs were compiled one at a time, which takes longer: $why") }
 }
 
 pub fn test_programs(args: Vec<str>) needs { Machine, std.os.Libc, std.tasks.Tasks } fails { sbpf.Error } {
@@ -128,7 +129,7 @@ pub fn verify(args: Vec<str>) needs { Machine, std.os.Libc, std.tasks.Tasks } fa
     let vm = Vm.open(helper_path())?
     defer Vm.close(move vm)
     let twice: [str] = ["$root/build/verify-1", "$root/build/verify-2"]
-    let answers = std.tasks.par_map(twice, { out => try sbpf.build(tools, root, name, out, sbpf.retarget.Options {}, .Alone) })
+    let answers = std.tasks.par_map(twice, { out => try sbpf.build(tools, root, name, out, sbpf.retarget.Options {}, .Alone, .None) })
     let builds: Vec<sbpf.Build> = []
     for a in answers {
         let built = match a {

@@ -1384,6 +1384,21 @@ data = ["u8:22", "u64:5", "u64:7"]
 log = "Program log: 0x16, 0x5, 0x7, 0xf340b6db58625538, 0x0"
 
 [[case]]
+name = "short loops in a cold function 0x0 0x0"
+data = ["u8:23", "u64:0", "u64:0"]
+log = "Program log: 0x17, 0x0, 0x0, 0x0, 0x0"
+
+[[case]]
+name = "short loops in a cold function 0x5 0x9"
+data = ["u8:23", "u64:5", "u64:9"]
+log = "Program log: 0x17, 0x5, 0x9, 0xc, 0x0"
+
+[[case]]
+name = "short loops in a cold function 0xffffffffffff 0x12d687"
+data = ["u8:23", "u64:281474976710655", "u64:1234567"]
+log = "Program log: 0x17, 0xffffffffffff, 0x12d687, 0xc0000031addd, 0x0"
+
+[[case]]
 name = "log syscall"
 data = ["u8:12", "u64:0", "u64:0"]
 log = "Program log: hello from blood"

@@ -81,10 +81,21 @@ test "refuses what it does not know" {
 }
 
 test "knows the shards that are for a host" {
-    assert is_hosted("define i32 @main(i32 %c) {\n}\n")
+    assert is_hosted("target\ndefine i32 @main(i32 %c) {\n}\n")
+    assert !is_hosted("define void @f() {\n}\n@t = constant [12 x i8] c\"call @main(1)\"\n")
     assert is_hosted("target\ndefine hidden void @__blood_blame(ptr %p) {\n}\n")
     let names = "@.fn_1 = hidden constant [2 x i8] c\"f\\00\", section \".blood_blame\", align 1\n"
     assert is_hosted(names)
     assert !is_hosted("${names}define void @f() {\n}\n")
     assert !is_hosted("define void @f() {\n}\n")
+}
+
+test "metadata keeps what it says" {
+    // Two loops, as Blood marks those that are to be unrolled, in two shards.
+    let shard = "define fastcc i64 @blood$$p.run$$$HASH(i64 %a, i64 %b) {\n  br label %x, !llvm.loop !7\nx:\n  br label %y, !llvm.loop !9\ny:\n  %r = call fastcc i64 @blood$$p.two$$$HASH(i64 %a, i64 %b), !nosanitize !3\n  ret i64 %r\n}\n!3 = !{}\n!7 = distinct !{!7, !8}\n!8 = !{!\"llvm.loop.unroll.full !3\"}\n!9 = distinct !{!9, !8}\n"
+    let other = "define fastcc i64 @blood$$p.two$$$HASH(i64 %a, i64 %b) {\n  br label %x, !llvm.loop !7\nx:\n  ret i64 %a, !nosanitize !1\n}\n!1 = !{}\n!2 = !{!\"llvm.loop.unroll.full !3\"}\n!7 = distinct !{!7, !2}\n"
+    let out = module([shard, other, export("entrypoint", "blood$$p.run$$$HASH")])?
+    assert out.contains("\n!0 = distinct !{!0, !1}\n!1 = !{!\"llvm.loop.unroll.full !3\"}\n!2 = distinct !{!2, !1}\n!3 = !{}\n!4 = distinct !{!4, !1}")
+    assert out.contains("!llvm.loop !0\n") && out.contains("!llvm.loop !2\n") && out.contains("!llvm.loop !4\n") && out.contains("ret i64 %a, !nosanitize !3")
+    assert why(["!0 = !{ptr @f}\n"]).contains("unexpected line in the IR")
 }

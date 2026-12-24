@@ -8,20 +8,20 @@ const PROGRAM: str = "namespace a\n\n@export(\"entrypoint\")\npub fn start(input
 
 priv fn why(sources: Vec<Source>) -> str {
     try {
-        let _ = with_exports(sources, [("a", "programs/a")])?
+        let _ = with_exports(sources, [("a", "programs/a")], "0f")?
         "fine"
     } catch { e => e.message }
 }
 
 test "programs get exports of their own" {
     let others = [source("workspace.blood", "Workspace {}"), source("sdk/vm.blood", "namespace solana")]
-    let files = with_exports([others[0].clone(), others[1].clone(), package("a"), source("programs/a/a.blood", PROGRAM), package("ab"), source("programs/ab/src/x.blood", PROGRAM.replace("namespace a", "namespace ab.x"))], [("a", "programs/a"), ("ab", "programs/ab")])?
+    let files = with_exports([others[0].clone(), others[1].clone(), package("a"), source("programs/a/a.blood", PROGRAM), package("ab"), source("programs/ab/src/x.blood", PROGRAM.replace("namespace a", "namespace ab.x"))], [("a", "programs/a"), ("ab", "programs/ab")], "0f")?
     assert files.len() == 8
     assert files[0].bytes == others[0].bytes && files[1].bytes == others[1].bytes
-    assert text(files[2].bytes).contains("symbols: [\"entrypoint_a\", \"together_a\", \"sol_*\"]")
-    assert text(files[3].bytes) == PROGRAM.replace("\"entrypoint\"", "\"entrypoint_a\"")
+    assert text(files[2].bytes).contains("symbols: [\"entrypoint_a_0f\", \"together_a_0f\", \"sol_*\"]")
+    assert text(files[3].bytes) == PROGRAM.replace("\"entrypoint\"", "\"entrypoint_a_0f\"")
     assert files[6].path == "programs/a/blood_solana_together.blood"
-    assert text(files[6].bytes) == "namespace blood_solana_together.a\n\n@export(\"together_a\")\npub fn call(input: u64, ix: u64) -> u64 { a.start(input, ix) }\n"
+    assert text(files[6].bytes) == "namespace blood_solana_together.a\n\n@export(\"together_a_0f\")\npub fn call(input: u64, ix: u64) -> u64 { a.start(input, ix) }\n"
     assert files[7].path == "programs/ab/src/blood_solana_together.blood"
     assert text(files[7].bytes).contains("{ ab.x.start(input, ix) }")
 }
@@ -36,16 +36,34 @@ test "a program that is written in another way is built alone" {
     assert why([source("programs/a/package.blood", "Package {}"), source("programs/a/a.blood", PROGRAM)]) == refused
 }
 
+test "nothing that a program exports for others is there" {
+    let export = "namespace b\n\n@export(\"b_help\")\npub fn help(x: u64) -> u64 { x }\n"
+    let refused = "libs/b/b.blood exports what another file could import"
+    let program: Vec<Source> = [package("a"), source("programs/a/a.blood", PROGRAM), source("libs/b/b.blood", export)]
+    assert why(program.clone()) == "fine"
+    program[2] = source("libs/b/b.blood", export.replace("fn help", "fn b_help"))
+    assert why(program.clone()) == "fine"
+    let import = "extern service E { pub fn help(x: u64) -> u64 = \"b_help\"; }\n"
+    program[2] = source("libs/b/b.blood", "${export}extern service E { pub fn b_help(x: u64) -> u64; }\n")
+    assert why(program.clone()) == refused
+    program[2] = source("libs/b/b.blood", "$export$import")
+    assert why(program.clone()) == refused
+    program[2] = source("libs/b/b.blood", export.replace("\"b_help\"", "NAME"))
+    assert why(program.clone()) == refused
+    assert why([package("a"), source("programs/a/a.blood", "$PROGRAM$import"), source("libs/b/b.blood", export)]) == refused
+}
+
 test "stands in for clang" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         std.sys.Fs.write("shard.ll", std.bytes.of_str("define"))?
         as_clang(["--version"])?
         as_clang(["-O2", "-c", "-o", "one.o", "--", "shard.ll"])?
         assert std.sys.Fs.read_text("one.o")? == "define"
-        std.sys.Fs.write("two.o", std.bytes.of_str("12\n\n"))?
-        std.sys.Fs.write("list.rsp", std.bytes.of_str("one.o\n-lm\ntwo.o\n"))?
+        std.sys.Fs.make_dir_all("a \"b\\")?
+        std.sys.Fs.write("a \"b\\/two.o", std.bytes.of_str("12\n\n"))?
+        std.sys.Fs.write("list.rsp", std.bytes.of_str("one.o\n-lm\n\"a \\\"b\\\\/two.o\"\n"))?
         as_clang(["@list.rsp", "-o", "out", "-shared"])?
-        assert linked_shards(read("out")?)? == [read("one.o")?, read("two.o")?]
+        assert linked_shards(read("out")?)? == [read("one.o")?, read("a \"b\\/two.o")?]
         for bad in ["6", "6\nshort", "x\ndefine", "6\ndefine7\ndefine"] { assert (try linked_shards(std.bytes.of_str(bad))).is_err() }
         assert (try as_clang(["-dumpmachine"])).is_err()
         assert (try as_clang(["-o", "out", "-shared"])).is_err()
