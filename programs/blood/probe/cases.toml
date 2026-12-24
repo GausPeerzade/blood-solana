@@ -1369,6 +1369,21 @@ data = ["u8:17", "u64:0", "u64:0"]
 log = "Program log: 0x11, 0x0, 0x0, 0x1, 0x0"
 
 [[case]]
+name = "a division in a loop, only where the divisor is not 0 0x5 0x0"
+data = ["u8:22", "u64:5", "u64:0"]
+log = "Program log: 0x16, 0x5, 0x0, 0x1b554e1, 0x0"
+
+[[case]]
+name = "a division in a loop, only where the divisor is not 0 0x5 0x3"
+data = ["u8:22", "u64:5", "u64:3"]
+log = "Program log: 0x16, 0x5, 0x3, 0x8cf6555556533016, 0x0"
+
+[[case]]
+name = "a division in a loop, only where the divisor is not 0 0x5 0x7"
+data = ["u8:22", "u64:5", "u64:7"]
+log = "Program log: 0x16, 0x5, 0x7, 0xf340b6db58625538, 0x0"
+
+[[case]]
 name = "log syscall"
 data = ["u8:12", "u64:0", "u64:0"]
 log = "Program log: hello from blood"

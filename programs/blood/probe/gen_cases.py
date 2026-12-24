@@ -82,6 +82,14 @@ def main():
     digest = int.from_bytes(hashlib.sha256(bytes([13])).digest()[:8], "little")
     out.append(case("sha256 syscall", 13, 0, 0, digest))
     out.append(case("stack height syscall", 17, 0, 0, 1))
+    # The backend moved such a division out of its loop, where it ran for a divisor of 0 too.
+    for y in (0, 3, 7):
+        s = 1
+        for i in range(5):
+            s = (s * 31 + i) % M
+            if i < y:
+                s ^= 0xFFFFFFFFFFFF // y
+        out.append(case("a division in a loop, only where the divisor is not 0", 22, 5, y, s))
     out.append('[[case]]\nname = "log syscall"\ndata = ["u8:12", "u64:0", "u64:0"]\nlog = "Program log: hello from blood"\n')
     Path(__file__).with_name("cases.toml").write_text("\n".join(out))
 

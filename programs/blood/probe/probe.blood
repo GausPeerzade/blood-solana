@@ -57,6 +57,7 @@ fn run(op: u8, x: u64, y: u64, data: u64) -> u64 needs { Sys, std.Unsafe } {
         19 => x % y
         20 => x >> y
         21 => { let t: [u64; 9] = [x; 9]; let u = t; u[y] = 5; let s: u64 = 0; for v in u { s = s ^ v }; s }
+        22 => { let s: u64 = 1; for i in 0..x { s = s.wrapping_mul(31).wrapping_add(i); if i < y { s = s ^ (0xffff_ffff_ffff / y) } }; s }
         _ => 0xffff
     }
 }
