@@ -403,7 +403,7 @@ priv fn copy_sources(from: str, to: str) needs { std.sys.Fs } fails { sbpf.Error
 
 priv fn not_copied(from: str, e: std.sys.IoError) -> sbpf.Error { sbpf.Error { message: "cannot copy $from: ${sbpf.reason(e.kind)}" } }
 
-/// Builds once to fill the caches, then times rebuilds after appending a new comment to `source`.
+/// Builds once to fill the caches, then times rebuilds after appending a new comment to `source`. That has cargo compile the package again.
 priv fn median_rebuild(source: str, build: () -> () fails E) -> u64 needs { std.sys.Clock, std.sys.Fs } fails { sbpf.Error, E } {
     build()?
     let text = read_utf8(source)?
@@ -425,7 +425,11 @@ priv fn rebuild_blood(tools: sbpf.Toolchain, mut vm: Vm, root: str, name: str) -
     copy_sources("$root/programs/blood/$name", "$top/programs/$name")?
     copy_sources("$root/sdk", "$top/sdk")?
     sbpf.write("$top/workspace.blood", workspace_file("programs/$name"))?
-    median_rebuild("$top/programs/$name/$name.blood", { => { let _ = build_named(tools, mut vm, top, [name.clone()])? } })?
+    median_rebuild("$top/programs/$name/$name.blood", { => {
+        // Without the note of the last build, which would save the linker's work when only a comment changed.
+        let _ = try std.sys.Fs.remove(Note.path("$top/build", name))
+        let _ = build_named(tools, mut vm, top, [name.clone()])?
+    } })?
 }
 
 priv fn rebuild_cargo(tools: sbpf.Toolchain, root: str, folder: str, i: Implementation) -> u64 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { sbpf.Error } {

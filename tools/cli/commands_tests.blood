@@ -58,3 +58,13 @@ test "only a workspace without tests may end as one" {
     assert !had_no_tests("", "refused a: x\n$none")
     assert !had_no_tests("", "")
 }
+
+test "tests run again when only the store was the matter" {
+    let none = "listed=0 picked=0 executed=0 passed=0 failed=0 skipped=0 refused=1"
+    assert about_the_store("refused request: superseded K2 test selection\n$none")
+    assert about_the_store("refused request: the compiler store could not be read\n$none")
+    assert about_the_store("store recovery failed: DiskFault.Corrupt")
+    assert !about_the_store("ok listed=0 picked=3 executed=3 passed=2 failed=1 skipped=0 refused=0\n  a store")
+    assert !about_the_store("[check] rejected type_mismatch: store\n$none")
+    assert !about_the_store("refused request: no matching tests\n$none")
+}

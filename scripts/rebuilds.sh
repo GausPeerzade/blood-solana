@@ -57,6 +57,13 @@ wait
 [ ! -s "$work/a.log" ] && [ ! -s "$work/b.log" ] || { cat "$work/a.log" "$work/b.log"; fail "$what"; }
 same a b
 
+what="four tests at once, in a new store"
+rm -rf build
+for n in 1 2 3 4; do "$tool" test >"$work/$n.log" 2>&1 || echo "$what" >>"$work/failed" & done
+wait
+[ ! -e "$work/failed" ] || { cat "$work"/?.log; fail "$what"; }
+same a b
+
 what="after a build that was killed"
 rm -rf build
 "$tool" build a >/dev/null 2>&1 &
@@ -69,6 +76,7 @@ what="with a damaged store"
 # Removed first, because Blood links some of them to its own copies elsewhere.
 find build/.blood -type f -size +0c | while read -r file; do rm "$file" && : >"$file"; done
 change programs/a/a.blood 11 12
+"$tool" test >/dev/null 2>&1 || { "$tool" test; fail "$what: test"; }
 same a
 
 what="with a file in the place of the store"

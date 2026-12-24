@@ -50,18 +50,19 @@ pub fn test_programs(args: Vec<str>) needs { Machine, std.os.Libc, std.tasks.Tas
     let (picked, options) = select(root, args)?
     let by_name = args.any({ a => !a.starts_with("-") })
     let tools = compilers()?
-    // Blood's tests and the first programs at the same time: neither fills all processors.
-    let m = Making.new(tools, root, picked, options)
-    let (ran_host, m) = scope {
-        let tests = fork { sbpf.run(sbpf.Job { argv: [tools.blood.clone(), "test"], folder: root.clone(), env: .Some(tools.blood_env.clone()) })? }
-        m.start()
-        (std.tasks.Task.join(move tests), move m)
+    // One after the other, so that one compiler's memory is all that it takes, and in the store of the builds, which has the sources already.
+    let host = blood_tests(tools, root, ["--db", sbpf.store("$root/build"), "test"])?
+    // Another build took the store, or it is damaged: a new one, for this time only.
+    if !host.ok && about_the_store("${sbpf.text(host.stdout)}${sbpf.text(host.stderr)}") {
+        let own = "$root/build/tests-${std.sys.Process.pid()}"
+        host = blood_tests(tools, root, ["--db", own.clone(), "test"])?
+        let _ = try std.sys.Fs.remove_tree(own)
     }
-    let host = ran_host?
     say(host.stdout)?
     say(host.stderr)?
     if !host.ok && !had_no_tests(sbpf.text(host.stdout), sbpf.text(host.stderr)) { fail sbpf.Error { message: "Blood tests failed" } }
 
+    let m = Making.new(tools, root, picked, options)
     let vm = Vm.open(helper_path())?
     defer Vm.close(move vm)
     let keys = Keys.new()
@@ -84,6 +85,17 @@ pub fn test_programs(args: Vec<str>) needs { Machine, std.os.Libc, std.tasks.Tas
     }
     say("$ran on-chain cases, $failed failed\n")?
     if failed > 0 { fail sbpf.Error { message: "on-chain cases failed" } }
+}
+
+priv fn blood_tests(tools: sbpf.Toolchain, root: str, args: Vec<str>) -> sbpf.Ran needs { std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
+    let argv: Vec<str> = [tools.blood.clone()]
+    for a in args { argv.push(a.clone()) }
+    sbpf.run(sbpf.Job { argv, folder: root.clone(), env: .Some(tools.blood_env.clone()) })?
+}
+
+/// Whether `blood test` ended because of its store, before it ran any test.
+priv fn about_the_store(said: str) -> bool {
+    !said.contains("] rejected ") && (!said.contains("picked=") || said.contains(" picked=0 ")) && (said.contains("store") || said.contains("superseded"))
 }
 
 /// Whether `blood test` refused only because the workspace has no tests, which is fine. It ends in the same way when a
