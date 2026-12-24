@@ -9,3 +9,16 @@ license = "MIT"
 
 [profile.dev]
 debug = "line-tables-only"
+
+# The helper is installed from source, so its size and the time to build it matter. "s" costs 2 ms where it makes its VM and, on
+# an arm64 Mac, which interprets programs, 30% for each of their instructions: a few ms for all cases here. LTO drops what is
+# never reached. The "fat" kind would drop 5% more, but takes 40 s and 270 MB more, on one thread at the end.
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# One function with 7,000 constants takes the optimizer 25 seconds. Without it a hash takes at most a millisecond.
+[profile.release.package.solana-poseidon]
+opt-level = 0

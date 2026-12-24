@@ -28,7 +28,7 @@ jobs:
             ~/.cache/blood
             ~/.cargo/registry
             target
-          key: ${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/setup.sh', 'Cargo.lock', 'rust-toolchain.toml', 'tools/package.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/setup.sh', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'tools/package.lock') }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22.24.0
