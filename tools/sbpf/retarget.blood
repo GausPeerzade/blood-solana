@@ -348,6 +348,7 @@ priv fn replacement(symbol: [u8], options: Options) -> Option<str> {
     if symbol.starts_with("@blood$$std.eq_long$$") { return .Some(EQ_LONG.clone()) }
     if symbol.starts_with("@blood$$std.common_prefix_len_long$$") { return .Some(COMMON_PREFIX_LEN_LONG.clone()) }
     if symbol.starts_with("@blood$$solana_solana.builtin$$") { return .Some(BUILTIN_ERROR.clone()) }
+    if symbol.starts_with("@blood$$solana_solana.fits$$") { return .Some(FITS.clone()) }
     .None
 }
 
@@ -355,6 +356,18 @@ priv fn replacement(symbol: [u8], options: Options) -> Option<str> {
 const BUILTIN_ERROR: str = r#"  %n = call i64 asm "", "=r,0"(i64 %arg_0) cold nounwind memory(none)
   %s = shl i64 %n, 32
   ret i64 %s
+"#
+
+/// The SDK's `fits`, with the quotient behind an empty asm. See `sdk/math.blood`.
+const FITS: str = r#"  %zero = icmp eq i64 %arg_1, 0
+  br i1 %zero, label %yes, label %divide
+divide:
+  %max = udiv i64 -1, %arg_1
+  %hidden = call i64 asm "", "=r,0"(i64 %max) nounwind memory(none)
+  %fits = icmp ule i64 %arg_0, %hidden
+  ret i1 %fits
+yes:
+  ret i1 true
 "#
 
 const EQ_LONG: str = r"  %fits = icmp ule i64 %arg_0_len, %arg_1_len

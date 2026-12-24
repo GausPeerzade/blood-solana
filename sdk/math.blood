@@ -1,55 +1,56 @@
 /// Exact 128-bit intermediate arithmetic for prices, shares and interest.
 namespace solana
 
-/// `a * b`, or a failure when it does not fit in 64 bits. Two factors below 2^32 cannot overflow, and
-/// that test is cheaper than the high half of the product, which sBPF v3 has no instruction for.
+/// `a * b`, or a failure when it does not fit in 64 bits. Two factors below 2^32 cannot overflow, and in a loop that is often known
+/// before it starts.
 @inline
 @overflow(wrap)
 pub fn checked_mul(a: u64, b: u64) -> u64 fails { ProgramError } {
-    if (a | b) >> 32 != 0 && a.mul_hi(b) != 0 { fail .ArithmeticOverflow }
+    if (a | b) >> 32 != 0 && !fits(a, b) { fail .ArithmeticOverflow }
     a * b
 }
 
 /// `floor(a * b / d)` without losing the high half of the product. Fails when `d` is 0 or the
 /// answer does not fit in 64 bits.
+@inline
 @overflow(wrap)
 pub fn mul_div(a: u64, b: u64, d: u64) -> u64 fails { ProgramError } {
     if d == 0 { fail .ArithmeticOverflow }
     // Most amounts have a product that fits, and one division then settles it.
-    if (a | b) >> 32 == 0 { return a * b / d }
-    let hi = a.mul_hi(b)
-    let lo = a * b
-    if hi == 0 { return lo / d }
-    if hi >= d { fail .ArithmeticOverflow }
-    wide_div(hi, lo, d).0
+    if fits(a, b) { return a * b / d }
+    wide_quotient(a, b, 0, d) ?? fail .ArithmeticOverflow
 }
 
 /// `ceil(a * b / d)`: use it where rounding must favour the program.
+@inline
 @overflow(wrap)
 pub fn mul_div_up(a: u64, b: u64, d: u64) -> u64 fails { ProgramError } {
     if d == 0 { fail .ArithmeticOverflow }
-    let hi = a.mul_hi(b)
-    let lo = a * b
-    if hi >= d { fail .ArithmeticOverflow }
-    let (q, r) = if hi == 0 { (lo / d, lo % d) } else { wide_div(hi, lo, d) }
-    if r == 0 { return q }
-    if q == std.u64.MAX { fail .ArithmeticOverflow }
-    q + 1
+    if fits(a, b) { return divide_up(a * b, d) }
+    wide_quotient(a, b, d - 1, d) ?? fail .ArithmeticOverflow
 }
 
 /// `mul_div` for a constant `d` that is a power of two times less than 2^32, such as 10_000 or
-/// 1_000_000_000_000; traps for any other. What the constant settles folds away.
+/// 1_000_000_000_000; traps for any other. What the constant settles folds away. It costs least when `b` is at most `d`, as when `b` is a
+/// part of `d`.
 @inline
 @overflow(wrap)
-pub fn mul_div_by(a: u64, b: u64, d: u64) -> u64 fails { ProgramError } { div_by(a.mul_hi(b), a * b, d)? }
+pub fn mul_div_by(a: u64, b: u64, d: u64) -> u64 fails { ProgramError } {
+    let shift = known_shift(d)
+    if d >> 32 == 0 && b <= d { return a / d * b + a % d * b / d }
+    if fits(a, b) { return a * b / d }
+    known_quotient(a, b, 0, d >> shift, shift) ?? fail .ArithmeticOverflow
+}
 
 /// `mul_div_up`, likewise.
 @inline
 @overflow(wrap)
 pub fn mul_div_up_by(a: u64, b: u64, d: u64) -> u64 fails { ProgramError } {
-    let lo = a * b
-    let raised = lo + (d - 1)
-    div_by(a.mul_hi(b) + (if raised < lo { 1 } else { 0 }), raised, d)?
+    let shift = known_shift(d)
+    // The answer is at most `a`. What is divided last is at most `d * d - 1`, so it fits.
+    if d >> 32 == 0 && b <= d { return a / d * b + (a % d * b + (d - 1)) / d }
+    if fits(a, b) { return divide_up(a * b, d) }
+    known_quotient(a, b, d - 1, d >> shift, shift) ?? fail .ArithmeticOverflow
 }
 
 /// `floor(sqrt(a * b))`, without losing the high half of the product: the geometric mean of two amounts.
@@ -68,41 +69,95 @@ pub fn mul_sqrt(a: u64, b: u64) -> u64 {
     }
 }
 
+/// Whether `a * b` fits in 64 bits. A division costs one unit like anything else, where the high half of the product takes 16. When one
+/// factor is a constant or stays the same in a loop, put it second. In a program, `tools/sbpf/retarget.blood` hides the quotient from
+/// LLVM, which would see an overflow check in this and compute the high half.
+@inline(always)
+priv fn fits(a: u64, b: u64) -> bool { b == 0 || a <= std.u64.MAX / b }
+
+/// `ceil(n / d)`.
 @inline
 @overflow(wrap)
-priv fn div_by(hi: u64, lo: u64, d: u64) -> u64 fails { ProgramError } {
-    // Dividing by the power of two first leaves a divisor of 32 bits.
+priv fn divide_up(n: u64, d: u64) -> u64 { if n == 0 { 0 } else { (n - 1) / d + 1 } }
+
+/// The power of two in a constant divisor. Dividing by it first leaves a divisor of 32 bits.
+@inline
+@overflow(wrap)
+priv fn known_shift(d: u64) -> u64 {
     let shift = d.trailing_zeros()
     assert d != 0 && (d >> shift) >> 32 == 0
-    let odd = d >> shift
-    if hi == 0 { return lo / d }
-    if hi >= d { fail .ArithmeticOverflow }
-    let low = if shift == 0 { lo } else { (hi << (64 - shift)) | (lo >> shift) }
-    let first = ((hi >> shift) << 32) | (low >> 32)
-    ((first / odd) << 32) | ((((first % odd) << 32) | (low & 0xffff_ffff)) / odd)
+    shift
 }
 
-/// Quotient and remainder of `(hi * 2^64 + lo) / d` for `hi < d`: Knuth's algorithm D with two
-/// 32-bit digits, so two or three hardware divisions in place of a loop over 64 bits.
+/// `floor((a * b + raise) / d)`, where `raise` is less than `d`, or `None` when it does not fit. For products that do not fit in 64 bits.
 @overflow(wrap)
-priv fn wide_div(hi: u64, lo: u64, d: u64) -> (u64, u64) {
+priv fn wide_quotient(a: u64, b: u64, raise: u64, d: u64) -> Option<u64> {
+    if narrow(b, d) { return narrow_quotient(a, b, raise, d) }
+    let low = a * b
+    let lo = low + raise
+    let hi = a.mul_hi(b) + (if lo < low { 1 } else { 0 })
+    if hi >= d { return .None }
+    .Some(wide_div(hi, lo, d))
+}
+
+/// `wide_quotient` for `d = odd << shift`, where `odd` is less than 2^32.
+@overflow(wrap)
+priv fn known_quotient(a: u64, b: u64, raise: u64, odd: u64, shift: u64) -> Option<u64> {
+    let d = odd << shift
+    if narrow(b, d) { return narrow_quotient(a, b, raise, d) }
+    let low = a * b
+    let lo = low + raise
+    let hi = a.mul_hi(b) + (if lo < low { 1 } else { 0 })
+    if hi >= d { return .None }
+    // Both shifts together are 64, in two steps, because a shift by 64 itself is none.
+    let shifted = (hi << 1 << (63 - shift)) | (lo >> shift)
+    let first = ((hi >> shift) << 32) | (shifted >> 32)
+    .Some(((first / odd) << 32) | ((((first % odd) << 32) | (shifted & 0xffff_ffff)) / odd))
+}
+
+/// Whether `narrow_quotient` can divide `a * b` by `d`.
+@inline
+priv fn narrow(b: u64, d: u64) -> bool { b >> 44 == 0 && d >> 40 == 0 }
+
+/// `floor((a * b + raise) / d)` for `b` below 2^44 and `d` below 2^40, or `None` when it does not fit. With `a = q * d + r`, `r` times
+/// 24 bits fits, so `r * b` can be divided in two steps, and is less than `d * b`.
+@inline
+@overflow(wrap)
+priv fn narrow_quotient(a: u64, b: u64, raise: u64, d: u64) -> Option<u64> {
+    let q = a / d
+    if !fits(q, b) { return .None }
+    let r = a % d
+    let high = r * (b >> 20)
+    let low = ((high % d) << 20) + r * (b & 0xf_ffff) + raise
+    let rest = ((high / d) << 20) + low / d
+    let sum = q * b + rest
+    if sum < rest { .None } else { .Some(sum) }
+}
+
+/// `floor((hi * 2^64 + lo) / d)` for `hi < d`: Knuth's algorithm D with two 32-bit digits, so two or three hardware divisions in
+/// place of a loop over 64 bits.
+@inline
+@overflow(wrap)
+priv fn wide_div(hi: u64, lo: u64, d: u64) -> u64 {
     if d >> 32 == 0 {
         // Long division by a one-digit divisor: `hi < d < 2^32`, so both dividends fit in 64 bits.
         let first = (hi << 32) | (lo >> 32)
         let second = ((first % d) << 32) | (lo & 0xffff_ffff)
-        return (((first / d) << 32) | (second / d), second % d)
+        return ((first / d) << 32) | (second / d)
     }
-    let shift = d.leading_zeros()
-    let v = d << shift
+    // Multiplying both sides by this gives the divisor a first digit of at least 2^31, as the algorithm needs, and changes nothing else. It
+    // is Knuth's own way. Shifting would need the number of leading zeros, which takes 25 instructions.
+    let scale = (1 << 32) / ((d >> 32) + 1)
+    let v = d * scale
     let v1 = v >> 32
     let v0 = v & 0xffff_ffff
-    let high = if shift == 0 { hi } else { (hi << shift) | (lo >> (64 - shift)) }
-    let low = lo << shift
-    let q1 = wide_digit(high, low >> 32, v1, v0)
-    let middle = ((high << 32) | (low >> 32)) - q1 * v
-    let q0 = wide_digit(middle, low & 0xffff_ffff, v1, v0)
-    let rest = ((middle << 32) | (low & 0xffff_ffff)) - q0 * v
-    ((q1 << 32) | q0, rest >> shift)
+    let n0 = (lo & 0xffff_ffff) * scale
+    let n1 = (lo >> 32) * scale + (n0 >> 32)
+    let high = hi * scale + (n1 >> 32)
+    let n1 = n1 & 0xffff_ffff
+    let q1 = wide_digit(high, n1, v1, v0)
+    let middle = ((high << 32) | n1) - q1 * v
+    (q1 << 32) | wide_digit(middle, n0 & 0xffff_ffff, v1, v0)
 }
 
 /// One base-2^32 quotient digit of `(high, next) / (v1, v0)`. The estimate is at most 2 too large.

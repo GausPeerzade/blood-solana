@@ -8,6 +8,11 @@ const CPU: str = "v3"
 /// The VM gives every call a frame of this size and does not guard its end.
 const MAX_FRAME: u64 = 4096
 
+/// Two of the backend's passes that move an instruction to where it may run without need. They take a division for harmless, but on
+/// sBPF it ends the program when the divisor is 0: `if d != 0 { n / d }` in a loop became a division before the loop. LLVM did what
+/// they are for once already, with better care. Without them programs are smaller and cheaper too.
+const CODE_OPTIONS: [str; 2] = ["-disable-machine-licm", "-disable-machine-cse"]
+
 pub struct Build {
     pub path: str
     /// What was written to `path`. Another build may have replaced the file since.
@@ -150,7 +155,9 @@ priv fn link(tools: Toolchain, ir: str, work: str, object: str, program: str, op
     merge.argv.push("--plugin-opt=mcpu=$CPU")
     for u in units { merge.argv.push("$u.bc") }
     silent("ld.lld", run(merge)?)?
-    explained("clang", run(clang(tools, ["-ffunction-sections", "-fdata-sections", "-fstack-size-section"], merged, object))?)?
+    let options: Vec<str> = ["-ffunction-sections", "-fdata-sections", "-fstack-size-section"]
+    for option in CODE_OPTIONS { options.push("-mllvm"); options.push(option.clone()) }
+    explained("clang", run(clang(tools, options, merged, object))?)?
     let last = lld(tools, work, program)
     for word in ["-Bsymbolic", "--no-undefined", "--gc-sections", "-s", object.clone(), support.clone()] { last.argv.push(word.clone()) }
     explained("ld.lld", run(last)?)?
