@@ -12,7 +12,7 @@ Updated 2026-12-24. A box is ticked only if the thing was built and its check wa
 
 ## Phase 2: native programs
 
-- [x] First milestone: a counter with no Rust on chain, running in LiteSVM, 28 CU
+- [x] First milestone: a counter with no Rust on chain, running in LiteSVM, at 28 CU then and 26 now
 - [x] Entrypoint, account access, owner, writable and signer checks, checked arithmetic, errors
 - [x] Scalar baseline kept as a regression test. It is a reconstruction: 43 CU inline and 50 external
       here, 49 and 50 in the experiment that started this project, whose account handler was not kept
@@ -23,8 +23,8 @@ Updated 2026-12-24. A box is ticked only if the thing was built and its check wa
       close, system calls, clock and rent, zero-copy data, exact 128-bit `mul_div`
 - [x] No allocation anywhere
 - [x] Declared accounts and layouts (`@derive(solana.Check)`, `@derive(solana.Layout)`), dispatch on an enum, and
-      a description of both for tools. The counter costs 29 CU against 28 by hand, and the escrow 3,751
-      against 3,725, with six more checks. 94 on-chain cases: removing any one of the declared checks fails a case or stops the build. 94 wrong
+      a description of both for tools. The counter costs 26 CU, as by hand, and the escrow 3,621
+      against 3,614, with six more checks. When they were built it was 29 against 28, and 3,751 against 3,725. 94 on-chain cases: removing any one of the declared checks fails a case or stops the build. 94 wrong
       declarations are refused (`scripts/refusals.py`)
 
 ## Applications
@@ -34,9 +34,9 @@ Updated 2026-12-24. A box is ticked only if the thing was built and its check wa
 - [x] `lending_app` with real tokens: markets, positions, deposits, withdrawals, collateral, loans, repayments and liquidations
       that take a loss off the books. It replaces the version that only kept books. 906 on-chain cases, of which 400 are
       steps of eight long random uses and 63 of four crashes, and random tests of who gains and loses
-- [x] A withdrawal bears its part of the losses of all bad loans, before anyone liquidates them. It costs 350 to 520 CU for each instruction that uses the sums
+- [x] A withdrawal bears its part of the losses of all bad loans, before anyone liquidates them. It cost 350 to 520 CU for each instruction that uses the sums when it was added
 - [x] Its prices come from Pyth (`sdk/pyth.blood`): the owner, the feed, full verification, age, spread, two prices of one moment, and never backwards. A
-      refresh of the market from two feeds costs 508 CU. It replaces the one key that reported the price. Tested with accounts that the
+      refresh of the market from two feeds costs 498 CU. It replaces the one key that reported the price. Tested with accounts that the
       tests made, and never with one of a public network
 - [x] The three used from start to finish on a local validator (Solana 4.3.2 with mainnet's active features),
       again after the changes of the second review below (`scripts/clients.sh`)

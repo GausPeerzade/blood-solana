@@ -60,8 +60,8 @@ clang, the linker or the image check refuses it.
 - The high half of a `u64` product uses four 32-bit products inline, for the same reason.
 - Comparing slices of more than 64 bytes uses `sol_memcmp_`. Blood's version is vector code that the
   sBPF backend cannot compile.
-- `std.ffi.Ptr`'s null check is dropped, unless `--null-checks` is given. It cost 31 of the counter's
-  60 units. Nothing the SDK reads is at address 0. LLVM is told that address 0 is readable, so a wrong
+- `std.ffi.Ptr`'s null check is dropped, unless `--null-checks` is given. It cost 31 of the 60 units
+  that the counter took then. Nothing the SDK reads is at address 0. LLVM is told that address 0 is readable, so a wrong
   pointer reads constants, or faults in a program that has none, and is not undefined behaviour.
 
 **What `merge.blood` does.** Blood writes about 3 MB of IR for any program, nearly all of it parts of its library. The merge keeps
@@ -165,7 +165,7 @@ An account is one pointer to the header the loader wrote. Nothing is parsed, cop
 - **Constant instructions.** For the calls that the SDK itself makes, the record that `sol_invoke_signed_c` reads is a constant of the
   program: which program, how many accounts, how much data, and the fixed places of both (`__bls_instruction`). So is the
   record of signer seeds. The program's address in it is the known one, which the account was compared with before. Only `Invoke`, for
-  other programs, writes a record. A call costs 11 to 14 units less this way.
+  other programs, writes a record. A call cost 11 to 14 units less with that when it was added.
 - **Known addresses.** `Seeds.require` has the runtime derive the address, 1,500 units.
   `Seeds.require_owned_or_signed` hashes the seeds, about 145, and does not learn whether the address is on
   the curve. That is enough only for an account this program owns, or signs for later in the same
@@ -193,8 +193,8 @@ order.
   `T.write`) next to its trait. The deriver of an enum writes the checks of each struct again, because it
   cannot name a function that another derive wrote.
 - **Cost.** `declared_counter` and `declared_escrow` are `counter` and `escrow` with declarations, and run the
-  same cases. The counter takes 29 units against 28. The escrow takes 3,751 units against 3,725 and
-  4,224 bytes against 4,768, and also checks six `writable` flags. The enum disappears: the optimizer jumps from
+  same cases. The counter takes 26 units and 416 bytes both ways. The escrow takes 3,621 units against 3,614 and
+  3,656 bytes against 3,624, and also checks six `writable` flags. The enum disappears: the optimizer jumps from
   the tag to the code of its variant.
 - **What can still cost.** A `seeds` without `bump` searches, at 1,500 units a try. With `bump`, a `State` takes about
   145 units, because this program owns it, and any other account 1,500. `of` naming another account
@@ -309,15 +309,15 @@ a day after interest was last added, unless there is none to add:
 
 | Instruction | CU | Instruction | CU |
 |---|---:|---|---:|
-| create market | 19,691 | add collateral | 1,611 |
-| refresh price | 508 | remove collateral | 2,501 |
-| open position | 4,521 | borrow | 2,809 |
-| deposit | 2,847 | repay | 2,542 |
-| withdraw | 2,696 | liquidate | 4,011 |
-| | | close position | 104 |
+| create market | 19,627 | add collateral | 1,592 |
+| refresh price | 498 | remove collateral | 2,477 |
+| open position | 4,511 | borrow | 2,758 |
+| deposit | 2,718 | repay | 2,519 |
+| withdraw | 2,626 | liquidate | 3,962 |
+| | | close position | 107 |
 
 Creating an account searches for its address, so those two depend on the keys. There is no such program in Pinocchio to
-compare with, so these are not benchmarks; the program is 60,256 bytes.
+compare with, so these are not benchmarks; the program is 34,280 bytes.
 
 What they do about hostile input, each with a case that fails without it:
 
@@ -355,8 +355,8 @@ What they do about hostile input, each with a case that fails without it:
   market therefore keeps the sums of its loans in 639 groups, by debt for each unit of collateral, as a tree in one account of 10,240
   bytes. From at most two walks of ten steps it knows what is lost in all bad loans together, and a withdrawal bears its part, whether anyone has
   liquidated them or not. The sum is exact but for the group in which losses start, where up to a 32nd of the group's debt may not be seen. A
-  deposit is refused while such losses are above a 1,000th of the supply. It costs 350 to 520 units for each
-  instruction that uses it, and 0.072 SOL of rent that nobody gets back.
+  deposit is refused while such losses are above a 1,000th of the supply. When it was added it cost 350 to 520 units for each
+  instruction that uses it. It also costs 0.072 SOL of rent that nobody gets back.
 
 ## Checks on every build
 

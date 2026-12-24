@@ -92,7 +92,7 @@ same test cases for every implementation. All rows, sizes, memory and build time
 
 Against optimized Pinocchio, Blood costs 0.4 to 3.7% less wherever a program calls another, 13 to 21% less in lending, and 0.1 to 2.1% more in
 `arithmetic` and `pda`. Two of the twelve programs are larger than Pinocchio's, by 4% and 1%. The others are the same size or up to 38% smaller. After
-a small edit they build again in 0.2 to 0.3 seconds, Pinocchio's in 0.1 to 0.2. Against ordinary native Rust and Anchor it costs less in every row.
+a small edit they build again in 0.2 to 0.3 seconds, or 0.7 with declared checks, and Pinocchio's in 0.1 to 0.2. Against ordinary native Rust and Anchor it costs less in every row.
 
 "Bare Rust" is a control: the same programs with no framework, only the syscalls, by the author of the other
 versions. It costs about what Pinocchio does, so Pinocchio is a fair measure of what these Rust versions reach. It is not the least that Rust can reach: where
