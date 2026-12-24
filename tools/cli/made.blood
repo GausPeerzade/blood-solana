@@ -145,7 +145,15 @@ fn Sources.read(tools: sbpf.Toolchain, root: str, options: sbpf.retarget.Options
         for e in std.sys.Fs.list(root) catch { e => fail sbpf.Error.io(root, e) } {
             if e.name.ends_with(".blood") && e.name != ".blood" || e.name.ends_with(".lock") { s.file("$root/${e.name}")? }
         }
-        for folder in member_folders(read_utf8("$root/workspace.blood")?)? { s.folder("$root/$folder")? }
+        for folder in member_folders(read_utf8("$root/workspace.blood")?)? {
+            let above = root.clone()
+            for part in folder.split("/") {
+                let kinds = [e.kind for e in std.sys.Fs.list(above) catch { e => fail sbpf.Error.io(above, e) } if e.name == part]
+                if kinds.len() != 1 || !(kinds[0] is .Dir) { fail sbpf.Error { message: "a member that is no folder" } }
+                above = "$above/$part"
+            }
+            s.folder(above)?
+        }
         for f in s.files {
             with.push_str("${f.path} ${f.bytes.len()}\n")
             with.push_bytes(f.bytes)
@@ -164,10 +172,12 @@ priv fn Sources.is_now(s: Sources, tools: sbpf.Toolchain, root: str, options: sb
 /// The folders that hold all packages of the workspace: each member's, or for one like `programs/*` the one above.
 fn member_folders(workspace: str) -> Vec<str> fails { sbpf.Error } {
     let unusual = sbpf.Error { message: "the members of this workspace are written in an unusual way" }
-    let parts = workspace.split("members:")
+    let parts = without_comments(workspace)?.split("members")
     if parts.len() != 2 { fail unusual }
-    let list = parts[1].trim().split("]")[0].clone()
-    if !list.starts_with("[") || list.contains("//") || list.contains("\\") { fail unusual }
+    let after = parts[1].trim()
+    if !after.starts_with(":") { fail unusual }
+    let list = after[1..].trim().split("]")[0].clone()
+    if !list.starts_with("[") { fail unusual }
     let words = list.split("\"")
     let found: Vec<str> = []
     for i in 0..words.len() {
@@ -184,6 +194,26 @@ fn member_folders(workspace: str) -> Vec<str> fails { sbpf.Error } {
     found
 }
 
+/// The text of a manifest, if it has only the kind of comment and of string that end where they seem to.
+priv fn without_comments(text: str) -> str fails { sbpf.Error } {
+    let out = std.bytes.Bytes.new()
+    let bytes: [u8] = text
+    let quoted = false
+    let at: u64 = 0
+    while at < bytes.len() {
+        let c = bytes[at]
+        if c == '\\' || !quoted && bytes[at..].starts_with("/*") { fail sbpf.Error { message: "an escape or a comment of another kind" } }
+        if !quoted && bytes[at..].starts_with("//") {
+            at = std.bytes.find_byte(bytes, at, bytes.len(), '\n')
+            continue
+        }
+        if c == '"' { quoted = !quoted }
+        out.push_byte(c)
+        at += 1
+    }
+    sbpf.text(out)
+}
+
 /// Adds the files in `folder`.
 priv fn Sources.folder(mut s: Sources, folder: str) needs { std.sys.Fs } fails { sbpf.Error } {
     let entries = std.sys.Fs.list(folder) catch { e => fail sbpf.Error.io(folder, e) }
@@ -192,9 +222,13 @@ priv fn Sources.folder(mut s: Sources, folder: str) needs { std.sys.Fs } fails {
         let path = "$folder/${e.name}"
         match e.kind {
             // `.blood` is a store of Blood's.
-            .Dir => if e.name != ".blood" && e.name != ".git" { s.folder(path)? }
-            .Symlink => fail sbpf.Error { message: "a link, which can lead anywhere" }
-            _ => if e.name.ends_with(".blood") || e.name.ends_with(".lock") { s.file(path)? }
+            .Dir => {
+                if e.name == ".blood" || e.name == ".git" { continue }
+                if e.name.ends_with(".blood") { fail sbpf.Error { message: "a folder named like a file" } }
+                s.folder(path)?
+            }
+            .File => if e.name.ends_with(".blood") || e.name.ends_with(".lock") { s.file(path)? }
+            _ => fail sbpf.Error { message: "a link, which can lead anywhere, or no file at all" }
         }
     }
 }

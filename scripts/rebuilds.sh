@@ -118,3 +118,12 @@ fn run(ix: u64) -> u64 { ix }' helper_sym
 change programs/b/b.blood '{ run(ix) }' '{ run(ix) ^ helper(ix) }'
 if "$tool" build >"$work/log" 2>&1 || ! grep -q "undefined symbol: helper_sym" "$work/log"; then cat "$work/log"; fail "$what"; fi
 echo "ok    $what"
+
+what="programs without the usual main are refused, next to others too"
+program a 'fn run(ix: u64) -> u64 { 11 }'
+for other in 'pub fn main() -> u8 { 0 }' ''; do
+  program b 'fn run(ix: u64) -> u64 { 22 }'
+  change programs/b/b.blood 'pub fn main.*' "$other"
+  if "$tool" build >/dev/null 2>&1 || "$tool" build b >/dev/null 2>&1; then fail "$what"; fi
+done
+echo "ok    $what"

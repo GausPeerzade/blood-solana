@@ -27,12 +27,17 @@ test "programs get exports of their own" {
 }
 
 test "a program that is written in another way is built alone" {
-    let refused = "a does not declare its entrypoint in the usual way"
+    let refused = "a does not declare its entrypoint and `main` in the usual way"
     assert why([package("a"), source("programs/a/a.blood", PROGRAM)]) == "fine"
     assert why([package("a")]) == refused
     assert why([package("a"), source("programs/a/a.blood", PROGRAM), source("programs/a/b.blood", PROGRAM)]) == refused
     assert why([package("a"), source("programs/a/a.blood", "$PROGRAM$PROGRAM")]) == refused
     assert why([package("a"), source("programs/a/a.blood", PROGRAM.replace("pub fn start", "fn start"))]) == refused
+    for (from, to) in [("fn main()", "fn other()"), ("start(0, 0).to_u8() }", "0 }"), ("-> u8 {", "-> u8 needs { std.sys.Fs } {")] {
+        assert PROGRAM.contains(from) && why([package("a"), source("programs/a/a.blood", PROGRAM.replace(from, to))]) == refused
+    }
+    assert why([package("a"), source("programs/a/a.blood", PROGRAM), source("programs/a/x.blood", "fn main() {}")]) == refused
+    assert why([source("programs/a/package.blood", "Package { ffi: Ffi { symbols: [\"entrypoint\"], common: Link { c_sources: [] } } }"), source("programs/a/a.blood", PROGRAM)]) == refused
     assert why([source("programs/a/package.blood", "Package {}"), source("programs/a/a.blood", PROGRAM)]) == refused
 }
 

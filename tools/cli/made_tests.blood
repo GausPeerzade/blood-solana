@@ -62,6 +62,10 @@ test "a workspace that is not read as a whole is always built" {
             if path == "w/package.blood" { std.sys.Fs.remove(path)? } else { workspace()? }
             assert key(false) != ""
         }
+        std.sys.Fs.make_dir_all("w/programs/a/x.blood")?
+        assert key(false) == ""
+        std.sys.Fs.remove_tree("w/programs/a/x.blood")?
+        assert key(false) != ""
         std.sys.Fs.remove("t/lld")?
         assert key(false) == ""
     }
@@ -70,7 +74,8 @@ test "a workspace that is not read as a whole is always built" {
 test "the members' folders" {
     let of = "Workspace { members: [\"sdk\", \"programs/*\", \"programs/blood/*\", \"libs/x?/y\"], toolchain: \"0.0.19\" }"
     assert member_folders(of)? == ["sdk", "programs", "libs"]
-    for bad in ["Workspace {}", "members: [ // \"a\n\"sdk\"]", "members: []", "members: [\"./sdk\"]", "members: [\"/sdk\"]", "members: [\"a\"] members: [\"b\"]"] { assert (try member_folders(bad)).is_err() }
+    assert member_folders("// members: [\"x\"]\nWorkspace { members :\n [\"sdk\", // \"no\"\n \"programs/*\"] } // members: [\"y\"]")? == ["sdk", "programs"]
+    for bad in ["Workspace {}", "members: [\"\\u{70}rograms\"]", "/* members: [\"a\"] */", "members [\"a\"]", "members: []", "members: [\"./sdk\"]", "members: [\"/sdk\"]", "members: [\"a\"] members: [\"b\"]"] { assert (try member_folders(bad)).is_err() }
 }
 
 test "a program is kept only as it was built" {

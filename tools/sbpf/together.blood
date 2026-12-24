@@ -61,6 +61,8 @@ fn with_exports(sources: Vec<Source>, programs: Vec<(str, str)>, mark: str) -> V
             if !files[i].path.starts_with("$folder/") { continue }
             let text = sbpf.text(files[i].bytes)
             if files[i].path == "$folder/package.blood" {
+                // What it links is for a host, and only a build of the program alone looks at it.
+                if text.contains("Link") { fail unusual(name) }
                 // Which C symbols the package may define.
                 if text.split("\"entrypoint\"").len() != 2 { fail unusual(name) }
                 files[i].bytes = std.bytes.of_str(text.replace("\"entrypoint\"", "\"${own_name(name, mark)}\", \"${called(name, mark)}\""))
@@ -76,6 +78,10 @@ fn with_exports(sources: Vec<Source>, programs: Vec<(str, str)>, mark: str) -> V
         // `pub fn NAME(`, right after it.
         let words = parts[1].trim().split("(")[0].split(" ")
         if words.len() != 3 || words[0] != "pub" || words[1] != "fn" { fail unusual(name) }
+        // Nothing of a library's reaches `main`, so only the usual one is known to be right.
+        let mains: u64 = 0
+        for f in files { if f.path.starts_with("$folder/") { mains += sbpf.text(f.bytes).split("fn main(").len() - 1 } }
+        if mains != 1 || !text.contains("\npub fn main() -> u8 { ${words[2]}(0, 0).to_u8() }\n") { fail unusual(name) }
         let namespaces = [line[10..].trim() for line in text.lines() if line.starts_with("namespace ")]
         if namespaces.len() != 1 { fail unusual(name) }
         files[i].bytes = std.bytes.of_str(text.replace(EXPORT, "@export(\"${own_name(name, mark)}\")"))
@@ -104,4 +110,4 @@ priv fn others(f: Source, files: Vec<Source>) -> bool {
 
 priv fn called(name: str, mark: str) -> str { "together_${name}_$mark" }
 
-priv fn unusual(name: str) -> Error { Error { message: "$name does not declare its entrypoint in the usual way" } }
+priv fn unusual(name: str) -> Error { Error { message: "$name does not declare its entrypoint and `main` in the usual way" } }
