@@ -6,12 +6,10 @@ namespace vault
 
 @inline
 fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi } fails { solana.ProgramError } {
-    let accounts = c.accounts()
-    let owner = accounts.next()?
-    let vault = accounts.next()?
-    let system = accounts.next()?
-    let data = c.data()
-    if data.len() != 10 { fail .InvalidInstructionData }
+    let solana.Exact { accounts, data } = c.exact(3, 10)?
+    let owner = accounts.get(0)
+    let vault = accounts.get(1)
+    let system = accounts.get(2)
     let action = data.u8(0)
     let lamports = data.u64(2)
     if lamports == 0 { fail .InvalidArgument }

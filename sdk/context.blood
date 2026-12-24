@@ -68,6 +68,29 @@ pub fn Context.table(c: Context, count: u64) -> AccountTable needs { Vm } fails 
     AccountTable { at: c.accounts().at, count }
 }
 
+/// The accounts and the data of an instruction, once both were counted.
+@derive(Copy)
+pub struct Exact { accounts: AccountTable, data: Data }
+
+/// Fails when there are fewer than `count` accounts, and then unless the instruction's data is exactly `len` bytes. This is `table`
+/// and `Data.exact` in one, for less: the loader puts the data at a multiple of 8, so a known length gives a known distance to
+/// the table.
+@inline
+@overflow(wrap)
+pub fn Context.exact(c: Context, count: u64, len: u64) -> Exact needs { Vm } fails { ProgramError } {
+    c.exact_in(count, c.data(), len)?
+}
+
+/// `exact`, for `data` that may be only a part of the instruction's.
+@inline
+@overflow(wrap)
+pub fn Context.exact_in(c: Context, count: u64, data: Data, len: u64) -> Exact needs { Vm } fails { ProgramError } {
+    if c.account_count() < count { fail .NotEnoughAccountKeys }
+    let data = data.exact(len)?
+    // As in `accounts`, but only the length is rounded. It is known by now, when `data` is all of the instruction's.
+    Exact { accounts: AccountTable { at: c.ix + ((c.data().len + 39) & 0xffff_ffff_ffff_fff8), count }, data }
+}
+
 @inline
 @overflow(wrap)
 pub fn AccountTable.get(t: AccountTable, index: u64) -> Account needs { Vm } {

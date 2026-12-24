@@ -5,12 +5,10 @@ namespace cpi
 
 @inline
 fn process(c: solana.Context) needs { solana.Vm, solana.Cpi } fails { solana.ProgramError } {
-    let accounts = c.accounts()
-    let from = accounts.next()?
-    let to = accounts.next()?
-    let system = accounts.next()?
-    let data = c.data()
-    if data.len() != 8 { fail .InvalidInstructionData }
+    let solana.Exact { accounts, data } = c.exact(3, 8)?
+    let from = accounts.get(0)
+    let to = accounts.get(1)
+    let system = accounts.get(2)
     from.require_signer()?
     solana.transfer(system, from, to, data.u64(0))?
 }

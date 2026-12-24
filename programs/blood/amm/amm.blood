@@ -21,16 +21,14 @@ pub fn swap_output(reserve_in: u64, reserve_out: u64, amount_in: u64, fee_bps: u
 
 @inline
 fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi } fails { solana.ProgramError } {
-    let accounts = c.accounts()
-    let user = accounts.next()?
-    let pool = accounts.next()?
-    let vault_in = accounts.next()?
-    let vault_out = accounts.next()?
-    let user_in = accounts.next()?
-    let user_out = accounts.next()?
-    let token = accounts.next()?
-    let data = c.data()
-    if data.len() != 16 { fail .InvalidInstructionData }
+    let solana.Exact { accounts, data } = c.exact(7, 16)?
+    let user = accounts.get(0)
+    let pool = accounts.get(1)
+    let vault_in = accounts.get(2)
+    let vault_out = accounts.get(3)
+    let user_in = accounts.get(4)
+    let user_out = accounts.get(5)
+    let token = accounts.get(6)
     let amount_in = data.u64(0)
     let least_out = data.u64(8)
     if amount_in == 0 { fail .InvalidArgument }

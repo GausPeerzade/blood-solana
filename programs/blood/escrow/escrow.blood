@@ -14,17 +14,15 @@ namespace escrow
 
 @inline
 fn process(c: solana.Context) needs { solana.Vm, solana.Pda, solana.Cpi } fails { solana.ProgramError } {
-    let accounts = c.accounts()
-    let taker = accounts.next()?
-    let maker = accounts.next()?
-    let escrow = accounts.next()?
-    let vault = accounts.next()?
-    let taker_offered = accounts.next()?
-    let taker_wanted = accounts.next()?
-    let maker_wanted = accounts.next()?
-    let token = accounts.next()?
-    let data = c.data()
-    if data.len() != 8 { fail .InvalidInstructionData }
+    let solana.Exact { accounts, data } = c.exact(8, 8)?
+    let taker = accounts.get(0)
+    let maker = accounts.get(1)
+    let escrow = accounts.get(2)
+    let vault = accounts.get(3)
+    let taker_offered = accounts.get(4)
+    let taker_wanted = accounts.get(5)
+    let maker_wanted = accounts.get(6)
+    let token = accounts.get(7)
 
     taker.require_signer()?
     escrow.require_owner(c.program())?

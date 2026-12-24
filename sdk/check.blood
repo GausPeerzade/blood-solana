@@ -123,7 +123,7 @@ pub trait Check {}
     uses: [
         solana.Vm, solana.Pda, solana.ProgramError, solana.Address, solana.AddressRef.get, solana.AddressRef.is, solana.AddressRef.same
         solana.Context, solana.Context.first, solana.Context.table, solana.Context.program, solana.Context.data
-        solana.AccountTable, solana.AccountTable.get
+        solana.AccountTable, solana.AccountTable.get, solana.Exact, solana.Context.exact, solana.Context.exact_in
         solana.Account, solana.Account.address, solana.Account.owner, solana.Account.is_signer, solana.Account.is_writable, solana.Account.same
         solana.Account.data_exact, solana.Account.require_vacant
         solana.State.load, solana.State.data, solana.New.load, solana.TokenProgram.load, solana.SystemProgram.load

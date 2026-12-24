@@ -426,34 +426,58 @@ priv fn bump_place(d: Declared, slot: Slot) -> Option<Place> fails { std.meta.Re
     .Some(place)
 }
 
-/// Every check of `d` in the documented order, then the struct itself.
-priv fn load_body(mut b: std.meta.Builder, s: std.meta.Schema, d: Declared, context: std.meta.Expr, data: std.meta.Expr) -> std.meta.Expr fails { std.meta.Refused } {
+/// Every check of `d` in the documented order, then the struct itself. `tagged` is for a variant of an enum: `data` is then all of the
+/// instruction's but the tag before it.
+priv fn load_body(mut b: std.meta.Builder, s: std.meta.Schema, d: Declared, context: std.meta.Expr, data: std.meta.Expr, tagged: bool) -> std.meta.Expr fails { std.meta.Refused } {
     let steps: Vec<std.meta.Step> = []
     let account_ty = used_ty(mut b, s, "solana.Account")?
     let data_ty = used_ty(mut b, s, "solana.Data")?
 
     // 1. Enough accounts, and the data's length.
     let n = d.slots.len()
-    if n == 1 {
-        let first = call(mut b, s, "solana.Context.first", [context])?
-        let _ = bind(mut b, mut steps, "account_".concat(d.slots[0].name), account_ty, quote { $first? })
-    } else if n > 1 {
+    let args = data
+    let size: u64 = 0
+    for w in d.args { size = w.at + w.size }
+    if n > 1 {
         let table_ty = used_ty(mut b, s, "solana.AccountTable")?
         let count = std.meta.u64_lit(mut b, n)
-        let table = call(mut b, s, "solana.Context.table", [context, count])?
-        let table = bind(mut b, mut steps, "accounts", table_ty, quote { $table? })
+        let table = if size != 0 {
+            let exact = if tagged {
+                let size = std.meta.u64_lit(mut b, size + 1)
+                call(mut b, s, "solana.Context.exact", [context, count, size])?
+            } else {
+                let size = std.meta.u64_lit(mut b, size)
+                call(mut b, s, "solana.Context.exact_in", [context, count, data, size])?
+            }
+            let exact_ty = used_ty(mut b, s, "solana.Exact")?
+            let exact = bind(mut b, mut steps, "exact", exact_ty, quote { $exact? })
+            let known = quote { $exact.data }
+            if tagged {
+                let one = std.meta.u64_lit(mut b, 1)
+                known = call(mut b, s, "solana.Data.after", [known, one])?
+            }
+            args = bind(mut b, mut steps, "arguments", data_ty, known)
+            quote { $exact.accounts }
+        } else {
+            let table = call(mut b, s, "solana.Context.table", [context, count])?
+            quote { $table? }
+        }
+        let table = bind(mut b, mut steps, "accounts", table_ty, table)
         for i in 0..n {
             let place = std.meta.u64_lit(mut b, i)
             let get = call(mut b, s, "solana.AccountTable.get", [table, place])?
             let _ = bind(mut b, mut steps, "account_".concat(d.slots[i].name), account_ty, get)
         }
-    }
-    let args = data
-    if d.args.len() != 0 {
-        let last = d.args[d.args.len() - 1]
-        let size = std.meta.u64_lit(mut b, last.at + last.size)
-        let exact = call(mut b, s, "solana.Data.exact", [data, size])?
-        args = bind(mut b, mut steps, "arguments", data_ty, quote { $exact? })
+    } else {
+        if n == 1 {
+            let first = call(mut b, s, "solana.Context.first", [context])?
+            let _ = bind(mut b, mut steps, "account_".concat(d.slots[0].name), account_ty, quote { $first? })
+        }
+        if size != 0 {
+            let size = std.meta.u64_lit(mut b, size)
+            let exact = call(mut b, s, "solana.Data.exact", [data, size])?
+            args = bind(mut b, mut steps, "arguments", data_ty, quote { $exact? })
+        }
     }
 
     // 2. Each account alone.
@@ -780,7 +804,7 @@ priv fn dispatch_body(mut b: std.meta.Builder, s: std.meta.Schema, all: Vec<Choi
         let pat = std.meta.push_pat(mut b, std.meta.PatNode.Lit { lit: std.meta.Literal.U8 { value: c.tag } })
         let value = match c.takes {
             .Some(d) => {
-                let loaded = load_body(mut b, s, d, context, rest)?
+                let loaded = load_body(mut b, s, d, context, rest, true)?
                 std.meta.positional_variant(mut b, target, c.name, [std.meta.FieldInit { name: "0", value: loaded }])
             }
             .None => std.meta.enum_unit(mut b, target, c.name)
@@ -838,7 +862,7 @@ priv fn check_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
                 quote { $trait_def.members::<$(self_ty)>() }
                 std.meta.str_lit(mut b, "}]}")
             ]
-            (parts, members_of(mut b, s, d)?, load_body(mut b, s, d, context, data)?)
+            (parts, members_of(mut b, s, d)?, load_body(mut b, s, d, context, data, false)?)
         }
     }
     let describe = text_of(mut b, s, described)?
