@@ -35,6 +35,8 @@ pub extern service Sys {
     priv fn instruction(token: u64, accounts: u64, len: u64) -> u64 = "__bls_instruction";
     /// The address of the one signer-seeds record, for so many seeds at `AT_SEEDS`.
     priv fn signer(seeds: u64) -> u64 = "__bls_signer";
+    /// The address of the clock's address or, with 1, of the rent's.
+    priv fn sysvar_id(rent: u64) -> u64 = "__bls_sysvar_id";
     /// The address of the text `ProgramDerivedAddress`, which ends what a derived address hashes.
     priv fn derived_marker() -> u64 = "__bls_derived_marker";
 }

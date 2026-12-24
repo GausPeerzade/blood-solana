@@ -216,6 +216,15 @@ token.4.10:
   ret i64 ptrtoint (ptr @.token.4.10 to i64)
 }
 
+; The addresses of the clock and of the rent, for `sol_get_sysvar`: 0 and 1.
+@.clock = private unnamed_addr constant [32 x i8] c"\06\A7\D5\17\18\C7\74\C9\28\56\63\98\69\1D\5E\B6\8B\5E\B8\A3\9B\4B\6D\5C\73\55\5B\21\00\00\00\00", align 8
+@.rent = private unnamed_addr constant [32 x i8] c"\06\A7\D5\17\19\2C\5C\51\21\8C\C9\4C\3D\4A\F1\7F\58\DA\EE\08\9B\A1\FD\44\E3\DB\D9\8A\00\00\00\00", align 8
+define hidden i64 @__bls_sysvar_id(i64 %rent) alwaysinline nounwind memory(none) {
+  %r = icmp ne i64 %rent, 0
+  %v = select i1 %r, i64 ptrtoint (ptr @.rent to i64), i64 ptrtoint (ptr @.clock to i64)
+  ret i64 %v
+}
+
 @.derived_marker = private unnamed_addr constant [21 x i8] c"ProgramDerivedAddress", align 1
 define hidden i64 @__bls_derived_marker() alwaysinline nounwind memory(none) {
   ret i64 ptrtoint (ptr @.derived_marker to i64)

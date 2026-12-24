@@ -20,8 +20,7 @@ priv const AT_SEED_BYTES: u64 = 0x0c00
 /// A derived address, then its bump.
 priv const AT_ADDRESS: u64 = 0x0e00
 priv const AT_BUMP: u64 = 0x0e20
-/// A sysvar's address, then its bytes.
-priv const AT_SYSVAR_ID: u64 = 0x0e40
+/// A sysvar's bytes.
 priv const AT_SYSVAR: u64 = 0x0e80
 /// Return data: 8 bytes. Apart from `AT_DATA`, so a call that is being built keeps its bytes.
 priv const AT_RETURN: u64 = 0x0070
