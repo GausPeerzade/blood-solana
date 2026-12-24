@@ -32,18 +32,18 @@ fn answer(request: &[u8]) -> Result<Vec<u8>, String> {
             w.str(&result.err().unwrap_or_default());
         }
         RUN => {
-            let program = r.bytes()?.to_vec();
+            let program = r.bytes()?;
             let traced = r.u8()? != 0;
-            let cases = r.list(run::Case::read)?;
+            let cases = run::Case::list(&mut r)?;
             r.end()?;
-            for result in run::all(&program, &cases, traced) {
+            for result in run::all(program, &cases, traced) {
                 run::write(&mut w, &result);
             }
         }
         COMPARE => {
             let programs = r.list(|r| Ok(r.bytes()?.to_vec()))?;
             let (seed, runs) = (r.u64()?, r.u64()?);
-            let cases = r.list(run::Case::read)?;
+            let cases = run::Case::list(&mut r)?;
             r.end()?;
             if programs.len() < 2 || cases.is_empty() {
                 return Err("nothing to compare".into());

@@ -17,6 +17,9 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      # scripts/install.sh would remove what it built, and the tests need the same.
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -28,7 +31,7 @@ jobs:
             ~/.cache/blood
             ~/.cargo/registry
             target
-          key: ${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/setup.sh', 'Cargo.lock', 'rust-toolchain.toml', 'tools/package.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/setup.sh', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'tools/package.lock') }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22.24.0

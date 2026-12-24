@@ -3,8 +3,7 @@
 //! Every instruction starts from a real case, so that many of them get past the first checks, and then changes up to
 //! three things about it. What one program does is the only expectation the others have.
 
-use crate::run::{Case, Done};
-use litesvm::LiteSVM;
+use crate::run::{Case, Done, Loaded};
 use solana_address::Address;
 
 /// What the programs did differently.
@@ -149,7 +148,7 @@ fn change(c: &mut Case, r: &mut Random) -> String {
         }
         10 | 11 if accounts > 0 => {
             let i = r.below(accounts);
-            let what = change_bytes(&mut c.accounts[i].1.data, r);
+            let what = change_bytes(c.accounts[i].1.data.to_mut(), r);
             format!("{} data: {what}", c.accounts[i].0)
         }
         _ => format!("instruction data: {}", change_bytes(&mut c.data, r)),
@@ -177,12 +176,12 @@ fn repair_token_account(data: &mut [u8]) {
 }
 
 /// The case with these changes, where each has the seed it is made from.
-fn changed(case: &Case, seeds: &[u64]) -> (Case, Vec<String>) {
+fn changed<'a>(case: &Case<'a>, seeds: &[u64]) -> (Case<'a>, Vec<String>) {
     let mut c = case.clone();
     let words = seeds.iter().map(|s| change(&mut c, &mut Random(*s))).collect();
     for (_, a) in &mut c.accounts {
         if a.owner == TOKEN_PROGRAM {
-            repair_token_account(&mut a.data);
+            repair_token_account(a.data.to_mut());
         }
     }
     // Everything that could be written is compared.
@@ -202,8 +201,8 @@ enum Seen {
     Done(Vec<String>),
 }
 
-fn see(case: &Case, program: &[u8]) -> Seen {
-    match case.run(program, LiteSVM::new()) {
+fn see(case: &Case, program: &Loaded) -> Seen {
+    match program.run(case) {
         Err((_, why)) => Seen::NotRun(why),
         Ok(done) if done.logs_nothing() => Seen::NotRun(done.result),
         Ok(Done { result, .. }) if result != "ok" => Seen::Refused(result),
@@ -221,7 +220,7 @@ fn see(case: &Case, program: &[u8]) -> Seen {
 }
 
 /// What each program did, if they differ: only the parts in which they do.
-fn differ(case: &Case, programs: &[Vec<u8>]) -> Option<Vec<String>> {
+fn differ(case: &Case, programs: &[Loaded]) -> Option<Vec<String>> {
     let all: Vec<Seen> = programs.iter().map(|p| see(case, p)).collect();
     if all.iter().all(|s| *s == all[0]) {
         return None;
@@ -244,6 +243,7 @@ pub fn programs(programs: &[Vec<u8>], cases: &[Case], seed: u64, runs: u64) -> R
         Same(Seen),
         Differs(Difference),
     }
+    let programs: Vec<Loaded> = programs.iter().map(|p| Loaded::new(p, cases, false)).collect();
     let one = |n: u64| {
         let mut r = Random(seed ^ n.wrapping_mul(0xd134_2543_de82_ef95));
         let case = r.below(cases.len());
@@ -258,12 +258,12 @@ pub fn programs(programs: &[Vec<u8>], cases: &[Case], seed: u64, runs: u64) -> R
         while i < seeds.len() {
             let mut fewer = seeds.clone();
             fewer.remove(i);
-            if differ(&changed(&cases[case], &fewer).0, programs).is_some() { seeds = fewer } else { i += 1 }
+            if differ(&changed(&cases[case], &fewer).0, &programs).is_some() { seeds = fewer } else { i += 1 }
         }
         let (least, changes) = changed(&cases[case], &seeds);
-        One::Differs(Difference { case, changes, results: differ(&least, programs).unwrap_or_default() })
+        One::Differs(Difference { case, changes, results: differ(&least, &programs).unwrap_or_default() })
     };
-    let results = crate::run::side_by_side(runs as usize, || (), |(), n| one(n as u64));
+    let results = crate::run::side_by_side(runs as usize, |n| one(n as u64));
     let mut report = Report { succeeded: 0, refused: 0, not_run: 0, differences: Vec::new() };
     for r in results {
         match r {
@@ -283,8 +283,9 @@ mod tests {
     use crate::wire::{Reader, Writer};
 
     /// A case with two accounts and 16 bytes of data.
-    fn case() -> Case {
+    fn case() -> Case<'static> {
         let mut w = Writer::default();
+        w.count(1);
         w.0.extend([7; 32]);
         w.u8(1);
         w.u64(1000);
@@ -305,7 +306,7 @@ mod tests {
         }
         w.bytes(&[5; 16]);
         w.count(0);
-        Case::read(&mut Reader::new(&w.0)).unwrap()
+        Case::list(&mut Reader::new(w.0.leak())).unwrap().remove(0)
     }
 
     #[test]

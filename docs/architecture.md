@@ -109,6 +109,13 @@ for one start. The price is a second file to install, and accounts copied throug
 **What stays Rust.** The VM and the loader are the point of a test: a copy in Blood would test the copy. The helper knows
 nothing of test files. It gets accounts, an instruction and a clock, and says what happened.
 
+**A VM for each case.** LiteSVM compiles seven programs for a new VM, which takes about 10 ms. A case takes about 0.1 ms. So the helper
+makes one VM, loads each program once, and gives every case a copy. The payer's lamports are put into its account instead of
+sent, and since nobody else could send a transaction, the VM checks no signatures. The helper checks that there is a key for each signer.
+
+**Installing it.** 333 crates are compiled for it: Solana's VM, and every curve and hash that a syscall offers. `scripts/install.sh` builds it for size and
+removes what the build leaves, 550 MB, unless there is a `target` folder or `CARGO_TARGET_DIR`. The crates' sources stay where cargo keeps them.
+
 **Keys.** The command derives addresses and makes the keys that names in `cases.toml` stand for with Blood's own SHA-256 and
 ed25519, which are new and unaudited. A file of answers from Solana's code checks them (`crates/vm/examples/vectors.rs`). No real
 key goes near them: `deploy` runs the Solana CLI.

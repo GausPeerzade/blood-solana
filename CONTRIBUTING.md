@@ -11,6 +11,8 @@ scripts/install.sh build/bin      # blood-solana and its helper, from this sourc
 export PATH="$PWD/build/bin:$HOME/.cache/blood-solana/blood/bin:$PATH" BLOOD_TOOLCHAIN=local
 ```
 
+`mkdir target` first if you work on `crates/vm`: `scripts/install.sh` then keeps what it compiled for the next time.
+
 Also needed: rustup, clang 16 or later, Python 3, and for the clients Node 22.18 or later. [docs/architecture.md](docs/architecture.md) says how the parts
 fit together.
 
