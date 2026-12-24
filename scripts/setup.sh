@@ -55,6 +55,8 @@ case "$(uname -s)-$(uname -m)" in
 esac
 
 mkdir -p "$home"
+# What a killed run left here, if it is half a day old.
+find "$home" -maxdepth 1 -name 'setup.*' -mmin +720 -exec rm -rf {} +
 work=$(mktemp -d "$home/setup.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' INT TERM
@@ -86,11 +88,13 @@ if [ ! -x "$home/blood/bin/blood" ]; then
 fi
 
 platform_tools=https://github.com/anza-xyz/platform-tools/releases/download/$TOOLS/$tools_file
-if [ -n "$with_rust" ] && [ ! -x "$home/platform-tools/rust/bin/rustc" ]; then
+clang=$home/platform-tools/llvm/bin/clang rustc=$home/platform-tools/rust/bin/rustc
+[ ! -x "$rustc" ] || with_rust=1
+if [ -n "$with_rust" ] && ! { [ -x "$rustc" ] && [ -x "$clang" ]; }; then
   fetch "$platform_tools" "$tools_file" "$tools_sum"
   mkdir "$work/platform-tools"
   tar -xjf "$work/$tools_file" -C "$work/platform-tools" --no-same-owner
-elif [ ! -x "$home/platform-tools/llvm/bin/clang" ]; then
+elif [ ! -x "$clang" ]; then
   fetch "$platform_tools" "$tools_file" "$start_sum" "$start_size"
   mkdir "$work/platform-tools"
   # Both complain that the archive ends early, as it does. What came out is checked instead.
@@ -116,5 +120,5 @@ if [ -n "$with_solana" ]; then
 fi
 
 BLOOD_TOOLCHAIN=local "$home/blood/bin/blood" --version
-"$home/platform-tools/llvm/bin/clang" --version | head -n 1
+"$clang" --version | head -n 1
 echo "setup: ready in $home. Next: scripts/install.sh"
