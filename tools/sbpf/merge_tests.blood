@@ -1,0 +1,90 @@
+namespace sbpf.merge
+
+const HASH: str = "0123456789abcdef0123456789abcdef"
+
+priv fn bytes(text: str) -> std.bytes.Bytes {
+    let b = std.bytes.Bytes.new()
+    b.push_str(text)
+    b
+}
+
+/// The module of `shards`, without its two first lines.
+priv fn module(shards: [str]) -> str fails { sbpf.Error } {
+    let texts: Vec<std.bytes.Bytes> = [bytes(s) for s in shards]
+    let text = Shards.read(move texts)?.module("entrypoint")?.to_str() ?? ""
+    let lines = text.lines()
+    assert lines[0].starts_with("target datalayout") && lines[1].starts_with("target triple")
+    std.text.join(lines.slice(2, lines.len()), "\n")
+}
+
+priv fn why(shards: [str]) -> str {
+    try { module(shards)? } catch { e => e.message }
+}
+
+/// An export as Blood writes it around a call of `body`.
+priv fn export(name: str, body: str) -> str {
+    "define ccc i64 @$name(i64 %p0, i64 %p1) #0 {\nentry:\n  call void @__blood_enter()\n  %r = call fastcc i64 @$body(i64 %p0, i64 %p1)\n  call void @__blood_leave()\n  ret i64 %r\n}\n"
+}
+
+test "keeps what the entrypoint reaches, and its call only" {
+    let run = "blood$$p.run$$$HASH"
+    let out = module([
+        "define linkonce_odr hidden fastcc i64 @$run(i64 %a, i64 %b) #1 comdat {\n  %x = load %Pair, ptr @.data, align 8, !nosanitize !3\n  ret i64 %a\n}\ndefine void @unused() {\n  ret void\n}\nattributes #1 = { nounwind }\n!3 = !{}\n%Pair = type { %Half, i64 }\n%Half = type { i32 }\n%Other = type { i8 }\n@.data = private constant [2 x i8] c\"@#\"\n"
+        "${export("entrypoint", run)}declare fastcc i64 @$run(i64, i64) #7\nattributes #0 = { cold }\nattributes #7 = { cold }\n"
+    ])?
+    assert out == "%Half = type { i32 }\n%Pair = type { %Half, i64 }\ndefine ccc i64 @entrypoint(i64 %p0, i64 %p1) #0 {\nentry:\n  %r = call fastcc i64 @p.run.1(i64 %p0, i64 %p1)\n  ret i64 %r\n}\ndefine internal fastcc i64 @p.run.1(i64 %a, i64 %b) #1 {\n  %x = load %Pair, ptr @.data, align 8, !nosanitize !0\n  ret i64 %a\n}\n@.data = internal constant [2 x i8] c\"@#\"\nattributes #0 = { cold }\nattributes #1 = { nounwind }\n!0 = !{}"
+}
+
+test "how the shards are cut, and the hashes, do not matter" {
+    let other = "fedcba9876543210fedcba9876543210"
+    let one = "${export("entrypoint", "blood$$p.run$$$HASH")}define hidden fastcc i64 @blood$$p.run$$$HASH(i64 %a, i64 %b) #1 {\n  ret i64 %b\n}\nattributes #0 = { cold }\nattributes #1 = { nounwind }\n"
+    let run = "define linkonce_odr hidden fastcc i64 @blood$$p.run$$$other(i64 %a, i64 %b) #0 comdat {\n  ret i64 %b\n}\nattributes #0 = { nounwind }\n"
+    let entry = "attributes #4 = { cold }\n${export("entrypoint", "blood$$p.run$$$other").replace("#0", "#4")}"
+    assert module([one.clone()])? == module([run.clone(), entry.clone()])?
+    assert module([entry.clone(), run.clone()])? == module([one])?
+}
+
+test "takes each program of a library, under the usual name" {
+    let shard = "${export("entrypoint_a", "blood$$a.run$$$HASH")}${export("entrypoint_b", "blood$$b.run$$$HASH")}define fastcc i64 @blood$$a.run$$$HASH(i64 %a, i64 %b) {\n  ret i64 1\n}\ndefine fastcc i64 @blood$$b.run$$$HASH(i64 %a, i64 %b) {\n  ret i64 2\n}\n"
+    let shards = Shards.read([bytes(shard)])?
+    let a = shards.module("entrypoint_a")?.to_str() ?? ""
+    let b = shards.module("entrypoint_b")?.to_str() ?? ""
+    assert a.contains("@entrypoint(") && a.contains("ret i64 1") && !a.contains("ret i64 2") && !a.contains("entrypoint_")
+    assert b.contains("@entrypoint(") && b.contains("ret i64 2") && !b.contains("ret i64 1") && !b.contains("entrypoint_")
+    assert (try shards.module("entrypoint_c")).is_err()
+}
+
+priv fn body(n: u64) -> str { "define weak_odr fastcc i64 @blood$$p.run$$$HASH(i64 %a, i64 %b) {\n  ret i64 $n\n}\n" }
+
+test "of two bodies the first counts, and a body before a declaration" {
+    let entry = export("entrypoint", "blood$$p.run$$$HASH")
+    assert module(["declare fastcc i64 @blood$$p.run$$$HASH(i64, i64)\n", body(1), entry.clone(), body(2)])?.contains("ret i64 1")
+    // A copy that another shard has in full.
+    assert module([body(3).replace("weak_odr", "available_externally"), entry, body(4)])?.contains("ret i64 4")
+}
+
+test "traps do not say where they are" {
+    let entry = "${export("entrypoint", "blood$$p.run$$$HASH")}define fastcc i64 @blood$$p.run$$$HASH(i64 %a, i64 %b) {\n  call void @__blood_trap(ptr @.site_$HASH, ptr @.lsite_$HASH)\n  unreachable\n}\n@.site_$HASH = private constant i8 1\ndeclare void @__blood_trap(ptr, ptr)\n"
+    let out = module([entry])?
+    assert out.contains("call void @__blood_trap(ptr null, ptr null)")
+    assert !out.contains("site_") && out.contains("\ndeclare void @__blood_trap(ptr, ptr)")
+}
+
+test "refuses what it does not know" {
+    assert why([""]) == "Blood wrote no `entrypoint`"
+    assert why(["module asm \"x\"\n"]).contains("unexpected line in the IR")
+    assert why(["define void @\"quoted name\"() {\n}\n"]).contains("unexpected line in the IR")
+    assert why(["define void @f() {\n  ret void\n"]).contains("unexpected line in the IR")
+    // An export that is not the call of one function.
+    assert why(["define ccc i64 @entrypoint(i64 %p0, i64 %p1) #0 {\n  ret i64 0\n}\n"]).contains("is not the function that Blood")
+    assert why([export("entrypoint", "f").replace("  ret", "  %r = call i64 @g()\n  ret")]).contains("is not the function that Blood")
+}
+
+test "knows the shards that are for a host" {
+    assert is_hosted("define i32 @main(i32 %c) {\n}\n")
+    assert is_hosted("target\ndefine hidden void @__blood_blame(ptr %p) {\n}\n")
+    let names = "@.fn_1 = hidden constant [2 x i8] c\"f\\00\", section \".blood_blame\", align 1\n"
+    assert is_hosted(names)
+    assert !is_hosted("${names}define void @f() {\n}\n")
+    assert !is_hosted("define void @f() {\n}\n")
+}

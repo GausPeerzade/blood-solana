@@ -1,0 +1,342 @@
+/// Joins the rewritten shards and the support code to one module that holds only what a program reaches from `entrypoint`.
+///
+/// Blood emits about 3 MB for any program, nearly all of it parts of its library that no program on chain calls. Read by clang one
+/// shard at a time, that took longer than optimizing the program.
+///
+/// The module does not depend on how Blood cut the shards or what it called its functions: everything stands in the order in which the
+/// program reaches it, under a name made from that order. So builds that got there in different ways are the same, byte for byte.
+///
+/// This reads LLVM IR as Blood's emitter writes it, where one line holds one thing and a body ends with a line `}`. A line at the top
+/// that is none of the known kinds is an error.
+namespace sbpf.merge
+
+/// How much a shard says about a symbol. More wins; two that say the same amount say the same.
+@derive(Copy, Eq)
+priv enum Says { Declared, Copy, Defined }
+
+/// A symbol where a shard defines or declares it: `texts[shard][from..to]`.
+@derive(Copy)
+priv struct Item { shard: u64, from: u64, to: u64, says: Says }
+
+/// What a shard gives numbers to, by number: the text after `=`.
+priv struct Numbered { attributes: Map<u64, str>, metadata: Map<u64, str> }
+
+/// The numbers of the module, in the order in which they are first needed.
+priv struct Numbers { known: Map<str, u64> }
+
+priv fn Numbers.of(mut n: Numbers, text: str) -> u64 {
+    if n.known.get_cloned(text) is .Some(i) { return i }
+    let i = n.known.len()
+    n.known.insert(text.clone(), i)
+    i
+}
+
+priv struct Reached {
+    /// Names in the order they were found, and what each is called in the module.
+    queue: Vec<str>
+    names: Map<str, str>
+    types: Set<str>
+    type_lines: std.bytes.Bytes
+    attributes: Numbers
+    metadata: Numbers
+}
+
+/// Words between `define` or `=` and the rest that say who sees a symbol. In the module nobody else does.
+const VISIBILITY: [str; 10] = ["linkonce_odr", "linkonce", "weak_odr", "weak", "available_externally", "private", "internal", "dso_local", "hidden", "external"]
+
+const ENTRY: str = "entrypoint"
+
+/// Whether this shard is the hosted `main`, Blood's runtime, or the list of functions that a library's runtime looks names up in. None has a
+/// place in a program.
+pub fn is_hosted(ir: [u8]) -> bool {
+    holds(ir, " @main(") || holds(ir, "\ndefine hidden void @__blood_blame(") || holds(ir, " section \".blood_blame\"") && !holds(ir, "\ndefine ")
+}
+
+priv fn holds(ir: [u8], what: str) -> bool { std.bytes.find(ir, 0, ir.len(), what) < ir.len() }
+
+/// The shards of one or several programs, and what stands where in them.
+pub struct Shards { priv texts: Vec<std.bytes.Bytes>, priv items: Map<str, Item>, priv types: Map<str, str>, priv numbered: Vec<Numbered> }
+
+/// Of two definitions of a symbol the first one counts.
+pub fn Shards.read(move texts: Vec<std.bytes.Bytes>) -> Shards fails { sbpf.Error } {
+    let items: Map<str, Item> = Map.new()
+    let types: Map<str, str> = Map.new()
+    let numbered: Vec<Numbered> = []
+    for shard in 0..texts.len() { numbered.push(read_shard(texts[shard], shard, mut items, mut types)?) }
+    Shards { texts, items, types, numbered }
+}
+
+/// The module of the program that Blood exports as `exported`. In the module that is `entrypoint`.
+pub fn Shards.module(s: Shards, exported: str) -> std.bytes.Bytes fails { sbpf.Error } {
+    let .Some(first) = s.items.get_cloned(exported) else { fail sbpf.Error { message: "Blood wrote no `$exported`" } }
+    let entry = std.bytes.Bytes.new()
+    let ir: [u8] = s.texts[first.shard]
+    entry.push_str(entry_of(ir[first.from..first.to], exported)?)
+    let r = Reached { queue: [ENTRY.clone()], names: Map.new(), types: Set.new(), type_lines: std.bytes.Bytes.new(), attributes: Numbers { known: Map.new() }, metadata: Numbers { known: Map.new() } }
+    r.names.insert(ENTRY.clone(), ENTRY.clone())
+    let body = std.bytes.Bytes.with_capacity(256 * 1024)
+    let next: u64 = 0
+    while next < r.queue.len() {
+        let name = r.queue[next].clone()
+        next += 1
+        if next == 1 {
+            write_item(mut body, entry, Item { from: 0, to: entry.len(), ..first }, name, s.numbered[first.shard], s.types, mut r)
+            continue
+        }
+        // One that no shard mentions at the top is left for clang to name.
+        let .Some(item) = s.items.get_cloned(name) else { continue }
+        write_item(mut body, s.texts[item.shard], item, name, s.numbered[item.shard], s.types, mut r)
+    }
+
+    let out = std.bytes.Bytes.with_capacity(body.len() + r.type_lines.len() + 4096)
+    out.push_str("target datalayout = \"${sbpf.retarget.DATALAYOUT}\"\ntarget triple = \"${sbpf.retarget.TRIPLE}\"\n")
+    out.push_bytes(r.type_lines)
+    out.push_bytes(body)
+    let i: u64 = 0
+    for text in r.attributes.known.keys_view() { out.push_str("attributes #$i = $text\n"); i += 1 }
+    i = 0
+    for text in r.metadata.known.keys_view() { out.push_str("!$i = $text\n"); i += 1 }
+    out
+}
+
+/// The exported function without what Blood puts around it for a host: it saves the thread's state, calls the function that the author
+/// wrote, and restores the state. How it does so depends on what kind of image Blood thinks it makes. On chain there is no
+/// other state, so the call is all of it.
+priv fn entry_of(text: [u8], exported: str) -> str fails { sbpf.Error } {
+    let calls: Vec<str> = []
+    let result = ""
+    let lines = sbpf.text(text).lines()
+    for line in lines {
+        if line.starts_with("  %r = call ") { calls.push(line.clone()) }
+        if line.starts_with("  ret ") && line.ends_with(" %r") { result = line.clone() }
+    }
+    if calls.len() != 1 || result == "" || !lines[0].contains("@$exported(") { fail sbpf.Error { message: "`$exported` is not the function that Blood ${sbpf.BLOOD_VERSION} writes for an export" } }
+    "${lines[0].replace("@$exported(", "@$ENTRY(")}\nentry:\n${calls[0]}\n$result\n}"
+}
+
+/// Notes what stands at the top of a shard.
+priv fn read_shard(ir: [u8], shard: u64, mut items: Map<str, Item>, mut types: Map<str, str>) -> Numbered fails { sbpf.Error } {
+    let n = Numbered { attributes: Map.new(), metadata: Map.new() }
+    let at: u64 = 0
+    while at < ir.len() {
+        let end = std.bytes.find_byte(ir, at, ir.len(), '\n')
+        let line: [u8] = ir[at..end]
+        let next = if end < ir.len() { end + 1 } else { end }
+        if line.len() == 0 || line[0] == ';' || line[0] == '$' || line.starts_with("source_filename ") || line.starts_with("target ") {
+            at = next
+            continue
+        }
+        if line.starts_with("define ") {
+            let says: Says = if std.bytes.find(line, 0, line.len(), " available_externally ") < line.len() { .Copy } else { .Defined }
+            let to = if line[line.len() - 1] == '}' { end } else {
+                let close = std.bytes.find(ir, end, ir.len(), "\n}\n")
+                if close == ir.len() { fail unexpected(line) }
+                close + 2
+            }
+            note(mut items, symbol_in(line)?, Item { shard, from: at, to, says })
+            at = std.num.min(to + 1, ir.len())
+            continue
+        }
+        if line.starts_with("declare ") {
+            note(mut items, symbol_in(line)?, Item { shard, from: at, to: end, says: .Declared })
+        } else if line[0] == '@' {
+            let name = symbol_in(line)?
+            let rest: [u8] = line[std.num.min(name.len() + 1, line.len())..]
+            let says: Says = if rest.starts_with(" = external ") { .Declared } else if rest.starts_with(" = available_externally ") { .Copy } else { .Defined }
+            if !rest.starts_with(" = ") { fail unexpected(line) }
+            note(mut items, name, Item { shard, from: at, to: end, says })
+        } else if line[0] == '%' {
+            let to = name_end(line, 1)
+            types.insert(sbpf.text(line[1..to]), sbpf.text(line))
+        } else if line.starts_with("attributes #") {
+            let (number, text) = numbered_line(line, "attributes #".len())?
+            n.attributes.insert(number, text)
+        } else if line[0] == '!' {
+            let (number, text) = numbered_line(line, 1)?
+            n.metadata.insert(number, text)
+        } else {
+            fail unexpected(line)
+        }
+        at = next
+    }
+    n
+}
+
+priv fn unexpected(line: [u8]) -> sbpf.Error {
+    sbpf.Error { message: "unexpected line in the IR of Blood ${sbpf.BLOOD_VERSION}: ${sbpf.text(line[0..std.num.min(line.len(), 200)])}" }
+}
+
+priv fn note(mut items: Map<str, Item>, name: str, item: Item) {
+    if items.get_view(name) is .Some(known) && !more(item.says, known.says) { return }
+    items.insert(name.clone(), item)
+}
+
+priv fn more(a: Says, b: Says) -> bool { a != b && (a == .Defined || b == .Declared) }
+
+/// The first `@name` of a line, without the `@`.
+priv fn symbol_in(line: [u8]) -> str fails { sbpf.Error } {
+    let at = std.bytes.find_byte(line, 0, line.len(), '@')
+    if at == line.len() || at + 1 < line.len() && line[at + 1] == '"' { fail unexpected(line) }
+    sbpf.text(line[at + 1..name_end(line, at + 1)])
+}
+
+/// `7 = text`, from `at` on.
+priv fn numbered_line(line: [u8], at: u64) -> (u64, str) fails { sbpf.Error } {
+    let to = digits_end(line, at)
+    let rest: [u8] = line[to..]
+    if to == at || !rest.starts_with(" = ") { fail unexpected(line) }
+    (number(line[at..to]), sbpf.text(rest[3..]))
+}
+
+priv fn is_name(c: u8) -> bool { c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '$' || c == '.' || c == '-' }
+
+priv fn name_end(b: [u8], from: u64) -> u64 {
+    let at = from
+    while at < b.len() && is_name(b[at]) { at += 1 }
+    at
+}
+
+priv fn digits_end(b: [u8], from: u64) -> u64 {
+    let at = from
+    while at < b.len() && b[at] >= '0' && b[at] <= '9' { at += 1 }
+    at
+}
+
+priv fn number(digits: [u8]) -> u64 {
+    let n: u64 = 0
+    for d in digits { n = n * 10 + (d - '0').to_u64() }
+    n
+}
+
+/// Appends a symbol's text, with the module's names and numbers in the place of the shard's.
+priv fn write_item(mut out: std.bytes.Bytes, ir: [u8], item: Item, name: str, n: Numbered, types: Map<str, str>, mut r: Reached) {
+    let text: [u8] = ir[item.from..item.to]
+    let head = std.bytes.find_byte(text, 0, text.len(), '\n')
+    let copied: u64 = 0
+    // Who sees it.
+    if item.says != .Declared && name != ENTRY {
+        let from = if text[0] == '@' { name.len() + 4 } else { "define ".len() }
+        let to = after_visibility(text, from)
+        if text[0] == '@' {
+            out.push_str("@${r.names.get_cloned(name) ?? name} = internal ")
+        } else {
+            out.push_str("define internal ")
+        }
+        copied = to
+    }
+    let at = copied
+    while at < text.len() {
+        let c = text[at]
+        if c == '"' {
+            // Text, which can hold anything but a quote.
+            at = std.num.min(std.bytes.find_byte(text, at + 1, text.len(), '"') + 1, text.len())
+        } else if c == '@' {
+            let to = name_end(text, at + 1)
+            out.push_bytes(text[copied..at])
+            let used: [u8] = text[at + 1..to]
+            if used.starts_with(".site_") || used.starts_with(".lsite_") {
+                // Where a trap is in the source, for the hosted runtime's message. The one on chain does not say.
+                out.push_str("null")
+            } else {
+                out.push_byte('@')
+                out.push_str(name_of(mut r, used))
+            }
+            copied = to
+            at = to
+        } else if c == '%' {
+            let to = name_end(text, at + 1)
+            // Types begin with a capital, and values do not.
+            if to > at + 1 && text[at + 1] >= 'A' && text[at + 1] <= 'Z' { reach_type(mut r, types, sbpf.text(text[at + 1..to])) }
+            at = to
+        } else if c == '#' {
+            let to = digits_end(text, at + 1)
+            if n.attributes.get_cloned(number(text[at + 1..to])) is .Some(group) && to > at + 1 {
+                out.push_bytes(text[copied..at + 1])
+                out.push_u64(r.attributes.of(group))
+                copied = to
+            }
+            at = to
+        } else if c == '!' {
+            let to = digits_end(text, at + 1)
+            if n.metadata.get_cloned(number(text[at + 1..to])) is .Some(node) && to > at + 1 {
+                out.push_bytes(text[copied..at + 1])
+                out.push_u64(r.metadata.of(node))
+                copied = to
+            }
+            at = to
+        } else if c == ' ' && at < head && text[at..].starts_with(" comdat") {
+            // `comdat` or `comdat($name)`, on the first line only.
+            let to = at + " comdat".len()
+            if to < head && text[to] == '(' { to = std.num.min(std.bytes.find_byte(text, to, head, ')') + 1, head) }
+            out.push_bytes(text[copied..at])
+            copied = to
+            at = to
+        } else {
+            at += 1
+        }
+    }
+    out.push_bytes(text[copied..])
+    out.push_byte('\n')
+}
+
+/// The end of the words in `VISIBILITY` that start at `from`, and of the space after them.
+priv fn after_visibility(text: [u8], from: u64) -> u64 {
+    let at = from
+    loop {
+        let end = std.bytes.find_byte(text, at, text.len(), ' ')
+        let known = for word in VISIBILITY { if std.bytes.eq(text[at..end], word) { break true } } else { false }
+        if !known || end == text.len() { return at }
+        at = end + 1
+    }
+}
+
+/// What a symbol is called in the module. A new one is put in the queue.
+priv fn name_of(mut r: Reached, used: [u8]) -> str {
+    let name = sbpf.text(used)
+    if r.names.get_cloned(name) is .Some(known) { return known }
+    // LLVM's own, and the ones that the linker or `sbpf.runtime` know by name, keep theirs.
+    let given = if name.starts_with("blood$") { "${stem(name)}.${r.queue.len()}" } else if name.starts_with("__") || name.starts_with("llvm.") || !has_hash(name) { name.clone() } else { "x.${r.queue.len()}" }
+    r.names.insert(name.clone(), given.clone())
+    r.queue.push(name)
+    given
+}
+
+/// `lending_app.borrow` of `blood$lending_app_lending_app.borrow_<hash>$<hash>`, for a reader of what LLVM complains about.
+priv fn stem(name: str) -> str {
+    let to = hash_at(name)
+    let from = std.num.min("blood$".len(), to)
+    while from < to && name.byte(from) == '$' { from += 1 }
+    while to > from && (name.byte(to - 1) == '_' || name.byte(to - 1) == '$') { to -= 1 }
+    name[from..to].clone()
+}
+
+priv fn has_hash(name: str) -> bool { hash_at(name) < name.len() }
+
+/// Where the first run of 12 hexadecimal digits or more begins, or the end.
+priv fn hash_at(name: str) -> u64 {
+    let run: u64 = 0
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        run = if c >= '0' && c <= '9' || c >= 'a' && c <= 'f' { run + 1 } else { 0 }
+        if run == 12 { return i - 11 }
+    }
+    name.len()
+}
+
+/// Adds a type and the ones it is made of.
+priv fn reach_type(mut r: Reached, types: Map<str, str>, name: str) {
+    if r.types.contains(name) { return }
+    let .Some(line) = types.get_view(name) else { return }
+    r.types.insert(name.clone())
+    let bytes: [u8] = line
+    let at = name.len() + 1
+    while at < bytes.len() {
+        at = std.bytes.find_byte(bytes, at, bytes.len(), '%')
+        if at == bytes.len() { break }
+        let to = name_end(bytes, at + 1)
+        reach_type(mut r, types, sbpf.text(bytes[at + 1..to]))
+        at = to
+    }
+    r.type_lines.push_bytes(bytes)
+    r.type_lines.push_byte('\n')
+}

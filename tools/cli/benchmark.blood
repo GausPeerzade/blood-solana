@@ -160,11 +160,12 @@ pub fn benchmark(args: Vec<str>) needs { Machine, std.os.Libc, std.tasks.Tasks }
     defer Vm.close(move vm)
     let keys = Keys.new()
     let rows: Vec<Row> = []
-    for g in groups {
-        if args.len() > 0 && !args.contains(g.name) { continue }
+    let wanted = [g.clone() for g in groups if args.len() == 0 || args.contains(g.name)]
+    let built = build_named(tools, mut vm, root, blood_programs(wanted))?
+    for g in wanted {
         let cases = load_cases("$root/${g.cases}")?
         for i in g.implementations {
-            let row = measure(tools, mut vm, mut keys, root, g, i, cases) catch {
+            let row = measure(tools, built, mut vm, mut keys, root, g, i, cases) catch {
                 e => fail sbpf.Error { message: "${g.name} (${i.label}): ${e.message}" }
             }
             for m in row.measured {
@@ -212,7 +213,10 @@ priv fn check(tools: sbpf.Toolchain, root: str, groups: Vec<Group>) needs { Mach
         fail sbpf.Error { message: "bench/results/RESULTS.md is not the table of results.json. Both are written by `blood-solana benchmark`" }
     }
     let helper = helper_path()
-    let reports = std.tasks.par_map_dynamic(groups, 1, { g => try check_group(tools, helper, root, g, published) })
+    let vm = Vm.open(helper)?
+    defer Vm.close(move vm)
+    let built = build_named(tools, mut vm, root, blood_programs(groups))?
+    let reports = std.tasks.par_map_dynamic(groups, 1, { g => try check_group(built, helper, root, g, published) })
     let stale: Vec<str> = []
     for r in reports {
         match r {
@@ -261,7 +265,7 @@ priv fn Report.compare(mut r: Report, group: str, what: str, now: u64, published
     if !same { r.stale.push("$group $what") }
 }
 
-priv fn check_group(tools: sbpf.Toolchain, helper: str, root: str, g: Group, published: Vec<Row>) -> Report needs { std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
+priv fn check_group(built: Map<str, Vec<u8>>, helper: str, root: str, g: Group, published: Vec<Row>) -> Report needs { std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
     let report = Report {}
     let cases: Vec<Case> = []
     for c in load_cases("$root/${g.cases}")? {
@@ -272,7 +276,7 @@ priv fn check_group(tools: sbpf.Toolchain, helper: str, root: str, g: Group, pub
     let keys = Keys.new()
     for i in g.implementations {
         let .Some(name) = i.blood else { continue }
-        let bytes = build_one(tools, mut vm, root, name, "$root/build", sbpf.retarget.Options {})?.bytes
+        let bytes = built.get_cloned(name) ?? fail sbpf.Error { message: "$name was not built" }
         let row = for r in published {
             if r.group == g.name && r.label == i.label { break Option<Row>.Some(r.clone()) }
         } else { Option<Row>.None }
@@ -298,11 +302,18 @@ priv fn check_group(tools: sbpf.Toolchain, helper: str, root: str, g: Group, pub
     report
 }
 
-/// The program of one implementation, without what the loader ignores.
-priv fn build_implementation(tools: sbpf.Toolchain, mut vm: Vm, root: str, i: Implementation) -> Vec<u8> needs { Machine } fails { sbpf.Error } {
+/// The Blood programs that `groups` measure.
+pub fn blood_programs(groups: Vec<Group>) -> Vec<str> {
+    let names: Vec<str> = []
+    for g in groups { for i in g.implementations { if i.cargo.is_none() && i.blood is .Some(name) && !names.contains(name) { names.push(name.clone()) } } }
+    names
+}
+
+/// The program of one implementation, without what the loader ignores. The Blood ones are in `built`.
+priv fn build_implementation(tools: sbpf.Toolchain, built: Map<str, Vec<u8>>, root: str, i: Implementation) -> Vec<u8> needs { Machine } fails { sbpf.Error } {
     if i.before is .Some(script) { run_script(root, script)? }
     if i.blood is .Some(name) && i.cargo.is_none() {
-        build_one(tools, mut vm, root, name, "$root/build", sbpf.retarget.Options {})?.bytes
+        built.get_cloned(name) ?? fail sbpf.Error { message: "$name was not built" }
     } else if i.cargo is .Some(folder) && i.blood.is_none() {
         let target = "$root/$folder/target"
         cargo(tools, root, "$root/$folder", i, target)?
@@ -312,8 +323,8 @@ priv fn build_implementation(tools: sbpf.Toolchain, mut vm: Vm, root: str, i: Im
     }
 }
 
-priv fn measure(tools: sbpf.Toolchain, mut vm: Vm, mut keys: Keys, root: str, g: Group, i: Implementation, cases: Vec<Case>) -> Row needs { Machine } fails { sbpf.Error } {
-    let bytes = build_implementation(tools, mut vm, root, i)?
+priv fn measure(tools: sbpf.Toolchain, built: Map<str, Vec<u8>>, mut vm: Vm, mut keys: Keys, root: str, g: Group, i: Implementation, cases: Vec<Case>) -> Row needs { Machine, std.tasks.Tasks } fails { sbpf.Error } {
+    let bytes = build_implementation(tools, built, root, i)?
     for d in i.differs {
         for c in cases {
             if c.name == d.name { break }
@@ -408,13 +419,13 @@ priv fn median_rebuild(source: str, build: () -> () fails E) -> u64 needs { std.
     times[REBUILDS / 2]
 }
 
-priv fn rebuild_blood(tools: sbpf.Toolchain, mut vm: Vm, root: str, name: str) -> u64 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
+priv fn rebuild_blood(tools: sbpf.Toolchain, mut vm: Vm, root: str, name: str) -> u64 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { sbpf.Error } {
     let top = "$root/build/rebuild-${std.sys.Process.pid()}"
     defer remove_quietly(top)
     copy_sources("$root/programs/blood/$name", "$top/programs/$name")?
     copy_sources("$root/sdk", "$top/sdk")?
     sbpf.write("$top/workspace.blood", workspace_file("programs/$name"))?
-    median_rebuild("$top/programs/$name/$name.blood", { => { let _ = build_one(tools, mut vm, top, name, "$top/build", sbpf.retarget.Options {})? } })?
+    median_rebuild("$top/programs/$name/$name.blood", { => { let _ = build_named(tools, mut vm, top, [name.clone()])? } })?
 }
 
 priv fn rebuild_cargo(tools: sbpf.Toolchain, root: str, folder: str, i: Implementation) -> u64 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
@@ -452,7 +463,8 @@ priv fn without_folders(root: str, target: str) -> str needs { std.sys.Env } {
     "target.$target.rustflags=['--remap-path-prefix=$root=', '--remap-path-prefix=$sources=']"
 }
 
-priv fn cargo(tools: sbpf.Toolchain, root: str, folder: str, i: Implementation, target: str) needs { std.sys.Env, std.sys.Process } fails { sbpf.Error } {
+priv fn cargo(tools: sbpf.Toolchain, root: str, folder: str, i: Implementation, target: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
+    if !is_file("${tools.rust}/rustc") { fail sbpf.Error { message: "Solana's Rust, which builds the programs to compare with, is missing: run scripts/setup.sh --with-rust" } }
     let ran = sbpf.run(sbpf.Job {
         argv: ["cargo", "build", "--config", without_folders(root, i.target), "--release", "--locked", "--target", i.target.clone(), "--features", std.text.join(i.features, ",")]
         folder: folder.clone()

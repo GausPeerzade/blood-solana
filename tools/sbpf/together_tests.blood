@@ -1,0 +1,53 @@
+namespace sbpf
+
+priv fn source(path: str, text: str) -> Source { Source { path: path.clone(), bytes: std.bytes.of_str(text) } }
+
+priv fn package(name: str) -> Source { source("programs/$name/package.blood", "Package { name: \"$name\", ffi: Ffi { symbols: [\"entrypoint\", \"sol_*\"] } }") }
+
+const PROGRAM: str = "namespace a\n\n@export(\"entrypoint\")\npub fn start(input: u64, ix: u64) -> u64 { 0 }\n\npub fn main() -> u8 { start(0, 0).to_u8() }\n"
+
+priv fn why(sources: Vec<Source>) -> str {
+    try {
+        let _ = with_exports(sources, [("a", "programs/a")])?
+        "fine"
+    } catch { e => e.message }
+}
+
+test "programs get exports of their own" {
+    let others = [source("workspace.blood", "Workspace {}"), source("sdk/vm.blood", "namespace solana")]
+    let files = with_exports([others[0].clone(), others[1].clone(), package("a"), source("programs/a/a.blood", PROGRAM), package("ab"), source("programs/ab/src/x.blood", PROGRAM.replace("namespace a", "namespace ab.x"))], [("a", "programs/a"), ("ab", "programs/ab")])?
+    assert files.len() == 8
+    assert files[0].bytes == others[0].bytes && files[1].bytes == others[1].bytes
+    assert text(files[2].bytes).contains("symbols: [\"entrypoint_a\", \"together_a\", \"sol_*\"]")
+    assert text(files[3].bytes) == PROGRAM.replace("\"entrypoint\"", "\"entrypoint_a\"")
+    assert files[6].path == "programs/a/blood_solana_together.blood"
+    assert text(files[6].bytes) == "namespace blood_solana_together.a\n\n@export(\"together_a\")\npub fn call(input: u64, ix: u64) -> u64 { a.start(input, ix) }\n"
+    assert files[7].path == "programs/ab/src/blood_solana_together.blood"
+    assert text(files[7].bytes).contains("{ ab.x.start(input, ix) }")
+}
+
+test "a program that is written in another way is built alone" {
+    let refused = "a does not declare its entrypoint in the usual way"
+    assert why([package("a"), source("programs/a/a.blood", PROGRAM)]) == "fine"
+    assert why([package("a")]) == refused
+    assert why([package("a"), source("programs/a/a.blood", PROGRAM), source("programs/a/b.blood", PROGRAM)]) == refused
+    assert why([package("a"), source("programs/a/a.blood", "$PROGRAM$PROGRAM")]) == refused
+    assert why([package("a"), source("programs/a/a.blood", PROGRAM.replace("pub fn start", "fn start"))]) == refused
+    assert why([source("programs/a/package.blood", "Package {}"), source("programs/a/a.blood", PROGRAM)]) == refused
+}
+
+test "stands in for clang" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.Fs.write("shard.ll", std.bytes.of_str("define"))?
+        as_clang(["--version"])?
+        as_clang(["-O2", "-c", "-o", "one.o", "--", "shard.ll"])?
+        assert std.sys.Fs.read_text("one.o")? == "define"
+        std.sys.Fs.write("two.o", std.bytes.of_str("12\n\n"))?
+        std.sys.Fs.write("list.rsp", std.bytes.of_str("one.o\n-lm\ntwo.o\n"))?
+        as_clang(["@list.rsp", "-o", "out", "-shared"])?
+        assert linked_shards(read("out")?)? == [read("one.o")?, read("two.o")?]
+        for bad in ["6", "6\nshort", "x\ndefine", "6\ndefine7\ndefine"] { assert (try linked_shards(std.bytes.of_str(bad))).is_err() }
+        assert (try as_clang(["-dumpmachine"])).is_err()
+        assert (try as_clang(["-o", "out", "-shared"])).is_err()
+    }
+}

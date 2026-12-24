@@ -1,0 +1,72 @@
+namespace blood_solana
+
+priv fn put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(std.path.parent(path) ?? "")?
+    std.sys.Fs.write(path, std.bytes.of_str(text))?
+}
+
+/// What program `a` of the workspace `w` is made from, if that can be told.
+priv fn key(null_checks: bool) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let tools = sbpf.Toolchain { blood: "t/blood", clang: "t/clang", own: "t/own", lld: "t/lld", rust: "", width: 1, blood_env: std.sys.EnvMap.empty(), keep_ir: false }
+    let sources = Sources.read(tools, "w", sbpf.retarget.Options { null_checks })
+    if sources is .Some(s) { s.key(Program { name: "a", folder: "w/programs/a" }) } else { .None }
+}
+
+test "a program is built again when anything it is made from changed" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        for tool in ["blood", "clang", "own", "lld"] { put("t/$tool", tool)? }
+        put("w/workspace.blood", "Workspace {}")?
+        put("w/sdk/package.blood", "Package { name: \"solana\", deps: [Dep { name: \"base\" }] }")?
+        put("w/sdk/vm.blood", "one")?
+        put("w/libs/base/package.blood", "Package { name: \"base\" }")?
+        put("w/libs/base/x/base.blood", "one")?
+        put("w/programs/a/package.blood", "Package { name: \"a\", deps: [Dep { name: \"solana\" }] }")?
+        put("w/programs/a/a.blood", "one")?
+        put("w/programs/b/package.blood", "Package { name: \"b\" }")?
+        put("w/programs/b/b.blood", "one")?
+        let last = key(false) ?? ""
+        assert last.len() == 64 && key(false) == .Some(last.clone())
+        assert key(true) != .Some(last.clone())
+        // Another program, tests' cases, and what tools leave.
+        for path in ["w/programs/b/b.blood", "w/programs/a/cases.toml", "w/build/x.blood", "w/target/x.blood", "w/.blood/x.blood", "w/programs/a/node_modules/x.blood"] {
+            put(path, "two")?
+            assert key(false) == .Some(last.clone())
+        }
+        for path in ["w/programs/a/a.blood", "w/programs/a/new.blood", "w/programs/a/deep/new.blood", "w/programs/a/package.lock", "w/sdk/vm.blood", "w/libs/base/x/base.blood", "w/workspace.blood", "w/else.blood", "t/blood", "t/clang", "t/own", "t/lld"] {
+            put(path, "changed")?
+            let now = key(false) ?? ""
+            assert now != "" && now != last
+            last = now
+        }
+        std.sys.Fs.remove("w/programs/a/new.blood")?
+        assert key(false) != .Some(last.clone())
+    }
+}
+
+test "what cannot be followed is always built" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        for tool in ["blood", "clang", "own", "lld"] { put("t/$tool", tool)? }
+        put("w/workspace.blood", "Workspace {}")?
+        put("w/programs/a/package.blood", "Package { name: \"a\" }")?
+        assert key(false).is_some()
+        put("w/workspace.blood", "Workspace { members: [\"../else\"] }")?
+        assert key(false).is_none()
+        put("w/workspace.blood", "Workspace {}")?
+        put("w/programs/a/package.blood", "Package { name: \"a\", src: \"../else\" }")?
+        assert key(false).is_none()
+        put("w/programs/a/package.blood", "Package { name: \"a\" }")?
+        std.sys.Fs.remove("t/lld")?
+        assert key(false).is_none()
+    }
+}
+
+test "a program is kept only as it was built" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("build")?
+        assert kept("build", "a", "k").is_none()
+        // The digest matches, but it is no program.
+        put("build/a.so", "x")?
+        put(note_path("build", "a"), "k ${digest(std.bytes.of_str("x"))} 0\n")?
+        assert kept("build", "a", "k").is_none()
+    }
+}

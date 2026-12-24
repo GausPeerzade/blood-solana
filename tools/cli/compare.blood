@@ -27,7 +27,7 @@ priv fn read_search(args: Vec<str>) -> Search fails { sbpf.Error } {
     s
 }
 
-pub fn compare(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error } {
+pub fn compare(args: Vec<str>) needs { Machine, std.os.Libc, std.tasks.Tasks } fails { sbpf.Error } {
     let search = read_search(args)?
     let root = root()?
     let tools = compilers()?
@@ -39,15 +39,16 @@ pub fn compare(args: Vec<str>) needs { Machine, std.os.Libc } fails { sbpf.Error
     defer Vm.close(move vm)
     let keys = Keys.new()
     let wrong: Vec<str> = []
-    for g in groups {
-        if search.groups.len() > 0 && !search.groups.contains(g.name) { continue }
+    let wanted = [g.clone() for g in groups if search.groups.len() == 0 || search.groups.contains(g.name)]
+    let built = build_named(tools, mut vm, root, blood_programs(wanted))?
+    for g in wanted {
         let labels: Vec<str> = []
         let programs: Vec<Vec<u8>> = []
         for i in g.implementations {
             // It answers some cases in its own way, and the benchmark says which. Random ones would find those again.
             if i.differs.len() > 0 || i.not_compared is .Some(_) { continue }
             labels.push(i.label.clone())
-            programs.push(build_implementation(tools, mut vm, root, i) catch { e => fail sbpf.Error { message: "${g.name} (${i.label}): ${e.message}" } })
+            programs.push(build_implementation(tools, built, root, i) catch { e => fail sbpf.Error { message: "${g.name} (${i.label}): ${e.message}" } })
         }
         if programs.len() < 2 { fail sbpf.Error { message: "${g.name} has nothing to compare" } }
         let cases = load_cases("$root/${g.cases}")?

@@ -1,0 +1,188 @@
+/// Which programs have to be built. One whose sources, compilers and options are the ones it was last built with is not built again.
+namespace blood_solana
+
+/// The programs a command wants, and how far they are.
+pub struct Making {
+    priv tools: sbpf.Toolchain, priv root: str, priv options: sbpf.retarget.Options, priv programs: Vec<Program>
+    /// What each program is made from, or nothing if that cannot be told.
+    priv keys: Vec<Option<str>>
+    /// The programs that have to be built, by their place in `programs`, and the first of them that was not yet.
+    priv stale: Vec<u64>, priv next: u64
+    priv sources: Option<Sources>
+    priv how: sbpf.Compile
+    priv built: Map<u64, std.Result<sbpf.Build, sbpf.Error>>
+}
+
+pub fn Making.new(tools: sbpf.Toolchain, root: str, programs: [Program], options: sbpf.retarget.Options) -> Making needs { std.sys.Env, std.sys.Fs } {
+    let m = Making { tools: tools.clone(), root: root.clone(), options, programs: programs.to_vec(), keys: [], stale: [], next: 0, sources: Sources.read(tools, root, options), how: .Alone, built: Map.new() }
+    for i in 0..programs.len() {
+        let key: Option<str> = if m.sources is .Some(s) { s.key(programs[i]) } else { .None }
+        if key is .Some(k) && kept("$root/build", programs[i].name, k) is .Some(b) { m.built.insert(i, .Ok(b)) } else { m.stale.push(i) }
+        m.keys.push(key)
+    }
+    m
+}
+
+/// Builds the first programs that have to be, if there are any.
+pub fn Making.start(mut m: Making) needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks } { if m.stale.len() > 0 { let _ = try m.program(m.stale[0]) } }
+
+/// Program number `n`. If it has to be built, so are the next ones that do, as many as there are processors: one build runs
+/// Blood and then the linker alone for most of its time, so several together finish sooner.
+pub fn Making.program(mut m: Making, n: u64) -> sbpf.Build needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { sbpf.Error } {
+    while m.next < m.stale.len() && !m.built.contains(n) {
+        if m.next == 0 { m.how = m.compile() }
+        let how = m.how
+        let some = m.stale.slice(m.next, std.num.min(m.next + m.tools.width, m.stale.len()))
+        let tools = m.tools.clone()
+        let options = m.options
+        let out = "${m.root}/build"
+        let root = m.root.clone()
+        let jobs: Vec<(str, Option<str>)> = [(m.programs[i].name.clone(), m.keys[i].clone()) for i in some]
+        let answers = std.tasks.par_map_dynamic(jobs, 1, { job => try build_and_keep(tools, root, job.0, out, options, how, job.1) })
+        for i in 0..some.len() { m.built.insert(some[i], answers[i].clone()) }
+        m.next += some.len()
+    }
+    match m.built.get_cloned(n) {
+        .Some(.Ok(b)) => b
+        .Some(.Err(e)) => fail sbpf.Error { message: "${m.programs[n].name}: ${e.message}" }
+        .None => fail sbpf.Error { message: "${m.programs[n].name} was not built" }
+    }
+}
+
+/// How to compile the programs that have to be built. The store in `build` keeps what helps to build one program again, and only one build
+/// at a time may use it.
+priv fn Making.compile(m: Making) -> sbpf.Compile needs { std.sys.Fs, std.sys.Process } {
+    if m.stale.len() == 1 { return .Again }
+    let .Some(s) = m.sources else { return .Alone }
+    let prefix = m.root.len() + 1
+    let all: Vec<sbpf.Source> = [sbpf.Source { path: f.path[prefix..].clone(), bytes: f.bytes.clone() } for f in s.common]
+    for p in s.packages { for f in p.files { all.push(sbpf.Source { path: f.path[prefix..].clone(), bytes: f.bytes.clone() }) } }
+    let programs: Vec<(str, str)> = [(m.programs[i].name.clone(), m.programs[i].folder[prefix..].clone()) for i in m.stale]
+    let together = sbpf.Together.compile(m.tools, all, programs, "${m.root}/build", m.options) catch { sbpf.Error { .. } => return .Alone }
+    .Before(together)
+}
+
+priv fn build_and_keep(tools: sbpf.Toolchain, root: str, name: str, out: str, options: sbpf.retarget.Options, how: sbpf.Compile, key: Option<str>) -> sbpf.Build needs { std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
+    let b = sbpf.build(tools, root, name, out, options, how)?
+    // Without the note the program is built again next time, no more.
+    if key is .Some(k) { let _ = try sbpf.write(note_path(out, name), std.bytes.of_str("$k ${digest(b.bytes)} ${b.largest_frame}\n")) }
+    b
+}
+
+priv fn note_path(out: str, name: str) -> str { "$out/.$name.made-from" }
+
+/// The program in `out`, if it is the one that was built from `key`.
+priv fn kept(out: str, name: str, key: str) -> Option<sbpf.Build> needs { std.sys.Fs } {
+    try {
+        let words = read_utf8(note_path(out, name))?.trim().split(" ")
+        if words.len() != 3 || words[0] != key { return .None }
+        let path = "$out/$name.so"
+        let bytes = sbpf.read(path)?
+        if digest(bytes) != words[1] { return .None }
+        let largest_frame = std.text.parse_u64(words[2])?
+        let image = sbpf.elf.inspect(bytes)?
+        .Some(sbpf.Build { path, bytes, image, largest_frame })
+    } catch { _ => .None }
+}
+
+priv fn digest(bytes: [u8]) -> str {
+    let out = std.bytes.Bytes.new()
+    for b in std.crypto.sha256(bytes) { out.push_hex(b.to_u64(), 2, .Lower) }
+    out.to_str() ?? ""
+}
+
+/// The source files of a workspace, by package.
+struct Sources {
+    /// The tools and the options.
+    with: std.bytes.Bytes
+    /// The workspace's own file, and every other that is in no package.
+    common: Vec<sbpf.Source>
+    packages: Vec<Package>
+}
+
+struct Package { name: str, folder: str, manifest: str, files: Vec<sbpf.Source> }
+
+/// Reads the sources, or nothing where something is unusual: a file that cannot be read, or a workspace that reaches outside of its
+/// folder.
+fn Sources.read(tools: sbpf.Toolchain, root: str, options: sbpf.retarget.Options) -> Option<Sources> needs { std.sys.Env, std.sys.Fs } {
+    let s = Sources { with: std.bytes.Bytes.new(), common: [], packages: [] }
+    try {
+        s.with.push_str("$VERSION ${options.null_checks}\n")
+        // Not what is in them, which would take longer than the rest: when they were written, and their size.
+        for path in [tools.own.clone(), tools.blood.clone(), tools.clang.clone(), tools.lld.clone()] {
+            let is = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) catch { e => fail sbpf.Error.io(path, e) }
+            s.with.push_str("$path ${is.len} ${is.modified.ns}\n")
+        }
+        for name in ["BLOOD_STD_STORE", "BLOOD_CPU", "BLOOD_LTO", "BLOOD_NO_LTO", "BLOOD_RT"] { s.with.push_str("$name=${std.sys.Env.var(name) ?? ""}\n") }
+        if read_utf8("$root/workspace.blood")?.contains("..") { return .None }
+        s.folder(root, .None, true)?
+    } catch { sbpf.Error { .. } => return .None }
+    .Some(s)
+}
+
+/// Adds the files in `folder`, which is inside package number `of`.
+priv fn Sources.folder(mut s: Sources, folder: str, of: Option<u64>, top: bool) needs { std.sys.Fs } fails { sbpf.Error } {
+    let entries = std.sys.Fs.list(folder) catch { e => fail sbpf.Error.io(folder, e) }
+    entries.sort_by { a, b => std.text.cmp(a.name, b.name) }
+    let of = of
+    for e in entries {
+        if e.name != "package.blood" { continue }
+        let manifest = read_utf8("$folder/package.blood")?
+        if manifest.contains("..") { fail sbpf.Error { message: "a package with files elsewhere" } }
+        s.packages.push(Package { name: std.path.file_name(folder) ?? "", folder: folder.clone(), manifest, files: [] })
+        of = .Some(s.packages.len() - 1)
+    }
+    for e in entries {
+        let name = e.name
+        let path = "$folder/$name"
+        // `.blood` is Blood's store.
+        if name.starts_with(".") { continue }
+        if name.ends_with(".blood") || name.ends_with(".lock") {
+            let source = sbpf.Source { path: path.clone(), bytes: sbpf.read(path)? }
+            if of is .Some(i) { s.packages[i].files.push(source) } else { s.common.push(source) }
+        } else if name != "node_modules" && !(top && holds_no_sources(name)) {
+            match e.kind {
+                .Dir => s.folder(path, of, false)?
+                .Symlink => fail sbpf.Error { message: "a link, which can lead anywhere" }
+                _ => ()
+            }
+        }
+    }
+}
+
+/// Whether a folder at the top of the workspace is known to hold none.
+priv fn holds_no_sources(name: str) -> bool { name == "build" || name == "target" }
+
+/// A digest of everything `program` is made from. A package that its `package.blood` could mean by any word in it counts, and so do those
+/// that that one could mean. Blood refuses to use a package that is not listed there.
+fn Sources.key(s: Sources, program: Program) -> Option<str> {
+    let used: Vec<u64> = []
+    for i in 0..s.packages.len() { if s.packages[i].folder == program.folder { used.push(i) } }
+    if used.len() != 1 { return .None }
+    let next: u64 = 0
+    while next < used.len() {
+        let manifest = s.packages[used[next]].manifest.clone()
+        next += 1
+        for i in 0..s.packages.len() {
+            if !used.contains(i) && s.packages[i].is_named_in(manifest) { used.push(i) }
+        }
+    }
+    used.sort()
+    let all = std.bytes.Bytes.new()
+    all.push_bytes(s.with)
+    add(mut all, s.common)
+    for i in used { add(mut all, s.packages[i].files) }
+    .Some(digest(all))
+}
+
+priv fn Package.is_named_in(p: Package, manifest: str) -> bool {
+    for word in manifest.split("\"") { if word == p.name || p.manifest.contains("name: \"$word\"") { return true } }
+    false
+}
+
+priv fn add(mut to: std.bytes.Bytes, files: [sbpf.Source]) {
+    for f in files {
+        to.push_str("${f.path} ${f.bytes.len()}\n")
+        to.push_bytes(f.bytes)
+    }
+}

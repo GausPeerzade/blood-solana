@@ -1,0 +1,85 @@
+/// Several programs of a workspace compiled at once. Most of what Blood reads for a program is the SDK, and here it does that once for all.
+///
+/// Blood 0.0.19 makes one image at a time. A library can export more than one function, but not two of the same name,
+/// and all have to be in one package or under one namespace. So this compiles a copy of the workspace, in which each program's `entrypoint` has a name
+/// of its own, and gets a file more: under `NAMESPACE`, with an export that calls it. The programs stay packages of their own, with their
+/// own rules on what they may use. From the library's IR `sbpf.merge` takes each program without that export, and what it gets
+/// is what it gets from a build of the program alone.
+///
+/// Where this does not work, whatever the reason, the programs are built one at a time, and that says what is wrong with them.
+namespace sbpf
+
+/// A file of the workspace, by its path from there.
+pub struct Source { pub path: str, pub bytes: Vec<u8> }
+
+pub struct Together { priv shards: sbpf.merge.Shards }
+
+const NAMESPACE: str = "blood_solana_together"
+
+/// Compiles the programs, each a name and its package's folder from the root of the workspace.
+pub fn Together.compile(tools: Toolchain, sources: Vec<Source>, programs: Vec<(str, str)>, out: str, options: sbpf.retarget.Options) -> Together needs { std.sys.Fs, std.sys.Process } fails { Error } {
+    std.sys.Fs.make_dir_all(out) catch { e => fail Error.io(out, e) }
+    let work = work_folder(out, "all")?
+    defer {
+        if !tools.keep_ir { let _ = try std.sys.Fs.remove_tree(work) }
+    }
+    let files = with_exports(sources, programs)?
+    let made: Set<str> = Set.new()
+    for f in files {
+        let path = "$work/workspace/${f.path}"
+        let folder = std.path.parent(path) ?? work
+        if !made.contains(folder) {
+            std.sys.Fs.make_dir_all(folder) catch { e => fail Error.io(folder, e) }
+            made.insert(folder)
+        }
+        write(path, f.bytes)?
+    }
+    let library = "$work/library"
+    let args: Vec<str> = ["--db", "$work/store", "build", "--release", "--target", "linux-arm64", "--emit", "cdylib", "-o", library.clone(), NAMESPACE.clone()]
+    let shards = compile_as_clang(tools, "$work/workspace", "the workspace", args, library)?
+    Together { shards: shards_of(shards, options)? }
+}
+
+fn Together.module(t: Together, name: str) -> std.bytes.Bytes fails { Error } { t.shards.module(own_name(name))? }
+
+/// What the program's `entrypoint` is called in the copy.
+priv fn own_name(name: str) -> str { "entrypoint_$name" }
+
+const EXPORT: str = "@export(\"entrypoint\")"
+
+/// The sources, changed as the top of this file says.
+fn with_exports(sources: Vec<Source>, programs: Vec<(str, str)>) -> Vec<Source> fails { Error } {
+    let files = sources.clone()
+    for (name, folder) in programs {
+        let exports: Vec<u64> = []
+        for i in 0..files.len() {
+            if !files[i].path.starts_with("$folder/") { continue }
+            let text = sbpf.text(files[i].bytes)
+            if files[i].path == "$folder/package.blood" {
+                // Which C symbols the package may define.
+                if text.split("\"entrypoint\"").len() != 2 { fail unusual(name) }
+                files[i].bytes = std.bytes.of_str(text.replace("\"entrypoint\"", "\"${own_name(name)}\", \"${called(name)}\""))
+            } else if text.contains(EXPORT) {
+                exports.push(i)
+            }
+        }
+        if exports.len() != 1 { fail unusual(name) }
+        let i = exports[0]
+        let text = sbpf.text(files[i].bytes)
+        let parts = text.split(EXPORT)
+        if parts.len() != 2 { fail unusual(name) }
+        // `pub fn NAME(`, right after it.
+        let words = parts[1].trim().split("(")[0].split(" ")
+        if words.len() != 3 || words[0] != "pub" || words[1] != "fn" { fail unusual(name) }
+        let namespaces = [line[10..].trim() for line in text.lines() if line.starts_with("namespace ")]
+        if namespaces.len() != 1 { fail unusual(name) }
+        files[i].bytes = std.bytes.of_str(text.replace(EXPORT, "@export(\"${own_name(name)}\")"))
+        let more = "namespace $NAMESPACE.$name\n\n@export(\"${called(name)}\")\npub fn call(input: u64, ix: u64) -> u64 { ${namespaces[0]}.${words[2]}(input, ix) }\n"
+        files.push(Source { path: "${std.path.parent(files[i].path) ?? folder}/$NAMESPACE.blood", bytes: std.bytes.of_str(more) })
+    }
+    files
+}
+
+priv fn called(name: str) -> str { "together_$name" }
+
+priv fn unusual(name: str) -> Error { Error { message: "$name does not declare its entrypoint in the usual way" } }

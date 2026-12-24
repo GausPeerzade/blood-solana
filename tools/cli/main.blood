@@ -30,6 +30,9 @@ pub bundle Machine = { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemFs, 
 pub fn main() -> u8 {
     provide { Machine, std.os.Libc, std.tasks.PoolTasks } {
         let args = std.os.args()
+        if std.sys.Env.var(sbpf.AS_CLANG).is_some() {
+            return try { sbpf.as_clang(args)?; 0 } catch { e => { std.sys.Stdio.eprintln("blood-solana, as clang: ${e.message}"); 1 } }
+        }
         if args.len() == 0 {
             let _ = try std.sys.Stdio.write_err_bytes(USAGE)
             return 2

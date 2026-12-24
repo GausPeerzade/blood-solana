@@ -1,0 +1,55 @@
+/// This tool in the place of clang, for `compile_as_clang`. Blood gives the compiler one shard of LLVM IR at a time, and then all object files
+/// to link. A shard's object file here is its IR, and the executable is all of them, each after a line with its length. Blood keeps the
+/// objects of shards that did not change, but only until the next build, which can be one beside this.
+namespace sbpf
+
+/// Set in the environment of `blood`, and so of what it starts.
+pub const AS_CLANG: str = "BLOOD_SOLANA_AS_CLANG"
+
+/// Does what clang was asked for. Blood 0.0.19 asks in three ways:
+/// - `--version`, for which it wants clang 16 or later. It gets the version of the clang that does the work later.
+/// - `-c OPTIONS -o OBJECT -- SHARD`
+/// - `@FILE -o EXECUTABLE OPTIONS`, where FILE holds the objects, one a line.
+pub fn as_clang(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Error } {
+    if args.len() == 1 && args[0] == "--version" {
+        std.sys.Stdio.write_out("clang version $CLANG_VERSION (blood-solana, which keeps the IR)\n") catch { e => fail Error { message: reason(e.kind) } }
+        return
+    }
+    let out: Option<str> = .None
+    for i in 0..args.len() { if args[i] == "-o" && i + 1 < args.len() { out = .Some(args[i + 1].clone()) } }
+    let .Some(to) = out else { fail Error { message: "this version of Blood asks clang for something new: ${std.text.join(args, " ")}" } }
+    if args.contains("-c") {
+        write(to, read(args[args.len() - 1])?)?
+        return
+    }
+    let objects = std.bytes.Bytes.new()
+    for a in args {
+        if a.starts_with("@") {
+            for line in text(read(a[1..].clone())?).lines() { if line.ends_with(".o") { put_object(mut objects, line)? } }
+        } else if a.ends_with(".o") { put_object(mut objects, a)? }
+    }
+    if objects.len() == 0 { fail Error { message: "Blood linked no objects: ${std.text.join(args, " ")}" } }
+    write(to, objects)?
+}
+
+priv fn put_object(mut out: std.bytes.Bytes, path: str) needs { std.sys.Fs } fails { Error } {
+    let ir = read(path)?
+    out.push_str("${ir.len()}\n")
+    out.push_bytes(ir)
+}
+
+/// The shards in what `as_clang` linked.
+fn linked_shards(all: [u8]) -> Vec<Vec<u8>> fails { Error } {
+    let shards: Vec<Vec<u8>> = []
+    let at: u64 = 0
+    while at < all.len() {
+        let line = std.bytes.find_byte(all, at, all.len(), '\n')
+        let len = std.text.parse_u64(text(all[at..line])) catch { std.Malformed { .. } | std.Overflow { .. } => fail not_linked() }
+        if line == all.len() || len > all.len() - line - 1 { fail not_linked() }
+        shards.push(all[line + 1..line + 1 + len].to_vec())
+        at = line + 1 + len
+    }
+    shards
+}
+
+priv fn not_linked() -> Error { Error { message: "Blood ${BLOOD_VERSION} did not link with this tool" } }
