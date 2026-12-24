@@ -27,6 +27,13 @@ pub struct Fine {
     amount: u64
 }
 
+// An account can be named before its own place.
+@derive(solana.Check)
+pub struct Later {
+    @solana.Check(owner: "who") held: solana.Account
+    who: solana.Account
+}
+
 // Kinds tell layouts of one size apart, and so do sizes.
 @derive(solana.Layout) pub struct Plain33 { a: u8, owner: solana.AddressRef }
 @derive(solana.Layout) pub struct Other33 { owner: solana.AddressRef, a: u8 }

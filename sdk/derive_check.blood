@@ -323,6 +323,18 @@ priv fn address_lit(mut b: std.meta.Builder, s: std.meta.Schema, address: Addres
 
 priv fn account_of(mut b: std.meta.Builder, slot: Slot) -> std.meta.Expr { std.meta.local(mut b, "account_".concat(slot.name)) }
 
+/// Takes the account in place `i` out of the accounts' table, where nothing before needed it. All of them at the
+/// start would fill the few registers, and most would be stored again.
+priv fn take_account(mut b: std.meta.Builder, mut steps: Vec<std.meta.Step>, s: std.meta.Schema, d: Declared, i: u64, mut taken: Vec<bool>) fails { std.meta.Refused } {
+    if taken[i] { return }
+    taken[i] = true
+    let table = std.meta.local(mut b, "accounts")
+    let place = std.meta.u64_lit(mut b, i)
+    let get = call(mut b, s, "solana.AccountTable.get", [table, place])?
+    let ty = used_ty(mut b, s, "solana.Account")?
+    let _ = bind(mut b, mut steps, "account_".concat(d.slots[i].name), ty, get)
+}
+
 /// The field's own value, once its type was checked.
 priv fn value_of(mut b: std.meta.Builder, slot: Slot) -> std.meta.Expr {
     std.meta.local(mut b, (if slot.role == .Plain { "account_" } else { "checked_" }).concat(slot.name))
@@ -462,12 +474,7 @@ priv fn load_body(mut b: std.meta.Builder, s: std.meta.Schema, d: Declared, cont
             let table = call(mut b, s, "solana.Context.table", [context, count])?
             quote { $table? }
         }
-        let table = bind(mut b, mut steps, "accounts", table_ty, table)
-        for i in 0..n {
-            let place = std.meta.u64_lit(mut b, i)
-            let get = call(mut b, s, "solana.AccountTable.get", [table, place])?
-            let _ = bind(mut b, mut steps, "account_".concat(d.slots[i].name), account_ty, get)
-        }
+        let _ = bind(mut b, mut steps, "accounts", table_ty, table)
     } else {
         if n == 1 {
             let first = call(mut b, s, "solana.Context.first", [context])?
@@ -481,8 +488,10 @@ priv fn load_body(mut b: std.meta.Builder, s: std.meta.Schema, d: Declared, cont
     }
 
     // 2. Each account alone.
+    let taken: Vec<bool> = [n == 1 for _ in 0..n]
     for i in 0..n {
         let slot = d.slots[i].clone()
+        take_account(mut b, mut steps, s, d, i, mut taken)?
         let account = account_of(mut b, slot)
         if slot.signer {
             let signed = call(mut b, s, "solana.Account.is_signer", [account])?
@@ -504,6 +513,7 @@ priv fn load_body(mut b: std.meta.Builder, s: std.meta.Schema, d: Declared, cont
                 .Constant { address, .. } => guard_constant(mut b, mut steps, s, held_by, address, "InvalidAccountOwner")?
                 .Bytes { .. } => fail refused(slot.name, "`owner` is checked before stored bytes can be trusted: name a program")
                 place => {
+                    if place is .AddressOf { slot: other } { take_account(mut b, mut steps, s, d, other, mut taken)? }
                     let owner = place_ref(mut b, s, d, place, context, args)?
                     guard_same(mut b, mut steps, s, held_by, owner, "InvalidAccountOwner")?
                 }
