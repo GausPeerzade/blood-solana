@@ -14,15 +14,15 @@ pub struct Data { priv at: u64, priv len: u64 }
 
 @inline
 @overflow(wrap)
-pub fn Account.is_signer(a: Account) -> bool needs { Vm } { Vm.load_u8(a.at + ACCOUNT_SIGNER) != 0 }
+pub fn Account.is_signer(a: Account) -> bool needs { Vm } { Vm.load_flag(a.at + ACCOUNT_SIGNER) }
 
 @inline
 @overflow(wrap)
-pub fn Account.is_writable(a: Account) -> bool needs { Vm } { Vm.load_u8(a.at + ACCOUNT_WRITABLE) != 0 }
+pub fn Account.is_writable(a: Account) -> bool needs { Vm } { Vm.load_flag(a.at + ACCOUNT_WRITABLE) }
 
 @inline
 @overflow(wrap)
-pub fn Account.is_executable(a: Account) -> bool needs { Vm } { Vm.load_u8(a.at + ACCOUNT_EXECUTABLE) != 0 }
+pub fn Account.is_executable(a: Account) -> bool needs { Vm } { Vm.load_flag(a.at + ACCOUNT_EXECUTABLE) }
 
 @inline
 @overflow(wrap)
@@ -72,13 +72,16 @@ pub fn Account.data_exact(a: Account, len: u64) -> Data needs { Vm } fails { Pro
 }
 
 @inline
+@overflow(wrap)
 pub fn Account.require_signer(a: Account) needs { Vm } fails { ProgramError } {
-    if !a.is_signer() { fail .MissingRequiredSignature }
+    if Vm.load_u8(a.at + ACCOUNT_SIGNER) == 0 { fail .MissingRequiredSignature }
 }
 
 @inline
+@overflow(wrap)
 pub fn Account.require_writable(a: Account) needs { Vm } fails { ProgramError } {
-    if !a.is_writable() { fail .InvalidArgument }
+    // Not `is_writable`: LLVM would make the error's number out of the flag, which takes more.
+    if Vm.load_u8(a.at + ACCOUNT_WRITABLE) == 0 { fail .InvalidArgument }
 }
 
 @inline

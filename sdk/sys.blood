@@ -26,6 +26,9 @@ pub extern service Sys {
     priv fn slot_store_u32(off: u64, value: u32) = "__bls_slot_store_u32";
     priv fn slot_store_u64(off: u64, value: u64) = "__bls_slot_store_u64";
     priv fn slot_store_account(meta: u64, info: u64, account: u64) = "__bls_slot_store_account";
+    /// The flag at an address. LLVM is told that it is 0 or 1, as the loader writes it.
+    priv fn load_flag(at: u64) -> u8 = "__bls_load_flag";
+
     // Which `Invoke` is the newest: see `scratch.blood`.
     priv fn invoke_turn() -> u64 = "__bls_invoke_turn_get";
     priv fn set_invoke_turn(turn: u64) = "__bls_invoke_turn_set";

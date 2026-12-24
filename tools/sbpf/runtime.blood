@@ -230,6 +230,13 @@ define hidden i64 @__bls_derived_marker() alwaysinline nounwind memory(none) {
   ret i64 ptrtoint (ptr @.derived_marker to i64)
 }
 
+; One of an account's three flags. The loader writes each as 0 or 1, and nothing can write them after it.
+define hidden i8 @__bls_load_flag(i64 %at) alwaysinline nounwind {
+  %p = inttoptr i64 %at to ptr
+  %v = load i8, ptr %p, align 1, !range !{i8 0, i8 2}
+  ret i8 %v
+}
+
 ; A call's record of one account: its address in the meta at %meta, and at %info the fields of
 ; `SolAccountInfo` the runtime reads, which end before the flags and the rent epoch. %at is the account's
 ; header. One register steps through the header: the empty asm stops LLVM from computing each address

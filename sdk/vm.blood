@@ -10,6 +10,8 @@ namespace solana
 /// Memory the loader mapped for this instruction: the serialized input and the heap.
 pub service Vm {
     priv fn load_u8(at: u64) -> u8
+    /// One of the three flags in an account's header, which are 0 or 1.
+    priv fn load_flag(at: u64) -> bool
     priv fn load_u16(at: u64) -> u16
     priv fn load_u32(at: u64) -> u32
     priv fn load_u64(at: u64) -> u64
@@ -36,6 +38,7 @@ pub service Vm {
 
 pub layer Vm.Live: Vm needs { std.Unsafe, Sys } {
     fn load_u8(at: u64) -> u8 { std.ffi.Ptr.from_raw<u8>(at).read() }
+    fn load_flag(at: u64) -> bool { Sys.load_flag(at) != 0 }
     fn load_u16(at: u64) -> u16 { std.ffi.Ptr.from_raw<u16>(at).read() }
     fn load_u32(at: u64) -> u32 { std.ffi.Ptr.from_raw<u32>(at).read() }
     fn load_u64(at: u64) -> u64 { std.ffi.Ptr.from_raw<u64>(at).read() }
