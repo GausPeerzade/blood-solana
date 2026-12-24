@@ -66,7 +66,8 @@ wait $! 2>/dev/null || true
 same a
 
 what="with a damaged store"
-find build/.blood -type f -size +0c | while read -r file; do : >"$file"; done
+# Removed first, because Blood links some of them to its own copies elsewhere.
+find build/.blood -type f -size +0c | while read -r file; do rm "$file" && : >"$file"; done
 change programs/a/a.blood 11 12
 same a
 
