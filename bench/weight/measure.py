@@ -97,13 +97,15 @@ def job(name, argv, folder, runs, before=lambda: None):
     # Apart, because looking costs time.
     note(name, ms=round(wall, 1), cpu_ms=round(cpu, 1), largest_mb=round(largest, 1), together_mb=round(once(argv, folder, True)[3], 1), runs=runs)
 
-def edited(path):
-    """Changes what a program does each time, as an author would: one more line of code, with another number."""
+def edited(path, after, amount):
+    """Changes what a program does each time, as an author would: after the line `after`, one more that refuses another number in `amount`."""
     text, n = open(path).read(), [0]
+    assert text.count(f"\n{after}\n") == 1
     def change():
         n[0] += 1
+        line = f"    if {amount} == {987654321000 + n[0]} {{ fail .Custom({7000 + n[0]}) }}"
         with open(path, "w") as f:
-            f.write(f"{text}\npub fn edit_{n[0]}(x: u64) -> u64 {{ x ^ {1000 + n[0]} }}\n")
+            f.write(text.replace(f"\n{after}\n", f"\n{after}\n{line}\n"))
     def restore():
         with open(path, "w") as f:
             f.write(text)
@@ -111,6 +113,8 @@ def edited(path):
 
 command = f"{cache}/bin/blood-solana"
 starter = f"{work}/tally"
+tally = ("fn add(a: Add) needs { solana.Vm } fails { solana.ProgramError } {", "a.amount")
+lending = ("    let (shares, paid) = deposit_shares(b, a.most)?", "shares")
 
 if "setup" in parts:
     real = shutil.which("curl")
@@ -142,15 +146,18 @@ if "run" in parts:
     if not os.path.exists(source):
         source = next(os.path.join(d, "tally.blood") for d, _, files in os.walk(starter) if "tally.blood" in files)
     job("start (help)", [command, "help"], starter, 100)
-    change, restore = edited(source)
-    once([command, "build"], starter)
+    change, restore = edited(source, *tally)
+    def new():
+        for d in ("build", ".blood"):
+            shutil.rmtree(f"{starter}/{d}", ignore_errors=True)
+    job("new project: first test", [command, "test"], starter, 5, new)
     job("new project: build, nothing changed", [command, "build"], starter, 11)
     job("new project: build after an edit", [command, "build"], starter, 11, change)
     job("new project: test after an edit", [command, "test"], starter, 11, change)
     restore()
     job("new project: test, nothing changed", [command, "test"], starter, 11)
     job("new project: verify", [command, "verify", "tally"], starter, 7)
-    change, restore = edited(f"{checkout}/programs/blood/lending_app/lending_app.blood")
+    change, restore = edited(f"{checkout}/programs/blood/lending_app/lending_app.blood", *lending)
     job("lending_app: build after an edit", [command, "build", "lending_app"], checkout, 7, change)
     job("lending_app: test after an edit", [command, "test", "lending_app"], checkout, 5, change)
     restore()
@@ -158,6 +165,10 @@ if "run" in parts:
         for d in ("build", ".blood"):
             shutil.rmtree(f"{checkout}/{d}", ignore_errors=True)
     job("all programs: build from nothing", [command, "build"], checkout, 3, fresh)
+    change, restore = edited(f"{checkout}/programs/blood/starter/starter.blood", *tally)
+    job("all programs: build after an edit of one", [command, "build"], checkout, 3, change)
+    restore()
+    once([command, "build"], checkout)
     job("all programs: build, nothing changed", [command, "build"], checkout, 3)
     job("all programs: test, nothing changed", [command, "test"], checkout, 3)
 
