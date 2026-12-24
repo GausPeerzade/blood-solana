@@ -403,14 +403,13 @@ priv fn copy_sources(from: str, to: str) needs { std.sys.Fs } fails { sbpf.Error
 
 priv fn not_copied(from: str, e: std.sys.IoError) -> sbpf.Error { sbpf.Error { message: "cannot copy $from: ${sbpf.reason(e.kind)}" } }
 
-/// Builds once to fill the caches, then times rebuilds after appending a new comment to `source`. That has cargo compile the package again.
-priv fn median_rebuild(source: str, build: () -> () fails E) -> u64 needs { std.sys.Clock, std.sys.Fs } fails { sbpf.Error, E } {
+/// Builds once to fill the caches, then times rebuilds after `edit` gave `source` another text each time.
+priv fn median_rebuild(source: str, edit: (str, u64) -> str, build: () -> () fails E) -> u64 needs { std.sys.Clock, std.sys.Fs } fails { sbpf.Error, E } {
     build()?
     let text = read_utf8(source)?
     let times: Vec<u64> = []
     for turn in 0..REBUILDS {
-        text.push("\n// rebuild $turn\n")
-        sbpf.write(source, text)?
+        sbpf.write(source, edit(text, turn))?
         let started = std.sys.Clock.now()
         build()?
         times.push((std.sys.Clock.now() - started) / 1_000_000)
@@ -425,11 +424,11 @@ priv fn rebuild_blood(tools: sbpf.Toolchain, mut vm: Vm, root: str, name: str) -
     copy_sources("$root/programs/blood/$name", "$top/programs/$name")?
     copy_sources("$root/sdk", "$top/sdk")?
     sbpf.write("$top/workspace.blood", workspace_file("programs/$name"))?
-    median_rebuild("$top/programs/$name/$name.blood", { => {
-        // Without the note of the last build, which would save the linker's work when only a comment changed.
-        let _ = try std.sys.Fs.remove(Note.path("$top/build", name))
-        let _ = build_named(tools, mut vm, top, [name.clone()])?
-    } })?
+    // Blood would notice that a comment changes nothing, so this changes the program.
+    let start = "\npub fn entrypoint(input: u64, ix: u64) -> u64 {"
+    let source = "$top/programs/$name/$name.blood"
+    if !read_utf8(source)?.contains(start) { fail sbpf.Error { message: "$name has no entrypoint that this could edit" } }
+    median_rebuild(source, { text, turn => text.replace(start, "$start\n    if ix == ${987654321000 + turn} { return 7 }\n") }, { => { let _ = build_named(tools, mut vm, top, [name.clone()])? } })?
 }
 
 priv fn rebuild_cargo(tools: sbpf.Toolchain, root: str, folder: str, i: Implementation) -> u64 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { sbpf.Error } {
@@ -440,7 +439,8 @@ priv fn rebuild_cargo(tools: sbpf.Toolchain, root: str, folder: str, i: Implemen
     copy_sources(folder, copy)?
     // Shared by every package: the dependencies are the slow part, and their time is not measured.
     let target = "$root/build/rebuild-target"
-    median_rebuild("$copy/src/lib.rs", { => cargo(tools, root, copy, i, target)? })?
+    // For cargo any change is one of the whole package.
+    median_rebuild("$copy/src/lib.rs", { text, turn => "$text\n// rebuild $turn\n" }, { => cargo(tools, root, copy, i, target)? })?
 }
 
 priv fn remove_quietly(path: str) needs { std.sys.Fs } { let _ = try std.sys.Fs.remove_tree(path) }
