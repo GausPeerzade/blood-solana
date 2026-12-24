@@ -1,0 +1,149 @@
+{
+ "setup": {
+  "ms": 29373,
+  "cpu_ms": 21235,
+  "downloaded": 236492567,
+  "disk": 479039488
+ },
+ "install": {
+  "ms": 79461,
+  "cpu_ms": 263162,
+  "largest_mb": 539,
+  "crates": 32833536,
+  "left_on_disk": 342106112
+ },
+ "start (help)": {
+  "ms": 1.7,
+  "cpu_ms": 1.3,
+  "largest_mb": 16.9,
+  "together_mb": 0.0,
+  "runs": 100
+ },
+ "new project: first test": {
+  "ms": 5582.5,
+  "cpu_ms": 8374.3,
+  "largest_mb": 445.0,
+  "together_mb": 455.0,
+  "runs": 5
+ },
+ "new project: build, nothing changed": {
+  "ms": 14.5,
+  "cpu_ms": 16.8,
+  "largest_mb": 31.8,
+  "together_mb": 0.0,
+  "runs": 11
+ },
+ "new project: build after an edit": {
+  "ms": 860.7,
+  "cpu_ms": 1114.9,
+  "largest_mb": 248.5,
+  "together_mb": 256.2,
+  "runs": 11
+ },
+ "new project: test after an edit": {
+  "ms": 1482.9,
+  "cpu_ms": 1893.1,
+  "largest_mb": 248.6,
+  "together_mb": 251.0,
+  "runs": 11
+ },
+ "new project: test, nothing changed": {
+  "ms": 37.5,
+  "cpu_ms": 42.8,
+  "largest_mb": 31.7,
+  "together_mb": 5.9,
+  "runs": 11
+ },
+ "new project: verify": {
+  "ms": 2198.5,
+  "cpu_ms": 6027.9,
+  "largest_mb": 281.2,
+  "together_mb": 495.7,
+  "runs": 7
+ },
+ "lending_app: build after an edit": {
+  "ms": 1878.5,
+  "cpu_ms": 2162.4,
+  "largest_mb": 255.7,
+  "together_mb": 262.3,
+  "runs": 7
+ },
+ "lending_app: test after an edit": {
+  "ms": 2705.1,
+  "cpu_ms": 3281.7,
+  "largest_mb": 256.6,
+  "together_mb": 260.2,
+  "runs": 5
+ },
+ "all programs: build from nothing": {
+  "ms": 5003.8,
+  "cpu_ms": 9287.1,
+  "largest_mb": 370.2,
+  "together_mb": 376.9,
+  "runs": 3
+ },
+ "all programs: build after an edit of one": {
+  "ms": 2672.9,
+  "cpu_ms": 5203.3,
+  "largest_mb": 342.2,
+  "together_mb": 357.2,
+  "runs": 3
+ },
+ "all programs: build, nothing changed": {
+  "ms": 22.9,
+  "cpu_ms": 24.8,
+  "largest_mb": 31.8,
+  "together_mb": 0.0,
+  "runs": 3
+ },
+ "all programs: test, nothing changed": {
+  "ms": 394.4,
+  "cpu_ms": 565.1,
+  "largest_mb": 77.9,
+  "together_mb": 131.5,
+  "runs": 3
+ },
+ "installed": {
+  ".blood_solana_vm.source": 37,
+  "blood_solana": 2400616,
+  "blood_solana_vm": 6273512
+ },
+ "installed files with the compilers": {
+  "disk": 487723008
+ },
+ "checkout": {
+  "files": 397,
+  "bytes": 8074409
+ },
+ "a new project after its first test": {
+  "disk": 71909376
+ },
+ "this checkout after building and testing": {
+  "disk": 39677952
+ },
+ "programs": {
+  "accounts": 376,
+  "amm": 4720,
+  "amm_app": 18592,
+  "arithmetic": 576,
+  "counter": 416,
+  "cpi": 776,
+  "declared": 10000,
+  "declared_counter": 416,
+  "declared_escrow": 3656,
+  "escrow": 3624,
+  "escrow_app": 10496,
+  "fake_pyth": 440,
+  "guards": 16768,
+  "lending": 4944,
+  "lending_app": 34280,
+  "noop": 136,
+  "pda": 768,
+  "probe": 5752,
+  "starter": 3688,
+  "token": 944,
+  "token_checked": 1064,
+  "vault": 1928,
+  "total": 124360
+ }
+}
