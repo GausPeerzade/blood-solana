@@ -4,7 +4,7 @@ From nothing to a program that a TypeScript client calls on a validator on your 
 installation and `npm install`, and was run on Linux.
 
 You need Linux on x86-64 or a Mac with Apple silicon, git, curl, bzip2, [rustup](https://rustup.rs) for the test helper, and clang 16 or later. For the
-last section also Node 22.18 or later. On a Mac, sections 5 and 6 were not tried yet.
+last section also Node 22.18 or later. On a Mac, sections 5 and 6 were not tried yet, and the others not since December 23, 2026.
 
 ## 1. Install
 

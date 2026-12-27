@@ -3,7 +3,7 @@
 Versions follow [semantic versioning](https://semver.org). Before 1.0, a minor version can change anything. The SDK is copied into a project by
 `blood-solana init`, so an update of this repository does not change a project that exists.
 
-## 0.1.0, not released yet
+## 0.1.0, 2026-12-27
 
 The first version. **Pre-alpha, not audited, never deployed to a public network.** For Blood 0.0.19, platform-tools v1.59 and Solana 4.3.2, on Linux x86-64 and
 macOS on Apple silicon.

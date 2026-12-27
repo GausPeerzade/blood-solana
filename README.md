@@ -36,7 +36,8 @@ fn add(a: Add) needs { solana.Vm } fails { solana.ProgramError } {
 
 ## Status: pre-alpha, do not use it with real funds
 
-- It runs in LiteSVM and on a local Solana 4.3.2 validator, on Linux. On macOS only building and testing in LiteSVM were tried. **It was never deployed to a public network**, devnet included.
+- It runs in LiteSVM and on a local Solana 4.3.2 validator, on Linux. On macOS only building and testing in LiteSVM were tried, last on December 23, 2026. The shorter setup and
+  the faster builds since then have not run there yet. **It was never deployed to a public network**, devnet included.
 - **It is not audited.** Most of the code, the Rust versions that Blood is compared with included, was written by AI agents under the direction of
   the repository's owner. [PROGRESS.md](PROGRESS.md) lists eight reviews and what they found, and those reviewers were AI agents too.
 - [docs/verification.md](docs/verification.md) says what each check in this repository shows, and what it cannot.
@@ -47,7 +48,8 @@ PROGRESS.md also says what is finished, and [ROADMAP.md](ROADMAP.md) what is not
 
 ## Try it
 
-On Linux x86-64 or macOS on Apple silicon, with git, curl, bzip2, [rustup](https://rustup.rs) and clang 16 or later:
+On Linux x86-64 or macOS on Apple silicon, with git, curl, bzip2, [rustup](https://rustup.rs) and clang 16 or later. A Mac needs macOS 15 or
+later, and Solana's compiler is built for macOS 26.5, so it may not run on an older one:
 
 ```sh
 git clone https://github.com/GausPeerzade/blood-solana && cd blood-solana

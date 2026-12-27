@@ -11,7 +11,7 @@ CI runs all of them for every push to `main` and every pull request. Set up as i
 | Comparison | `blood-solana compare` | Random instructions give the same error, return data and accounts in every implementation | A mistake that all implementations share. The same author wrote them, from one contract |
 | Proofs of formulas | `scripts/prove.py` | No whole numbers break the claims about rounding, reserves and shares | That the compiled program computes the formula |
 | Layouts | `cargo test` | Every offset in `sdk/abi.blood` is where Solana's own code puts the thing | What the network does with features that are not active on mainnet yet |
-| Bytes | `scripts/reproduce.sh` | The source gives the committed bytes, on Linux and on a Mac | That the compilers, which are downloaded, are honest |
+| Bytes | `scripts/reproduce.sh` | The source gives the committed bytes, on Linux. On a Mac it last did on December 23, 2026 | That the compilers, which are downloaded, are honest |
 | Costs | `blood-solana benchmark --check` | The published units and sizes are those of this source | The other implementations, which are not measured again, and rebuild times and memory |
 | Refusals | `scripts/refusals.py` | Wrong account declarations stop the build, each with its own message | A wrong declaration that nobody thought of |
 
