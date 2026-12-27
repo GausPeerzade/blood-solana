@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logo.png" alt="Blood Solana logo" width="280">
+</p>
+
 # Blood Solana
 
 [![ci](https://github.com/GausPeerzade/blood-solana/actions/workflows/ci.yml/badge.svg)](https://github.com/GausPeerzade/blood-solana/actions/workflows/ci.yml)
